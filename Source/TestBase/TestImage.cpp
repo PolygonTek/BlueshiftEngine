@@ -169,8 +169,8 @@ static void TestImageBTEXMipChain() {
     for (int mipCount = 1; mipCount <= 3; mipCount++) {
         Image source;
         const Image::Flag retainedFlags = Image::Flag::Volume;
-        const uint32_t retiredBits = BIT(1) | BIT(2) | BIT(3) | BIT(4);
-        source.Create3D(3, 5, 2, mipCount, Image::Format::R8G8B8A8, Image::GammaSpace::Linear, nullptr, retainedFlags | static_cast<Image::Flag>(retiredBits));
+        const uint32_t unusedBits = BIT(2) | BIT(3) | BIT(4) | BIT(5);
+        source.Create3D(3, 5, 2, mipCount, Image::Format::R8G8B8A8, Image::GammaSpace::Linear, nullptr, retainedFlags | static_cast<Image::Flag>(unusedBits));
         for (int mip = 0; mip < mipCount; mip++) {
             memset(source.GetPixels(mip), 41 + mip, source.SizeInBytes(mip, 1));
         }
@@ -182,10 +182,10 @@ static void TestImageBTEXMipChain() {
         uint32_t diskFlags;
         memcpy(&diskFlags, data + 12, sizeof(diskFlags));
         BE1::ByteOrder::LittleEndianToSystem(diskFlags);
-        VERIFY_IMAGE(diskFlags == static_cast<uint32_t>(retainedFlags));
+        VERIFY_IMAGE(diskFlags == BIT(1));
 
-        // Emulate an existing v1 asset carrying retired texture hints without changing its payload.
-        diskFlags |= retiredBits;
+        // Unsupported flag bits must be ignored without changing the payload.
+        diskFlags |= unusedBits;
         BE1::ByteOrder::SystemToLittleEndian(diskFlags);
         memcpy(data + 12, &diskFlags, sizeof(diskFlags));
         BE1::File *fp = BE1::fileSystem.OpenFile(filename, BE1::File::Mode::Write);

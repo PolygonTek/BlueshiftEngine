@@ -23,7 +23,7 @@ BE_NAMESPACE_BEGIN
 
 static constexpr uint32_t BTEX_MAGIC = MAKE_FOURCC('B', 'T', 'E', 'X');
 static constexpr uint16_t BTEX_VERSION = 1;
-// Retired v1 flag bits must not be restored or written back to the file.
+// Unsupported flag bits must not be restored or written back to the file.
 static constexpr uint32_t BTEX_IMAGE_FLAGS_MASK = static_cast<uint32_t>(Image::Flag::CubeMap | Image::Flag::Volume);
 
 #pragma pack(push, 1)

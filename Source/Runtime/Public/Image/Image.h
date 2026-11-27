@@ -200,7 +200,7 @@ public:
     enum class Flag : uint8_t {
         None                = 0,
         CubeMap             = BIT(0),
-        Volume              = BIT(5)
+        Volume              = BIT(1)
     };
 
     friend constexpr std::true_type EnableBitmaskEnum(Flag) noexcept { return {}; }
@@ -229,6 +229,7 @@ public:
         Repeat
     };
 
+    /// Sample filter
     enum class SampleFilter : uint8_t {
         Nearest,
         Bilinear
@@ -271,19 +272,19 @@ public:
     /// Constructs image with the given data.
     /// If data is not nullptr, the image data is initialized with given data.
     Image(int32_t width, int32_t height, int32_t depth, int32_t numSlices, int32_t numMipmaps, Format format, GammaSpace gammaSpace, byte *data, Flag flags);
-    
+
     /// Copy constructor.
     Image(const Image &other);
-    
+
     /// Assignment operator.
     Image &operator=(const Image &other);
-    
+
     /// Move constructor.
     Image(Image &&other) noexcept;
-    
+
     /// Move operator.
     Image &operator=(Image &&other) noexcept;
-    
+
     /// Destructor.
     ~Image();
 
@@ -507,7 +508,7 @@ public:
     bool                WriteJPG(const char *filename, int quality = 100) const;
     bool                WritePNG(const char *filename) const;
     bool                WriteHDR(const char *filename) const;
-    
+
                         // static helper functions to get image information
     static const char * FormatName(Format imageFormat);
     static int          BytesPerPixel(Format imageFormat);
