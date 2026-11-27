@@ -530,12 +530,7 @@ bool Image::Resize(int32_t dstWidth, int32_t dstHeight, Image::ResampleFilter fi
 }
 
 bool Image::ResizeSelf(int32_t dstWidth, int32_t dstHeight, Image::ResampleFilter filter) {
-    Image dstImage;
-    bool ret = Resize(dstWidth, dstHeight, filter, dstImage);
-    if (ret) {
-        *this = std::move(dstImage);
-    }
-    return ret;
+    return Resize(dstWidth, dstHeight, filter, *this);
 }
 
 BE_NAMESPACE_END

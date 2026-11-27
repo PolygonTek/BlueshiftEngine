@@ -556,9 +556,6 @@ public:
     static Image        ImageFromFile(const char *filename);
     static std::shared_ptr<Image> SharedImageFromFile(const char *filename);
 
-    static float        pow22ToLinearTable[256];
-    static float        sRGBToLinearTable[256];
-
 private:
     bool                LoadBTEXDDSMipRange(const char *filename, int32_t firstMip, int32_t mipCount, MipRange *outInfo);
     bool                LoadBTEXDDSMipRangeForMaxDimension(const char *filename, int32_t maxDimension, MipRange *outInfo);
@@ -604,6 +601,9 @@ private:
     GammaSpace          gammaSpace = GammaSpace::sRGB;  ///< Gamma space enum
     Flag                flags = Flag::None;             ///< Image flags
     bool                alloced = false;                ///< Is memory allocated ?
+
+    static float        pow22ToLinearTable[256];
+    static float        sRGBToLinearTable[256];
 };
 
 BE_INLINE Image::Image(int32_t width, int32_t height, int32_t depth, int32_t numSlices, int32_t numMipmaps, Format format, GammaSpace gammaSpace, byte *data, Flag flags) {

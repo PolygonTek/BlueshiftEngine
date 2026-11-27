@@ -211,23 +211,79 @@ static GammaConversionFunc GetGammaConversionFunc(Image::GammaSpace srcGammaSpac
     return Pow22ToSRGB;
 }
 
+using IntegerChannelConvertFunc = void (*)(const byte *src, byte *dst, uint64_t numPixels);
+
+template <typename T, int srcComponents, int dstComponents>
+static void ConvertIntegerChannels(const byte *src, byte *dst, uint64_t numPixels) {
+    const T *srcPtr = reinterpret_cast<const T *>(src);
+    T *dstPtr = reinterpret_cast<T *>(dst);
+
+    // Unpacked SInt/UInt formats store channels in R, G, B, A order.
+    // Preserve their bits, including values that RGBA32F cannot represent exactly.
+    for (uint64_t pixel = 0; pixel < numPixels; pixel++, srcPtr += srcComponents, dstPtr += dstComponents) {
+        for (int component = 0; component < dstComponents; component++) {
+            dstPtr[component] = component < srcComponents ? srcPtr[component] : (component == 3 ? T(1) : T(0));
+        }
+    }
+}
+
+template <typename T, int srcComponents>
+static IntegerChannelConvertFunc GetIntegerChannelConverter(int dstComponents) {
+    switch (dstComponents) {
+    case 1: return ConvertIntegerChannels<T, srcComponents, 1>;
+    case 2: return ConvertIntegerChannels<T, srcComponents, 2>;
+    case 3: return ConvertIntegerChannels<T, srcComponents, 3>;
+    case 4: return ConvertIntegerChannels<T, srcComponents, 4>;
+    default: return nullptr;
+    }
+}
+
+template <typename T>
+static IntegerChannelConvertFunc GetIntegerChannelConverter(int srcComponents, int dstComponents) {
+    switch (srcComponents) {
+    case 1: return GetIntegerChannelConverter<T, 1>(dstComponents);
+    case 2: return GetIntegerChannelConverter<T, 2>(dstComponents);
+    case 3: return GetIntegerChannelConverter<T, 3>(dstComponents);
+    case 4: return GetIntegerChannelConverter<T, 4>(dstComponents);
+    default: return nullptr;
+    }
+}
+
+static IntegerChannelConvertFunc GetIntegerChannelConverter(const ImageFormatInfo &src, const ImageFormatInfo &dst) {
+    // Exact type matching excludes packed, normalized, depth and compressed formats.
+    if ((src.type != Image::FormatType::SInt && src.type != Image::FormatType::UInt) || src.type != dst.type ||
+        src.redBits != dst.redBits || src.size * 8 != src.numComponents * src.redBits || dst.size * 8 != dst.numComponents * dst.redBits) {
+        return nullptr;
+    }
+
+    // Signed channels use the corresponding unsigned type to copy their bits unchanged.
+    switch (src.redBits) {
+    case 8: return GetIntegerChannelConverter<uint8_t>(src.numComponents, dst.numComponents);
+    case 16: return GetIntegerChannelConverter<uint16_t>(src.numComponents, dst.numComponents);
+    case 32: return GetIntegerChannelConverter<uint32_t>(src.numComponents, dst.numComponents);
+    default: return nullptr;
+    }
+}
+
 bool Image::ConvertFormat(Format dstFormat, Image &dstImage, GammaSpace dstGammaSpace, MipmapGenerationMode mipmapRegenerationMode, CompressionQuality compressionQuality) const {
+    if (dstGammaSpace == GammaSpace::DontCare) {
+        dstGammaSpace = NeedFloatConversion(dstFormat) ? GammaSpace::Linear : gammaSpace;
+    }
+
+    // If format, gamma and mipmaps are unchanged, only a distinct destination needs a copy.
+    if (format == dstFormat && gammaSpace == dstGammaSpace && mipmapRegenerationMode == MipmapGenerationMode::NoMipmaps) {
+        if (&dstImage != this) {
+            dstImage = *this;
+        }
+        return true;
+    }
+
     if (&dstImage == this) {
         Image tempImage;
         if (!ConvertFormat(dstFormat, tempImage, dstGammaSpace, mipmapRegenerationMode, compressionQuality)) {
             return false;
         }
         dstImage = std::move(tempImage);
-        return true;
-    }
-
-    if (dstGammaSpace == GammaSpace::DontCare) {
-        dstGammaSpace = NeedFloatConversion(dstFormat) ? GammaSpace::Linear : gammaSpace;
-    }
-
-    // If the source and destination formats are the same, copy the source image to the destination image and return.
-    if (format == dstFormat && gammaSpace == dstGammaSpace && mipmapRegenerationMode == MipmapGenerationMode::NoMipmaps) {
-        dstImage = *this;
         return true;
     }
 
@@ -334,6 +390,14 @@ bool Image::ConvertFormat(Format dstFormat, Image &dstImage, GammaSpace dstGamma
 
     GammaConversionFunc gammaConversionFunc = GetGammaConversionFunc(srcImage->gammaSpace, dstGammaSpace);
 
+    // Preserve integer precision with direct channel conversion when no gamma conversion is needed.
+    if (!gammaConversionFunc) {
+        if (IntegerChannelConvertFunc convertChannels = GetIntegerChannelConverter(*srcFormatInfo, *dstFormatInfo)) {
+            convertChannels(srcImage->GetPixels(), dstImage.GetPixels(), srcImage->NumPixels(0, srcImage->NumMipmaps()));
+            return true;
+        }
+    }
+
     if (gammaConversionFunc || NeedFloatConversion(srcImage->GetFormat()) || NeedFloatConversion(dstFormat)) {
         unpackFunc = srcFormatInfo->unpackRGBA32F;
         packFunc = dstFormatInfo->packRGBA32F;
@@ -386,12 +450,7 @@ bool Image::ConvertFormat(Format dstFormat, Image &dstImage, GammaSpace dstGamma
 }
 
 bool Image::ConvertFormatSelf(Format dstFormat, GammaSpace dstGammaSpace, MipmapGenerationMode mipmapRegenerationMode, CompressionQuality compressionQuality) {
-    Image dstImage;
-    bool ret = ConvertFormat(dstFormat, dstImage, dstGammaSpace, mipmapRegenerationMode, compressionQuality);
-    if (ret) {
-        *this = std::move(dstImage);
-    }
-    return ret;
+    return ConvertFormat(dstFormat, *this, dstGammaSpace, mipmapRegenerationMode, compressionQuality);
 }
 
 bool Image::ConvertLuminanceToAlpha(Image &dstImage, bool generateMipmaps) const {
