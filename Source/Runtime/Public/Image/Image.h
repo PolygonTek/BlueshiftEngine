@@ -347,6 +347,11 @@ public:
     Format              GetFormat() const { return format; }
                         /// Returns gamma space of this image.
     GammaSpace          GetGammaSpace() const { return gammaSpace; }
+                        /// Returns whether an in-memory alpha-coverage generation reference is recorded (not serialized).
+                        /// This records the build reference, not a guarantee of coverage after conversion or direct pixel edits.
+    bool                HasMipAlphaCutoff() const { return mipAlphaCutoff >= 0.0f; }
+                        /// Returns the recorded mip-generation cutoff, or 0.5 if none is recorded.
+    float               GetMipAlphaCutoff() const { return HasMipAlphaCutoff() ? mipAlphaCutoff : 0.5f; }
                         /// Sets gamma space.
     void                SetGammaSpace(GammaSpace gammaSpace) { this->gammaSpace = gammaSpace; }
 
@@ -411,7 +416,8 @@ public:
                         /// Front/back output dimensions are (slices, tile width, tile height); top/bottom are (tile height, tile width, slices).
                         /// Only the base mip is unpacked into the selected layout; optional mipmaps are then generated in 3D.
                         /// Invalid atlas or slice layout leaves this image unchanged; mip generation failure clears it.
-    bool                Create3DFromAtlas(const Image &atlas, int32_t columns, int32_t rows, bool generateMipmaps = false, SliceLayout sliceLayout = SliceLayout::FrontToBack);
+                        /// Generates the selected mip chain directly in the final volume allocation, after orienting the atlas.
+    bool                Create3DFromAtlas(const Image &atlas, int32_t columns, int32_t rows, MipmapGenerationMode mipmapGeneration, SliceLayout sliceLayout = SliceLayout::FrontToBack, float alphaCutoff = 0.5f);
 
                         /// Creates a cubic image from six square images.
                         /// Returns false if faces are empty or their dimensions, format or mip counts differ.
@@ -434,15 +440,26 @@ public:
     bool                Update2D(int32_t mipLevel, int32_t x, int32_t y, int32_t width, int32_t height, const byte *data);
     
                         /// Generates all mipmaps this image has.
-                        /// If preserveAlphaCoverage is true, colors are alpha-weighted and alpha uses the maximum source sample.
+                        /// With preserveAlphaCoverage, straight-alpha colors are alpha-weighted; each lower mip's alpha is scaled
+                        /// to approximate mip 0's texel coverage (alpha >= alphaCutoff), independently per slice/volume.
+                        /// Coverage requires UNorm or float alpha and a finite cutoff in [0, 1]; float opacity is clamped to [0, 1].
+                        /// Cutoff 0 skips alpha scaling. Alpha-less images ignore coverage options. Mip 0 is never changed.
+                        /// This is a texture build reference cutoff; other material cutoffs and filtered coverage are not preserved.
+                        /// Successful generation records the cutoff when coverage is enabled, otherwise clears it.
+                        /// Failed generation and single-level no-ops leave the recorded reference unchanged.
                         /// Returns false for empty images or unsupported mip generation; a nonempty single-level image returns true.
-    bool                GenerateMipmaps(bool preserveAlphaCoverage = false);
+    bool                GenerateMipmaps(bool preserveAlphaCoverage = false, float alphaCutoff = 0.5f);
 
-                        /// Converts this image to the given target image.
+                        /// Converts this image to the given target image. Coverage regeneration uses GetMipAlphaCutoff().
+                        /// Without regeneration the reference is carried over if the destination retains alpha.
     bool                ConvertFormat(Format dstFormat, Image &dstImage, GammaSpace dstGammaSpace = GammaSpace::DontCare, MipmapGenerationMode regenerateMipmaps = MipmapGenerationMode::NoMipmaps, CompressionQuality compressionQuality = CompressionQuality::Normal) const;
+                        /// Explicit cutoff override, used only by MipmapsWithAlphaCoverage.
+    bool                ConvertFormat(Format dstFormat, Image &dstImage, GammaSpace dstGammaSpace, MipmapGenerationMode regenerateMipmaps, CompressionQuality compressionQuality, float alphaCutoff) const;
 
-                        /// Converts this image in-place.
+                        /// Converts this image in-place. Coverage regeneration uses GetMipAlphaCutoff().
     bool                ConvertFormatSelf(Format dstFormat, GammaSpace dstGammaSpace = GammaSpace::DontCare, MipmapGenerationMode regenerateMipmaps = MipmapGenerationMode::NoMipmaps, CompressionQuality compressionQuality = CompressionQuality::Normal);
+                        /// Explicit cutoff override, used only by MipmapsWithAlphaCoverage.
+    bool                ConvertFormatSelf(Format dstFormat, GammaSpace dstGammaSpace, MipmapGenerationMode regenerateMipmaps, CompressionQuality compressionQuality, float alphaCutoff);
 
                         /// Converts stored RGB values to linear A8 using 0.299 R + 0.587 G + 0.114 B, ignoring input alpha and gamma.
                         /// Preserves existing mips unless generateMipmaps is true. Supports an aliased destination.
@@ -604,6 +621,7 @@ private:
     GammaSpace          gammaSpace = GammaSpace::sRGB;  ///< Gamma space enum
     Flag                flags = Flag::None;             ///< Image flags
     bool                alloced = false;                ///< Is memory allocated ?
+    float               mipAlphaCutoff = -1.0f;         ///< In-memory coverage build reference; negative means unknown.
 
     static float        pow22ToLinearTable[256];
     static float        sRGBToLinearTable[256];
@@ -618,6 +636,7 @@ BE_INLINE Image::Image(int32_t width, int32_t height, int32_t depth, int32_t num
 BE_INLINE Image::Image(const Image &rhs) {
     alloced = false;
     Create(rhs.width, rhs.height, rhs.depth, rhs.arraySize, rhs.numMipLevels, rhs.format, rhs.gammaSpace, rhs.pic, rhs.flags);
+    mipAlphaCutoff = rhs.mipAlphaCutoff;
 }
 
 BE_INLINE Image::Image(Image &&rhs) noexcept : Image() {
@@ -629,6 +648,7 @@ BE_INLINE Image::Image(Image &&rhs) noexcept : Image() {
     BE1::Swap(format, rhs.format);
     BE1::Swap(gammaSpace, rhs.gammaSpace);
     BE1::Swap(flags, rhs.flags);
+    BE1::Swap(mipAlphaCutoff, rhs.mipAlphaCutoff);
     BE1::Swap(alloced, rhs.alloced);
     BE1::Swap(pic, rhs.pic);
 }

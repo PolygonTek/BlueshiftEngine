@@ -361,6 +361,7 @@ Image &Image::SwapRedAlphaRGBA8888() {
         ptr += 4;
     }
 
+    mipAlphaCutoff = -1.0f;
     return *this;
 }
 
@@ -447,6 +448,7 @@ Image &Image::AddNormalMapRGBA8888(const Image &normalMap) {
         }
     }
 
+    mipAlphaCutoff = -1.0f;
     return *this;
 }
 

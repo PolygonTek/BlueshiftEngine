@@ -266,6 +266,10 @@ static IntegerChannelConvertFunc GetIntegerChannelConverter(const ImageFormatInf
 }
 
 bool Image::ConvertFormat(Format dstFormat, Image &dstImage, GammaSpace dstGammaSpace, MipmapGenerationMode mipmapRegenerationMode, CompressionQuality compressionQuality) const {
+    return ConvertFormat(dstFormat, dstImage, dstGammaSpace, mipmapRegenerationMode, compressionQuality, GetMipAlphaCutoff());
+}
+
+bool Image::ConvertFormat(Format dstFormat, Image &dstImage, GammaSpace dstGammaSpace, MipmapGenerationMode mipmapRegenerationMode, CompressionQuality compressionQuality, float alphaCutoff) const {
     if (dstGammaSpace == GammaSpace::DontCare) {
         dstGammaSpace = NeedFloatConversion(dstFormat) ? GammaSpace::Linear : gammaSpace;
     }
@@ -280,7 +284,7 @@ bool Image::ConvertFormat(Format dstFormat, Image &dstImage, GammaSpace dstGamma
 
     if (&dstImage == this) {
         Image tempImage;
-        if (!ConvertFormat(dstFormat, tempImage, dstGammaSpace, mipmapRegenerationMode, compressionQuality)) {
+        if (!ConvertFormat(dstFormat, tempImage, dstGammaSpace, mipmapRegenerationMode, compressionQuality, alphaCutoff)) {
             return false;
         }
         dstImage = std::move(tempImage);
@@ -307,8 +311,10 @@ bool Image::ConvertFormat(Format dstFormat, Image &dstImage, GammaSpace dstGamma
             return false;
         }
 
+        unpackedSrcImage.mipAlphaCutoff = srcImage->mipAlphaCutoff;
+
         if (mipmapRegenerationMode != MipmapGenerationMode::NoMipmaps) {
-            if (!unpackedSrcImage.GenerateMipmaps(mipmapRegenerationMode == MipmapGenerationMode::MipmapsWithAlphaCoverage)) {
+            if (!unpackedSrcImage.GenerateMipmaps(mipmapRegenerationMode == MipmapGenerationMode::MipmapsWithAlphaCoverage, alphaCutoff)) {
                 dstImage.Clear();
                 return false;
             }
@@ -337,13 +343,17 @@ bool Image::ConvertFormat(Format dstFormat, Image &dstImage, GammaSpace dstGamma
             }
         }
 
-        if (!unpackedSrcImage.GenerateMipmaps(mipmapRegenerationMode == MipmapGenerationMode::MipmapsWithAlphaCoverage)) {
+        if (!unpackedSrcImage.GenerateMipmaps(mipmapRegenerationMode == MipmapGenerationMode::MipmapsWithAlphaCoverage, alphaCutoff)) {
             dstImage.Clear();
             return false;
         }
 
         srcImage = &unpackedSrcImage;
     }
+
+    // Propagate the effective generation reference once for all conversion paths, including
+    // compressed and direct integer conversions. Clear() removes it if conversion fails.
+    dstImage.mipAlphaCutoff = dstImage.HasAlpha() ? srcImage->mipAlphaCutoff : -1.0f;
 
     // If the destination format is compressed, we need to convert source image to R8G8B8A8 or R32G32B32A32_FLOAT first.
     if (Image::IsCompressed(dstFormat)) {
@@ -451,6 +461,10 @@ bool Image::ConvertFormat(Format dstFormat, Image &dstImage, GammaSpace dstGamma
 
 bool Image::ConvertFormatSelf(Format dstFormat, GammaSpace dstGammaSpace, MipmapGenerationMode mipmapRegenerationMode, CompressionQuality compressionQuality) {
     return ConvertFormat(dstFormat, *this, dstGammaSpace, mipmapRegenerationMode, compressionQuality);
+}
+
+bool Image::ConvertFormatSelf(Format dstFormat, GammaSpace dstGammaSpace, MipmapGenerationMode mipmapRegenerationMode, CompressionQuality compressionQuality, float alphaCutoff) {
+    return ConvertFormat(dstFormat, *this, dstGammaSpace, mipmapRegenerationMode, compressionQuality, alphaCutoff);
 }
 
 bool Image::ConvertLuminanceToAlpha(Image &dstImage, bool generateMipmaps) const {

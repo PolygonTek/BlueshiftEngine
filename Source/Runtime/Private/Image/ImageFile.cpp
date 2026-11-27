@@ -241,6 +241,7 @@ bool Image::WriteBTEX(const char *filename, PayloadFormat payloadFormat) const {
     if (!filename || filename[0] == 0) {
         return false;
     }
+
     if (!IsWritableBTEXPayloadFormat(payloadFormat)) {
         BE_WARNLOG("Image::WriteBTEX: unsupported BTEX payload format %u\n", static_cast<unsigned int>(payloadFormat));
         return false;

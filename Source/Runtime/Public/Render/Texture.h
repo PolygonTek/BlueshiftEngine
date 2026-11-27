@@ -48,7 +48,6 @@ public:
             Shadow              = BIT(5),       ///< Set shadow func (You must turn this flag on to use samperXDShadow on the shader).
             Nearest             = BIT(6),       ///< Use nearest filtering (should be set with NoMipmaps).
             NoMipmaps           = BIT(7),       ///< Don't use mipmaps.
-            NoScaleDown         = BIT(8),       ///< Don't reduce size by texture_mip cvar value.
             NoCompression       = BIT(9),       ///< Don't use compression by texture_useCompression cvar value. (Useless if original format is compressed).
             NonPowerOfTwo       = BIT(10),      ///< This is a non-power-of-two texture.
             NormalMap           = BIT(11),      ///< This is a normal map.
@@ -56,7 +55,7 @@ public:
             LowPriority         = BIT(13),
             SRGBColorSpace      = BIT(14),      ///< Generally color images are encoded in sRGB space. So we need to tell the GPU to upload it to memory in a linear fashion.
             Trilinear           = BIT(15),
-            HighQuality         = NoScaleDown | NoCompression,
+            HighQuality         = NoCompression,
             CubeMap             = BIT(28),      ///< This is a cube map.
             CameraCubeMap       = BIT(29),
             LoadedFromFile      = BIT(30),      ///< Mark it as loaded from a file.
@@ -240,7 +239,6 @@ public:
     static CVar             texture_lodBias;
     static CVar             texture_useCompression;
     static CVar             texture_useNormalCompression;
-    static CVar             texture_mipLevel;
 
 private:
     void                    CreateEngineTextures();

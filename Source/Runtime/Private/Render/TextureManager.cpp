@@ -39,7 +39,6 @@ CVar TextureManager::texture_anisotropy("texture_anisotropy", "8", CVar::Flag::A
 CVar TextureManager::texture_lodBias("texture_lodBias", "0", CVar::Flag::Archive | CVar::Flag::Integer, "change lod bias on mipmapped images");
 CVar TextureManager::texture_useCompression("texture_useCompression", "1", CVar::Flag::Archive | CVar::Flag::Bool, "");
 CVar TextureManager::texture_useNormalCompression("texture_useNormalCompression", "1", CVar::Flag::Bool | CVar::Flag::Archive, "normal map compression");
-CVar TextureManager::texture_mipLevel("texture_mipLevel", "0", CVar::Flag::Archive | CVar::Flag::Integer, "");
 
 void TextureManager::Init() {
     cmdSystem.AddCommand("listTextures", Cmd_ListTextures);
@@ -93,21 +92,21 @@ void TextureManager::CreateEngineTextures() {
     data = image.GetPixels();
     memset(data, 0xFF, 8 * 8);
     whiteTexture = AllocTexture("_whiteTexture");
-    whiteTexture->Create(Graphics::TextureType::Texture2D, image, Texture::Flag::Permanence | Texture::Flag::NoScaleDown);
+    whiteTexture->Create(Graphics::TextureType::Texture2D, image, Texture::Flag::Permanence);
 
     // Create black texture.
     image.Create2D(8, 8, 1, Image::Format::L8, Image::GammaSpace::sRGB, nullptr);
     data = image.GetPixels();
     memset(data, 0, 8 * 8);
     blackTexture = AllocTexture("_blackTexture");
-    blackTexture->Create(Graphics::TextureType::Texture2D, image, Texture::Flag::Permanence | Texture::Flag::NoScaleDown);
+    blackTexture->Create(Graphics::TextureType::Texture2D, image, Texture::Flag::Permanence);
 
     // Create grey texture.
     image.Create2D(8, 8, 1, Image::Format::L8, Image::GammaSpace::sRGB, nullptr);
     data = image.GetPixels();
     memset(data, 0x80, 8 * 8);
     greyTexture = AllocTexture("_greyTexture");
-    greyTexture->Create(Graphics::TextureType::Texture2D, image, Texture::Flag::Permanence | Texture::Flag::NoScaleDown);
+    greyTexture->Create(Graphics::TextureType::Texture2D, image, Texture::Flag::Permanence);
 
     // Create flatNormal texture.
     flatNormalTexture = AllocTexture("_flatNormalTexture");
@@ -318,7 +317,7 @@ int TextureManager::LoadTextureInfo(const char *filename) const {
         if (!Str::Icmp(textureTypeString, "Sprite")) {
             flags |= Texture::Flag::HighQuality | Texture::Flag::NonPowerOfTwo;
         } else if (!Str::Icmp(textureTypeString, "3D")) {
-            flags |= Texture::Flag::NoCompression | Texture::Flag::NonPowerOfTwo | Texture::Flag::NoScaleDown;
+            flags |= Texture::Flag::NoCompression | Texture::Flag::NonPowerOfTwo;
         }
 
         const Json::Value normalMapValue = node.get("normalMap", "false");

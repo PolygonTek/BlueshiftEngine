@@ -194,7 +194,7 @@ void Texture::CreateFlatNormalTexture(int size, int flags) {
         }
     }
 
-    Create(Graphics::TextureType::Texture2D, image, Texture::Flag::NormalMap | Texture::Flag::NoScaleDown | flags);
+    Create(Graphics::TextureType::Texture2D, image, Texture::Flag::NormalMap | flags);
 }
 
 /*
@@ -222,7 +222,7 @@ void Texture::CreateDefaultCubeMapTexture(int size, int flags) {
         dst += faceSize;
     }
 
-    Create(Graphics::TextureType::TextureCubeMap, image, Texture::Flag::Clamp | Texture::Flag::NoCompression | Texture::Flag::NoScaleDown | flags);
+    Create(Graphics::TextureType::TextureCubeMap, image, Texture::Flag::Clamp | Texture::Flag::NoCompression | flags);
 }
 
 /*
@@ -245,7 +245,7 @@ void Texture::CreateBlackCubeMapTexture(int size, int flags) {
         dst += faceSize;
     }
 
-    Create(Graphics::TextureType::TextureCubeMap, image, Texture::Flag::Clamp | Texture::Flag::NoCompression | Texture::Flag::NoScaleDown | flags);
+    Create(Graphics::TextureType::TextureCubeMap, image, Texture::Flag::Clamp | Texture::Flag::NoCompression | flags);
 }
 
 /*
@@ -285,7 +285,7 @@ void Texture::CreateNormalizationCubeMapTexture(int size, int flags) {
         dst += sliceSize;
     }
 
-    Create(Graphics::TextureType::TextureCubeMap, image, Texture::Flag::Clamp | Texture::Flag::NoMipmaps | Texture::Flag::NoCompression | Texture::Flag::NoScaleDown | flags);
+    Create(Graphics::TextureType::TextureCubeMap, image, Texture::Flag::Clamp | Texture::Flag::NoMipmaps | Texture::Flag::NoCompression | flags);
 }
 
 /*
@@ -341,7 +341,7 @@ void Texture::CreateCubicNormalCubeMapTexture(int size, int flags) {
         dst += facesize;
     }
 
-    Create(Graphics::TextureType::TextureCubeMap, image, Texture::Flag::Nearest | Texture::Flag::Clamp | Texture::Flag::NoMipmaps | Texture::Flag::NoCompression | Texture::Flag::NoScaleDown | flags);
+    Create(Graphics::TextureType::TextureCubeMap, image, Texture::Flag::Nearest | Texture::Flag::Clamp | Texture::Flag::NoMipmaps | Texture::Flag::NoCompression | flags);
 }
 
 /*
@@ -376,7 +376,7 @@ void Texture::CreateAttenuationTexture(int size, int flags) {
         }
     }
 
-    Create(Graphics::TextureType::Texture2D, image, Texture::Flag::Clamp | Texture::Flag::NoMipmaps | Texture::Flag::NoCompression | Texture::Flag::NoScaleDown | flags);
+    Create(Graphics::TextureType::Texture2D, image, Texture::Flag::Clamp | Texture::Flag::NoMipmaps | Texture::Flag::NoCompression | flags);
 }
 
 /*
@@ -447,7 +447,7 @@ void Texture::CreateRandomRotMatTexture(int size, int flags) {
         }
     }
 
-    Create(Graphics::TextureType::Texture2D, image, Texture::Flag::Nearest | Texture::Flag::Repeat | Texture::Flag::NoMipmaps | Texture::Flag::NoCompression | Texture::Flag::NoScaleDown | flags);
+    Create(Graphics::TextureType::Texture2D, image, Texture::Flag::Nearest | Texture::Flag::Repeat | Texture::Flag::NoMipmaps | Texture::Flag::NoCompression | flags);
 }
 
 /*
@@ -480,7 +480,7 @@ void Texture::CreateRandomDir4x4Texture(int flags) {
         }
     }
 
-    Create(Graphics::TextureType::Texture2D, image, Texture::Flag::Nearest | Texture::Flag::Repeat | Texture::Flag::NoMipmaps | Texture::Flag::NoCompression | Texture::Flag::NoScaleDown | flags);
+    Create(Graphics::TextureType::Texture2D, image, Texture::Flag::Nearest | Texture::Flag::Repeat | Texture::Flag::NoMipmaps | Texture::Flag::NoCompression | flags);
 }
 
 static Graphics::AddressMode::Enum TextureFlagsToAddressMode(int flags) {
@@ -505,7 +505,7 @@ void Texture::Upload(const Image *srcImage, bool preserveSourceData) {
     Image tmpImage;
 
     if (type == Graphics::TextureType::TextureRectangle) {
-        flags |= (Flag::NoMipmaps | Flag::Clamp | Flag::NoScaleDown);
+        flags |= (Flag::NoMipmaps | Flag::Clamp);
     }
 
     if (flags & Flag::NonPowerOfTwo) {
@@ -513,7 +513,7 @@ void Texture::Upload(const Image *srcImage, bool preserveSourceData) {
     }
 
     if (srcImage->IsEmpty()) {
-        flags |= (Flag::NoScaleDown | Flag::NoCompression);
+        flags |= Flag::NoCompression;
         forceFormat = srcImage->GetFormat();
     }
 
@@ -540,14 +540,6 @@ void Texture::Upload(const Image *srcImage, bool preserveSourceData) {
     // Resize keeps only the base mip. Keep the stored BTEX dimensions and mip chain together.
     if (!preserveSourceData) {
         graphics.AdjustTextureSize(type, useNPOT, srcWidth, srcHeight, srcDepth, &dstWidth, &dstHeight, &dstDepth);
-
-        // Apply scale down mip level
-        int mipLevel = !(flags & Flag::NoScaleDown) ? TextureManager::texture_mipLevel.GetInteger() : 0;
-        if (mipLevel > 0) {
-            dstWidth = Max(dstWidth >> mipLevel, 1);
-            dstHeight = Max(dstHeight >> mipLevel, 1);
-            dstDepth = Max(dstDepth >> mipLevel, 1);
-        }
     }
 
     // Can't upload texels for depth texture

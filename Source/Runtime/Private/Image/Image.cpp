@@ -133,7 +133,12 @@ Image &Image::Create(int32_t width, int32_t height, int32_t depth, int32_t numSl
     return *this;
 }
 
-bool Image::Create3DFromAtlas(const Image &atlas, int32_t columns, int32_t rows, bool generateMipmaps, SliceLayout sliceLayout) {
+bool Image::Create3DFromAtlas(const Image &atlas, int32_t columns, int32_t rows, MipmapGenerationMode mipmapGeneration, SliceLayout sliceLayout, float alphaCutoff) {
+    if (mipmapGeneration != MipmapGenerationMode::NoMipmaps && mipmapGeneration != MipmapGenerationMode::Mipmaps &&
+        mipmapGeneration != MipmapGenerationMode::MipmapsWithAlphaCoverage) {
+        return false;
+    }
+    const bool generateMipmaps = mipmapGeneration != MipmapGenerationMode::NoMipmaps;
     if (atlas.IsEmpty() || atlas.IsCompressed() ||
         columns <= 0 || rows <= 0 || columns > INT32_MAX / rows || atlas.width % columns != 0 || atlas.height % rows != 0) {
         return false;
@@ -206,7 +211,7 @@ bool Image::Create3DFromAtlas(const Image &atlas, int32_t columns, int32_t rows,
     }
 
     if (generateMipmaps) {
-        if (!GenerateMipmaps()) {
+        if (!GenerateMipmaps(mipmapGeneration == MipmapGenerationMode::MipmapsWithAlphaCoverage, alphaCutoff)) {
             Clear();
             return false;
         }
@@ -236,6 +241,7 @@ bool Image::CreateCubeFrom6Faces(const Image *images) {
     this->format = images[0].format;
     this->gammaSpace = images[0].gammaSpace;
     this->flags = images[0].flags | Flag::CubeMap;
+    this->mipAlphaCutoff = images[0].mipAlphaCutoff;
 
     const size_t bytesForFace = SizeInBytesForSlice(0, numMipLevels);
     this->pic = (byte *)Mem_Alloc256(bytesForFace * 6);
@@ -244,6 +250,9 @@ bool Image::CreateCubeFrom6Faces(const Image *images) {
     byte *dst = this->pic;
     
     for (int i = 0; i < 6; i++) {
+        if (mipAlphaCutoff != images[i].mipAlphaCutoff) {
+            mipAlphaCutoff = -1.0f;
+        }
         simdProcessor->Memcpy(dst, images[i].pic, bytesForFace);
         dst += bytesForFace;
     }
@@ -363,6 +372,10 @@ bool Image::CopyFrom(const Image &srcImage, int32_t firstMipLevel, int32_t mipCo
         }
     }
 
+    if (this == &srcImage) {
+        return true;
+    }
+
     const size_t bytesPerSlice = srcImage.SizeInBytesForSlice(firstMipLevel, mipCount);
 
     for (int sliceIndex = 0; sliceIndex < arraySize; sliceIndex++) {
@@ -372,6 +385,8 @@ bool Image::CopyFrom(const Image &srcImage, int32_t firstMipLevel, int32_t mipCo
         simdProcessor->Memcpy(dst, src, bytesPerSlice);
     }
 
+    // Partial or reinterpreted copies can mix mip chains generated with different references.
+    mipAlphaCutoff = firstMipLevel == 0 && mipCount == numMipLevels && format == srcImage.format ? srcImage.mipAlphaCutoff : -1.0f;
     return true;
 }
 
@@ -399,6 +414,7 @@ bool Image::Update2D(int32_t mipLevel, int32_t x, int32_t y, int32_t width, int3
         srcPtr += srcPitch;
     }
 
+    mipAlphaCutoff = -1.0f;
     return true;
 }
 
@@ -408,6 +424,7 @@ Image &Image::operator=(const Image &rhs) {
     }
     Clear();
     Create(rhs.width, rhs.height, rhs.depth, rhs.arraySize, rhs.numMipLevels, rhs.format, rhs.gammaSpace, rhs.pic, rhs.flags);
+    mipAlphaCutoff = rhs.mipAlphaCutoff;
     return (*this);
 }
 
@@ -425,11 +442,13 @@ Image &Image::operator=(Image &&rhs) noexcept {
     format = rhs.format;
     gammaSpace = rhs.gammaSpace;
     flags = rhs.flags;
+    mipAlphaCutoff = rhs.mipAlphaCutoff;
     alloced = rhs.alloced;
     pic = rhs.pic;
 
     rhs.alloced = false;
     rhs.pic = nullptr;
+    rhs.mipAlphaCutoff = -1.0f;
     
     return (*this);
 }
@@ -440,6 +459,7 @@ void Image::Clear() {
     }
     pic = nullptr;
     alloced = false;
+    mipAlphaCutoff = -1.0f;
 }
 
 Color4 Image::Sample2DNearest(const byte *src, int32_t sampleWidth, int32_t sampleHeight, const Vec2 &uv, SampleWrapMode wrapModeU, SampleWrapMode wrapModeV) const {
