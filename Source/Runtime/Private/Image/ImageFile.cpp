@@ -192,7 +192,7 @@ bool Image::LoadBTEXDDSMipRange(const char *filename, int32_t firstMip, int32_t 
         return false;
     }
 
-    if (!LoadDDSMipRange(fp, firstMip, mipCount, outInfo)) {
+    if (!LoadDDSMipRange(fp, info.payloadSize, firstMip, mipCount, outInfo)) {
         fileSystem.CloseFile(fp);
         return false;
     }
@@ -226,7 +226,7 @@ bool Image::LoadBTEXDDSMipRangeForMaxDimension(const char *filename, int32_t max
         return false;
     }
 
-    if (!LoadDDSMipRangeForMaxDimension(fp, maxDimension, outInfo)) {
+    if (!LoadDDSMipRangeForMaxDimension(fp, info.payloadSize, maxDimension, outInfo)) {
         fileSystem.CloseFile(fp);
         return false;
     }

@@ -100,7 +100,7 @@ Image &Image::InitFromMemory(int32_t width, int32_t height, int32_t depth, int32
     this->height = height;
     this->depth = depth;
     this->arraySize = Max(numSlices, 1);
-    this->numMipLevels = Max(numMipLevels, 1);
+    this->numMipLevels = Clamp(numMipLevels, 1, Max(MaxMipLevels(width, height, depth), 1));
     this->format = format;
     this->gammaSpace = gammaSpace;
     this->flags = flags;
@@ -117,7 +117,7 @@ Image &Image::Create(int32_t width, int32_t height, int32_t depth, int32_t numSl
     this->height = height;
     this->depth = depth;
     this->arraySize = Max(numSlices, 1);
-    this->numMipLevels = Max(numMipLevels, 1);
+    this->numMipLevels = Clamp(numMipLevels, 1, Max(MaxMipLevels(width, height, depth), 1));
     this->format = format;
     this->gammaSpace = gammaSpace;
     this->flags = flags;

@@ -390,6 +390,7 @@ public:
 
                         /// Initializes an image referencing the given memory without allocating or copying pixel data.
                         /// If data is nullptr, only image metadata is initialized.
+                        /// Mip count is clamped to [1, MaxMipLevels(width, height, depth)] for positive dimensions.
     Image &             InitFromMemory(int32_t width, int32_t height, int32_t depth, int32_t numSlices, int32_t numMipLevels, Format format, GammaSpace gammaSpace, byte *data, Flag flags = Flag::None);
     Image &             Init2DFromMemory(int32_t width, int32_t height, int32_t numMipLevels, Format format, GammaSpace gammaSpace, byte *data, Flag flags = Flag::None);
     Image &             Init3DFromMemory(int32_t width, int32_t height, int32_t depth, int32_t numMipLevels, Format format, GammaSpace gammaSpace, byte *data, Flag flags = Flag::None);
@@ -398,6 +399,7 @@ public:
 
                         /// Creates an image.
                         /// If data is nullptr, just allocate the memory.
+                        /// Mip count is clamped to [1, MaxMipLevels(width, height, depth)] for positive dimensions.
     Image &             Create(int32_t width, int32_t height, int32_t depth, int32_t numSlices, int32_t numMipLevels, Format format, GammaSpace gammaSpace, const byte *data, Flag flags = Flag::None);
     Image &             Create2D(int32_t width, int32_t height, int32_t numMipLevels, Format format, GammaSpace gammaSpace, const byte *data, Flag flags = Flag::None);
     Image &             Create3D(int32_t width, int32_t height, int32_t depth, int32_t numMipLevels, Format format, GammaSpace gammaSpace, const byte *data, Flag flags = Flag::None);
@@ -560,9 +562,9 @@ private:
     bool                LoadBTEXDDSMipRange(const char *filename, int32_t firstMip, int32_t mipCount, MipRange *outInfo);
     bool                LoadBTEXDDSMipRangeForMaxDimension(const char *filename, int32_t maxDimension, MipRange *outInfo);
     bool                LoadDDSMipRange(const char *filename, int32_t firstMip, int32_t mipCount, MipRange *outInfo);
-    bool                LoadDDSMipRange(File *fp, int32_t firstMip, int32_t mipCount, MipRange *outInfo);
+    bool                LoadDDSMipRange(File *fp, size_t size, int32_t firstMip, int32_t mipCount, MipRange *outInfo);
     bool                LoadDDSMipRangeForMaxDimension(const char *filename, int32_t maxDimension, MipRange *outInfo);
-    bool                LoadDDSMipRangeForMaxDimension(File *fp, int32_t maxDimension, MipRange *outInfo);
+    bool                LoadDDSMipRangeForMaxDimension(File *fp, size_t size, int32_t maxDimension, MipRange *outInfo);
     bool                LoadDDSMipRangeData(File *fp, int32_t originalWidth, int32_t originalHeight, int32_t originalDepth, int32_t ddsArraySize, int32_t originalMipLevels, Flag imageFlags, int32_t firstMip, int32_t mipCount, MipRange *outInfo);
 
     int32_t             WrapCoord(int32_t coord, int32_t size, SampleWrapMode wrapMode) const;

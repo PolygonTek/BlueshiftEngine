@@ -403,8 +403,8 @@ static bool ParseDDSFormat(const DdsFileHeader &ddsHeader, Image::Format &format
                         format = Image::Format::R5G6B5;
                     }
                 } else {
-                    //format = Image::Format::L_16;
-                    assert(0);
+                    format = Image::Format::Unknown;
+                    return false;
                 }
             }
             break;
@@ -587,122 +587,48 @@ static bool ParseDX10Format(const DdsFileHeaderDX10 &dx10Header, Image::Format &
     return true;
 }
 
-bool Image::LoadDDSFromMemory(const char *name, const byte *data, size_t size) {
-    const byte *ptr = data;
-    const uint32_t fourcc = *(uint32_t *)ptr;
-    ptr += sizeof(uint32_t);
-    
-    if (fourcc != DDS_MAGIC) {
-        BE_WARNLOG("Image::LoadDDSFromMemory: bad DDS format %s\n", name);
-        return false;
-    }
-
-    DdsFileHeader *header = (DdsFileHeader *)ptr;
-    ptr += sizeof(DdsFileHeader);
-
+static bool ParseDDSInfo(const char *name, DdsFileHeader &header, const DdsFileHeaderDX10 *dx10Header, Image::Format &format, Image::GammaSpace &gammaSpace, int &ddsArraySize) {
     constexpr int essentialFlags = DDSD_PIXELFORMAT | DDSD_WIDTH | DDSD_HEIGHT;
-    
-    if (header->size != sizeof(DdsFileHeader) || (header->flags & essentialFlags) != essentialFlags) {
-        BE_WARNLOG("Image::LoadDDSFromMemory: bad DDS format %s\n", name);
+    if (header.size != sizeof(DdsFileHeader) || header.ddsPixelFormat.size != sizeof(header.ddsPixelFormat) ||
+        (header.flags & essentialFlags) != essentialFlags ||
+        header.width == 0 || header.width > INT32_MAX || header.height == 0 || header.height > INT32_MAX || header.depth > INT32_MAX) {
+        BE_WARNLOG("ParseDDSInfo: invalid DDS header %s\n", name);
         return false;
     }
 
+    // DDS depth 와 mip count 값은 0 일 수 있기 때문에 여기서 최소 1 로 변경해준다.
+    header.depth = Max(header.depth, 1u);
+    header.mipmapCount = Max(header.mipmapCount, 1u);
+    if (header.mipmapCount > static_cast<uint32_t>(Image::MaxMipLevels(header.width, header.height, header.depth))) {
+        BE_WARNLOG("ParseDDSInfo: invalid DDS mip count %s\n", name);
+        return false;
+    }
+
+    format = Image::Format::Unknown;
     gammaSpace = Image::GammaSpace::DontCare;
-
-    int ddsArraySize = 1;
-    bool isVolume = (header->ddsCaps.caps2 & DDSCAPS2_VOLUME) != 0 || header->depth > 1;
-
-    if (header->ddsPixelFormat.fourCC == MAKE_FOURCC('D', 'X', '1', '0')) {
-        DdsFileHeaderDX10 *dx10Header = (DdsFileHeaderDX10 *)ptr;
-        ptr += sizeof(DdsFileHeaderDX10);
-
-        // NOTE: arraySize is independent of the cubemap face count.
-        // each cubemap always has 6 faces. dx10Header->arraySize specifies the number of cubemaps in the array.
-        ddsArraySize = dx10Header->arraySize;
-        isVolume = isVolume || dx10Header->resourceDimension == DX10_RESOURCE_DIMENSION_TEXTURE3D;
-
-        ParseDX10Format(*dx10Header, format, gammaSpace);
-    } else {
-        ParseDDSFormat(*header, format);
-    }
-
-    if (format == Format::Unknown) {
-        BE_WARNLOG("Image::LoadDDSFromMemory: Unknown pixel format %s\n", name);
-        return false;
-    }
-
-    if (this->gammaSpace == Image::GammaSpace::DontCare) {
-        if (Image::NeedFloatConversion(format) || format == Format::A8 || format == Format::BC4 || format == Format::BC5) {
-            this->gammaSpace = Image::GammaSpace::Linear;
-        } else {
-            this->gammaSpace = Image::GammaSpace::sRGB;
+    ddsArraySize = 1;
+    if (dx10Header) {
+        if (dx10Header->miscFlag & DX10_RESOURCE_MISC_TEXTURECUBE) {
+            header.ddsCaps.caps2 |= DDSCAPS2_CUBEMAP;
         }
-    }
-
-    Clear();
-
-    bool isCube = header->ddsCaps.caps2 & DDSCAPS2_CUBEMAP ? true : false;
-
-    this->width = header->width;
-    this->height = header->height;
-    this->depth = BE1::Max((int)header->depth, 1);
-    this->numMipLevels = BE1::Max((int)header->mipmapCount, 1);
-    this->arraySize = ddsArraySize * (isCube ? 6 : 1);
-    this->flags = isCube ? Flag::CubeMap : Flag::None;
-    if (isVolume) {
-        this->flags |= Flag::Volume;
-    }
-
-    size_t bufSize = SizeInBytes(0, numMipLevels);
-    this->pic = (byte *)Mem_Alloc256(bufSize);
-    this->alloced = true;
-
-    // DDS 와 Image 는 모두 slice-major order 로 데이터를 저장한다.
-    // Cubemap face 순서와 방향도 동일하므로 payload 를 그대로 복사한다.
-    simdProcessor->Memcpy(this->pic, ptr, bufSize);
-
-    return true;
-}
-
-static bool LoadDDSInfo(File *fp, DdsFileHeader &header, Image::Format &format, Image::GammaSpace &gammaSpace, int &arraySize) {
-    uint32_t fourcc;
-    fp->ReadUInt32(fourcc);
-    if (fourcc != DDS_MAGIC) {
-        BE_WARNLOG("LoadDDSInfo: bad DDS format %s\n", fp->GetFilename());
-        return false;
-    }
-
-    fp->Read(&header, sizeof(header));
-
-    constexpr int essentialFlags = DDSD_PIXELFORMAT | DDSD_WIDTH | DDSD_HEIGHT;
-
-    if (header.size != sizeof(DdsFileHeader) || (header.flags & essentialFlags) != essentialFlags) {
-        BE_WARNLOG("LoadDDSInfo: bad DDS format %s\n", fp->GetFilename());
-        return false;
-    }
-
-    gammaSpace = Image::GammaSpace::DontCare;
-
-    arraySize = 1;
-
-    if (header.ddsPixelFormat.fourCC == MAKE_FOURCC('D', 'X', '1', '0')) {
-        DdsFileHeaderDX10 dx10Header;
-        fp->Read(&dx10Header, sizeof(dx10Header));
-
-        // NOTE: arraySize is independent of the cubemap face count.
-        // each cubemap always has 6 faces. dx10Header->arraySize specifies the number of cubemaps in the array.
-        arraySize = dx10Header.arraySize;
-        if (dx10Header.resourceDimension == DX10_RESOURCE_DIMENSION_TEXTURE3D) {
+        if (dx10Header->resourceDimension == DX10_RESOURCE_DIMENSION_TEXTURE3D) {
             header.ddsCaps.caps2 |= DDSCAPS2_VOLUME;
         }
-
-        ParseDX10Format(dx10Header, format, gammaSpace);
+        // NOTE: arraySize is independent of the cubemap face count.
+        // each cubemap always has 6 faces. dx10Header->arraySize specifies the number of cubemaps in the array.
+        const uint32_t faceCount = (header.ddsCaps.caps2 & DDSCAPS2_CUBEMAP) ? 6 : 1;
+        if (dx10Header->arraySize == 0 || dx10Header->arraySize > INT32_MAX / faceCount) {
+            BE_WARNLOG("ParseDDSInfo: invalid DDS array size %s\n", name);
+            return false;
+        }
+        ddsArraySize = dx10Header->arraySize;
+        ParseDX10Format(*dx10Header, format, gammaSpace);
     } else {
         ParseDDSFormat(header, format);
     }
 
     if (format == Image::Format::Unknown) {
-        BE_WARNLOG("LoadDDSInfo: Unknown pixel format %s\n", fp->GetFilename());
+        BE_WARNLOG("ParseDDSInfo: Unknown pixel format %s\n", name);
         return false;
     }
 
@@ -713,14 +639,119 @@ static bool LoadDDSInfo(File *fp, DdsFileHeader &header, Image::Format &format, 
             gammaSpace = Image::GammaSpace::sRGB;
         }
     }
-
     return true;
 }
 
+static bool ValidateDDSPayloadSize(const DdsFileHeader &header, Image::Format format, int ddsArraySize, size_t size) {
+    const int numSlices = ddsArraySize * ((header.ddsCaps.caps2 & DDSCAPS2_CUBEMAP) ? 6 : 1);
+    uint64_t remaining = size / numSlices;
+    uint32_t width = header.width;
+    uint32_t height = header.height;
+    uint32_t depth = header.depth;
+    int blockWidth = 1;
+    int blockHeight = 1;
+    const bool compressed = Image::IsCompressed(format);
+    if (compressed) {
+        CompressedFormatBlockDimensions(format, blockWidth, blockHeight);
+    }
+    const int bytesPerBlock = compressed ? Image::BytesPerBlock(format) : Image::BytesPerPixel(format);
+
+    for (uint32_t mip = 0; mip < header.mipmapCount; mip++) {
+        const uint64_t rowBytes = ((static_cast<uint64_t>(width) + blockWidth - 1) / blockWidth) * bytesPerBlock;
+        const uint64_t rows = (static_cast<uint64_t>(height) + blockHeight - 1) / blockHeight;
+        // Bound each mip by the available slice bytes before multiplying dimensions.
+        if (rowBytes > remaining / rows / depth) {
+            return false;
+        }
+        remaining -= rowBytes * rows * depth;
+        width = Max(width >> 1, 1u);
+        height = Max(height >> 1, 1u);
+        depth = Max(depth >> 1, 1u);
+    }
+    return true;
+}
+
+bool Image::LoadDDSFromMemory(const char *name, const byte *data, size_t size) {
+    if (!data || size < sizeof(uint32_t) + sizeof(DdsFileHeader)) {
+        return false;
+    }
+
+    uint32_t fourcc;
+    memcpy(&fourcc, data, sizeof(fourcc));
+    if (fourcc != DDS_MAGIC) {
+        BE_WARNLOG("Image::LoadDDSFromMemory: bad DDS format %s\n", name);
+        return false;
+    }
+
+    DdsFileHeader header;
+    memcpy(&header, data + sizeof(fourcc), sizeof(header));
+    size_t payloadOffset = sizeof(fourcc) + sizeof(header);
+    DdsFileHeaderDX10 dx10Header;
+    const bool hasDX10Header = header.ddsPixelFormat.fourCC == MAKE_FOURCC('D', 'X', '1', '0');
+    if (hasDX10Header) {
+        if (size - payloadOffset < sizeof(dx10Header)) {
+            return false;
+        }
+        memcpy(&dx10Header, data + payloadOffset, sizeof(dx10Header));
+        payloadOffset += sizeof(dx10Header);
+    }
+
+    Format imageFormat;
+    GammaSpace imageGammaSpace;
+    int ddsArraySize;
+    if (!ParseDDSInfo(name, header, hasDX10Header ? &dx10Header : nullptr, imageFormat, imageGammaSpace, ddsArraySize) ||
+        !ValidateDDSPayloadSize(header, imageFormat, ddsArraySize, size - payloadOffset)) {
+        return false;
+    }
+
+    const bool isCube = (header.ddsCaps.caps2 & DDSCAPS2_CUBEMAP) != 0;
+    Flag imageFlags = isCube ? Flag::CubeMap : Flag::None;
+    if ((header.ddsCaps.caps2 & DDSCAPS2_VOLUME) || header.depth > 1) {
+        imageFlags |= Flag::Volume;
+    }
+
+    // DDS 와 Image 는 모두 slice-major order 로 데이터를 저장한다.
+    // Cubemap face 순서와 방향도 동일하므로 payload 를 그대로 복사한다.
+    Create(header.width, header.height, header.depth, ddsArraySize * (isCube ? 6 : 1), header.mipmapCount, imageFormat, imageGammaSpace, data + payloadOffset, imageFlags);
+    return true;
+}
+
+static bool LoadDDSInfo(File *fp, size_t size, DdsFileHeader &header, Image::Format &format, Image::GammaSpace &gammaSpace, int &arraySize) {
+    const int offset = fp->Tell();
+    const size_t fileSize = fp->Size();
+    if (offset < 0 || static_cast<size_t>(offset) > fileSize || size > fileSize - offset ||
+        size > static_cast<uint64_t>(INT64_MAX) - offset || size < sizeof(uint32_t) + sizeof(header)) {
+        return false;
+    }
+
+    uint32_t fourcc = 0;
+    if (fp->ReadUInt32(fourcc) != sizeof(fourcc) || fourcc != DDS_MAGIC) {
+        BE_WARNLOG("LoadDDSInfo: bad DDS format %s\n", fp->GetFilename());
+        return false;
+    }
+
+    if (fp->Read(&header, sizeof(header)) != sizeof(header)) {
+        return false;
+    }
+    size -= sizeof(fourcc) + sizeof(header);
+
+    DdsFileHeaderDX10 dx10Header;
+    const bool hasDX10Header = header.ddsPixelFormat.fourCC == MAKE_FOURCC('D', 'X', '1', '0');
+    if (hasDX10Header) {
+        if (size < sizeof(dx10Header) || fp->Read(&dx10Header, sizeof(dx10Header)) != sizeof(dx10Header)) {
+            return false;
+        }
+        size -= sizeof(dx10Header);
+    }
+
+    return ParseDDSInfo(fp->GetFilename(), header, hasDX10Header ? &dx10Header : nullptr, format, gammaSpace, arraySize) && ValidateDDSPayloadSize(header, format, arraySize, size);
+}
+
 bool Image::LoadDDSMipRangeData(File *fp, int32_t originalWidth, int32_t originalHeight, int32_t originalDepth, int32_t ddsArraySize, int32_t originalMipLevels, Flag imageFlags, int32_t firstMip, int32_t mipCount, MipRange *outInfo) {
-    // DDS depth 와 mip count 값은 0 일 수 있기 때문에 여기서 최소 1 로 변경해준다.
-    originalDepth = Max(1, originalDepth);
-    originalMipLevels = Max(1, originalMipLevels);
+    const int64_t payloadOffset = fp->Tell();
+    if (payloadOffset < 0) {
+        return false;
+    }
 
     firstMip = Clamp(firstMip, 0, originalMipLevels - 1);
     mipCount = Clamp(mipCount, 1, originalMipLevels - firstMip);
@@ -738,7 +769,6 @@ bool Image::LoadDDSMipRangeData(File *fp, int32_t originalWidth, int32_t origina
     this->pic = (byte *)Mem_Alloc256(bufSize);
     this->alloced = true;
 
-    const int64_t payloadOffset = fp->Tell();
     const uint64_t sourceSliceSize = Image::MemRequired(originalWidth, originalHeight, originalDepth, originalMipLevels, 1, format);
     const uint64_t sourceMipOffset = Image::MemRequired(originalWidth, originalHeight, originalDepth, firstMip, 1, format);
     const size_t mipRangeSize = SizeInBytesForSlice(0, numMipLevels);
@@ -747,7 +777,10 @@ bool Image::LoadDDSMipRangeData(File *fp, int32_t originalWidth, int32_t origina
     // NOTE: fp 가 zip 으로 압축된 파일인 경우 Seek 을 사용할 수 없음에 주의
     for (int sliceIndex = 0; sliceIndex < arraySize; sliceIndex++) {
         const uint64_t sourceOffset = sourceSliceSize * sliceIndex + sourceMipOffset;
-        fp->Seek(payloadOffset + static_cast<int64_t>(sourceOffset));
+        if (fp->Seek(payloadOffset + static_cast<int64_t>(sourceOffset)) < 0) {
+            Clear();
+            return false;
+        }
 
         byte *dest = GetPixels(0, sliceIndex);
         const size_t readSize = fp->Read(dest, mipRangeSize);
@@ -775,27 +808,32 @@ bool Image::LoadDDSMipRange(const char *filename, int32_t firstMip, int32_t mipC
         return false;
     }
 
-    File *fp = fileSystem.OpenFileRead(filename, false);
+    size_t fileSize = 0;
+    File *fp = fileSystem.OpenFileRead(filename, false, &fileSize);
     if (!fp) {
         return false;
     }
 
-    bool ret = LoadDDSMipRange(fp, firstMip, mipCount, outInfo);
+    bool ret = LoadDDSMipRange(fp, fileSize, firstMip, mipCount, outInfo);
 
     fileSystem.CloseFile(fp);
     return ret;
 }
 
-bool Image::LoadDDSMipRange(File *fp, int32_t firstMip, int32_t mipCount, MipRange *outInfo) {
+bool Image::LoadDDSMipRange(File *fp, size_t size, int32_t firstMip, int32_t mipCount, MipRange *outInfo) {
     if (!fp) {
         return false;
     }
 
     DdsFileHeader header;
     int ddsArraySize;
-    if (!LoadDDSInfo(fp, header, format, gammaSpace, ddsArraySize)) {
+    Format imageFormat;
+    GammaSpace imageGammaSpace;
+    if (!LoadDDSInfo(fp, size, header, imageFormat, imageGammaSpace, ddsArraySize)) {
         return false;
     }
+    format = imageFormat;
+    gammaSpace = imageGammaSpace;
 
     Flag imageFlags = (header.ddsCaps.caps2 & DDSCAPS2_CUBEMAP) ? Flag::CubeMap : Flag::None;
     if ((header.ddsCaps.caps2 & DDSCAPS2_VOLUME) || header.depth > 1) {
@@ -834,27 +872,32 @@ bool Image::LoadDDSMipRangeForMaxDimension(const char *filename, int32_t maxDime
         return false;
     }
 
-    File *fp = fileSystem.OpenFileRead(filename, false);
+    size_t fileSize = 0;
+    File *fp = fileSystem.OpenFileRead(filename, false, &fileSize);
     if (!fp) {
         return false;
     }
 
-    bool ret = LoadDDSMipRangeForMaxDimension(fp, maxDimension, outInfo);
+    bool ret = LoadDDSMipRangeForMaxDimension(fp, fileSize, maxDimension, outInfo);
 
     fileSystem.CloseFile(fp);
     return ret;
 }
 
-bool Image::LoadDDSMipRangeForMaxDimension(File *fp, int32_t maxDimension, MipRange *outInfo) {
+bool Image::LoadDDSMipRangeForMaxDimension(File *fp, size_t size, int32_t maxDimension, MipRange *outInfo) {
     if (!fp) {
         return false;
     }
 
     DdsFileHeader header;
     int ddsArraySize;
-    if (!LoadDDSInfo(fp, header, format, gammaSpace, ddsArraySize)) {
+    Format imageFormat;
+    GammaSpace imageGammaSpace;
+    if (!LoadDDSInfo(fp, size, header, imageFormat, imageGammaSpace, ddsArraySize)) {
         return false;
     }
+    format = imageFormat;
+    gammaSpace = imageGammaSpace;
 
     Flag imageFlags = (header.ddsCaps.caps2 & DDSCAPS2_CUBEMAP) ? Flag::CubeMap : Flag::None;
     if ((header.ddsCaps.caps2 & DDSCAPS2_VOLUME) || header.depth > 1) {
