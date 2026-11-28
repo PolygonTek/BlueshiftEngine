@@ -152,8 +152,13 @@ public:
     Handle                  CreateTexture(TextureType::Enum type);
     void                    DestroyTexture(Handle textureHandle);
     void                    SelectTextureUnit(unsigned int unit);
-    void                    BindTexture(Handle textureHandle);
-    void                    SetTexture(int textureUnit, Handle textureHandle);
+    void                    BindTexture(Handle textureHandle, Handle samplerHandle = 0);
+    void                    SetTexture(int textureUnit, Handle textureHandle, Handle samplerHandle = 0);
+
+    Handle                  CreateSampler();
+    void                    DestroySampler(Handle samplerHandle);
+    void                    SetSampler(int textureUnit, Handle samplerHandle);
+    void                    SetSamplerState(Handle samplerHandle, TextureFilter::Enum filter, AddressMode::Enum addressMode, int anisotropy);
 
     void                    AdjustTextureSize(TextureType::Enum type, bool useNPOT, int inWidth, int inHeight, int inDepth, int *outWidth, int *outHeight, int *outDepth);
     void                    AdjustTextureFormat(TextureType::Enum type, bool useCompression, bool useNormalMap, Image::Format inFormat, Image::Format *outFormat);

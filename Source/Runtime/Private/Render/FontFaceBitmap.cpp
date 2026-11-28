@@ -35,7 +35,7 @@ void BitmapFontFace::Purge() {
 }
 
 Texture *BitmapFontFace::AddBitmap(const char *filename) {
-    Texture *texture = textureManager.GetTextureWithoutTextureInfo(filename, Texture::Flag::Clamp | Texture::Flag::HighQuality | Texture::Flag::NoMipmaps);
+    Texture *texture = textureManager.GetTexture(filename, Texture::Flag::Clamp | Texture::Flag::HighQuality | Texture::Flag::NoMipmaps);
     Material *material = materialManager.GetSingleTextureMaterial(texture, Material::TextureHint::Overlay);
     textureManager.ReleaseTexture(texture);
 

@@ -21,6 +21,24 @@
 
 BE_NAMESPACE_BEGIN
 
+static const char *textureAddressModeNames[] = { "Repeat", "MirroredRepeat", "Clamp", "ClampToBorder" };
+static constexpr const char *textureFilterNames[] = { "Default", "Nearest", "Bilinear", "Trilinear", "Anisotropic" };
+static_assert(COUNT_OF(textureFilterNames) == static_cast<int>(Material::TextureFilter::Count), "Unexpected material texture filter count");
+
+static int TextureFlagsFromProperty(const Shader::ShaderPropertyDesc &property) {
+    int flags = property.GetMetaObject()->IsTypeOf(TextureSpriteResource::metaObject) ? Texture::Flag::NoCompression | Texture::Flag::NonPowerOfTwo | Texture::Flag::NoMipmaps : 0;
+    if (property.shaderFlags & Shader::ShaderPropertyDesc::Flag::Normal) {
+        flags |= Texture::Flag::NormalMap;
+    }
+    if (property.shaderFlags & (Shader::ShaderPropertyDesc::Flag::Normal | Shader::ShaderPropertyDesc::Flag::Linear)) {
+        flags |= Texture::Flag::LinearColorSpace;
+    }
+    if (property.shaderFlags & Shader::ShaderPropertyDesc::Flag::NoMipmaps) {
+        flags |= Texture::Flag::NoMipmaps;
+    }
+    return flags;
+}
+
 void Material::Purge() {
     if (pass) {
         if (pass->shader) {
@@ -101,6 +119,7 @@ bool Material::Create(const char *text) {
 }
 
 bool Material::ParsePass(Lexer &lexer, ShaderPass *pass) {
+    bool addressModeSpecified = false;
     int blendSrc = 0;
     int blendDst = 0;
     int colorWrite = Graphics::RedWrite | Graphics::GreenWrite | Graphics::BlueWrite;
@@ -138,6 +157,39 @@ bool Material::ParsePass(Lexer &lexer, ShaderPass *pass) {
             break;
         } else if (!token.Icmp("renderingMode")) {
             ParseRenderingMode(lexer, &pass->renderingMode);
+        } else if (!token.Icmp("textureFilter")) {
+            if (!lexer.ReadToken(&token, false)) {
+                BE_WARNLOG("invalid or missing textureFilter in material '%s'\n", hashName.c_str());
+                return false;
+            }
+            int filter = 0;
+            for (; filter < COUNT_OF(textureFilterNames); filter++) {
+                if (!token.Icmp(textureFilterNames[filter])) {
+                    break;
+                }
+            }
+            if (filter == COUNT_OF(textureFilterNames)) {
+                BE_WARNLOG("invalid or missing textureFilter in material '%s'\n", hashName.c_str());
+                return false;
+            }
+            pass->textureFilter = static_cast<TextureFilter>(filter);
+        } else if (!token.Icmp("textureAddressMode")) {
+            if (!lexer.ReadToken(&token, false)) {
+                BE_WARNLOG("missing textureAddressMode in material '%s'\n", hashName.c_str());
+                return false;
+            }
+            int mode = 0;
+            for (; mode < COUNT_OF(textureAddressModeNames); mode++) {
+                if (!token.Icmp(textureAddressModeNames[mode])) {
+                    break;
+                }
+            }
+            if (mode == COUNT_OF(textureAddressModeNames)) {
+                BE_WARNLOG("invalid textureAddressMode '%s' in material '%s'\n", token.c_str(), hashName.c_str());
+                return false;
+            }
+            pass->textureAddressMode = static_cast<Graphics::AddressMode::Enum>(mode);
+            addressModeSpecified = true;
         } else if (!token.Icmp("cull")) {
             if (lexer.ReadToken(&token, false)) {
                 if (!token.Icmp("none") || !token.Icmp("disable") || !token.Icmp("twoSided")) {
@@ -298,6 +350,20 @@ bool Material::ParsePass(Lexer &lexer, ShaderPass *pass) {
         blendDst = Graphics::BD_Zero;
     }
 
+    if (!addressModeSpecified && pass->referenceShader) {
+        if (pass->referenceShader->GetFlags() & Shader::Flag::SkySurface) {
+            pass->textureAddressMode = Graphics::AddressMode::Clamp;
+        }
+
+        for (const auto &entry : pass->referenceShader->GetPropertyDescHashMap()) {
+            const auto *metaObject = entry.second.GetMetaObject();
+            if (metaObject && metaObject->IsTypeOf(TextureSpriteResource::metaObject)) {
+                pass->textureAddressMode = Graphics::AddressMode::Clamp;
+                break;
+            }
+        }
+    }
+
     pass->stateBits = blendSrc | blendDst | colorWrite | depthWrite;
     pass->depthTestBits = depthTestBits;
 
@@ -409,7 +475,7 @@ void Material::CommitShaderPropertiesChanged() {
 
             const Guid textureGuid = shaderProperty.data.As<Guid>();
             const Str texturePath = resourceGuidMapper.Get(textureGuid);
-            shaderProperty.texture = textureManager.GetTexture(texturePath);
+            shaderProperty.texture = textureManager.GetTexture(texturePath, TextureFlagsFromProperty(propDesc));
         }
     }
 }
@@ -553,7 +619,7 @@ bool Material::ParseShader(Lexer &lexer, Shader *&referenceShader, StrHashMap<Sh
             const Str texturePath = resourceGuidMapper.Get(textureGuid);
 
             // Set texture.
-            shaderProperty.texture = textureManager.GetTexture(texturePath);
+            shaderProperty.texture = textureManager.GetTexture(texturePath, TextureFlagsFromProperty(propDesc));
         } else {
             // Get the value as a string.
             Str value = propDict.GetString(propName, propDesc.GetDefaultValue().ToString());
@@ -720,6 +786,9 @@ void Material::Write(const char *filename) {
 
     fp->Printf("%spass {\n", indentSpace.c_str());
     indentSpace += "  ";
+    fp->Printf("%stextureAddressMode %s\n", indentSpace.c_str(), textureAddressModeNames[pass->textureAddressMode]);
+    assert(pass->textureFilter >= TextureFilter::Default && pass->textureFilter < TextureFilter::Count);
+    fp->Printf("%stextureFilter %s\n", indentSpace.c_str(), textureFilterNames[static_cast<int>(pass->textureFilter)]);
 
     Str renderingModeStr;
     switch (pass->renderingMode) {

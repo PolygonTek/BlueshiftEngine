@@ -21,6 +21,7 @@
 #include "Render/RenderContext.h"
 #include "Render/RenderSystem.h"
 #include "Render/Texture/SamplerManager.h"
+#include "Render/Texture/Sampler.h"
 #include "Asset/GuidMapper.h"
 #include "IO/FileSystem.h"
 #include "Render/Texture/TextureManager.h"
@@ -31,6 +32,7 @@ void Material::InternalData::Purge() {
     textureProperties.Clear();
     cullMode = RHI::CullMode::Back;
     textureAddressMode = RHI::TextureAddressMode::Repeat;
+    textureFilter = TextureFilter::Default;
     renderingMode = RenderingMode::Opaque;
     blendType = RHI::BlendStateType::Disabled;
     flags = Flag::None;
@@ -42,6 +44,7 @@ void Material::InternalData::Swap(InternalData &rhs) {
     textureProperties.Swap(rhs.textureProperties);
     BE1::Swap(cullMode, rhs.cullMode);
     BE1::Swap(textureAddressMode, rhs.textureAddressMode);
+    BE1::Swap(textureFilter, rhs.textureFilter);
     BE1::Swap(renderingMode, rhs.renderingMode);
     BE1::Swap(blendType, rhs.blendType);
     BE1::Swap(flags, rhs.flags);
@@ -96,6 +99,7 @@ int Material::FindPropertyIndex(ShaderTemplate::StandardProperty standardPropert
     return internalData.shaderTemplate->GetStandardPropertyIndex(standardProperty);
 }
 
+// shader template 을 교체하고 이름과 타입이 같은 기존 프로퍼티 값을 유지한다.
 bool Material::SetShaderTemplate(const SharedPtr<ShaderTemplate> &shaderTemplate) {
     assert(BE1::Engine::IsInMainThread());
 
@@ -139,6 +143,25 @@ void Material::SetRenderingMode(RenderingMode renderingMode) {
     internalData.renderingMode = renderingMode;
     if (renderingMode == RenderingMode::Blend && internalData.blendType == RHI::BlendStateType::Disabled) {
         internalData.blendType = RHI::BlendStateType::AlphaBlend;
+    }
+}
+
+void Material::SetTextureFilter(TextureFilter filter) {
+    assert(BE1::Engine::IsInMainThread());
+    assert(filter >= TextureFilter::Default && filter < TextureFilter::Count);
+
+    if (internalData.textureFilter == filter) {
+        return;
+    }
+
+    // Sampler replacement waits for previous rendering and GPU use to finish.
+    renderSystem->WaitAllRenderCompleted();
+
+    internalData.textureFilter = filter;
+    if (NeedsSamplerUpdate()) {
+        // The old sampler descriptor may still be referenced by submitted GPU work.
+        RHI::renderer->Finish(RHI::CommandQueueType::Graphics);
+        UpdateSampler();
     }
 }
 
@@ -265,14 +288,51 @@ static Texture::Flag GetTextureFlags(const ShaderPropertyDesc &propertyDesc) {
     return flags;
 }
 
-void Material::UpdateSampler() {
-    const int filterIndex = r_textureFilter.GetInteger();
-    const RHI::TextureFilter filter = static_cast<RHI::TextureFilter>(filterIndex);
-
-    uint8_t maxAnisotropy = 1;
-    if (filter == RHI::TextureFilter::Anisotropic) {
-        maxAnisotropy = static_cast<uint8_t>(r_textureMaxAnisotropy.GetInteger());
+RHI::TextureFilter Material::GetEffectiveTextureFilter() const {
+    switch (internalData.textureFilter) {
+    case TextureFilter::Default:
+        return static_cast<RHI::TextureFilter>(r_textureFilter.GetInteger());
+    case TextureFilter::Nearest:
+        return RHI::TextureFilter::NearestMipmapNearest;
+    case TextureFilter::Bilinear:
+        return RHI::TextureFilter::LinearMipmapNearest;
+    case TextureFilter::Trilinear:
+        return RHI::TextureFilter::LinearMipmapLinear;
+    case TextureFilter::Anisotropic:
+        return RHI::TextureFilter::Anisotropic;
+    default:
+        assert(0);
+        return RHI::TextureFilter::LinearMipmapLinear;
     }
+}
+
+bool Material::NeedsSamplerUpdate() const {
+    if (!sampler) {
+        return true;
+    }
+
+    const RHI::TextureFilter filter = GetEffectiveTextureFilter();
+    if (sampler->GetFilter() != filter) {
+        return true;
+    }
+
+    if (filter == RHI::TextureFilter::Anisotropic) {
+        const uint32_t maxAnisotropy = r_textureMaxAnisotropy.GetInteger();
+        if (sampler->GetMaxAnisotropy() != maxAnisotropy) {
+            return true;
+        }
+    }
+
+    return sampler->GetAddressModeU() != internalData.textureAddressMode;
+}
+
+void Material::UpdateSampler() {
+    if (!NeedsSamplerUpdate()) {
+        return;
+    }
+
+    const RHI::TextureFilter filter = GetEffectiveTextureFilter();
+    const uint8_t maxAnisotropy = filter == RHI::TextureFilter::Anisotropic ? static_cast<uint8_t>(r_textureMaxAnisotropy.GetInteger()) : 1;
 
     Sampler *newSampler = samplerManager.GetSampler(filter, internalData.textureAddressMode, internalData.textureAddressMode, internalData.textureAddressMode, maxAnisotropy, RHI::TextureBorderColor::OpaqueBlack);
     if (!newSampler) {
@@ -289,7 +349,7 @@ void Material::UpdateSampler() {
 void Material::UpdateTextureProperty(TextureProperty &textureProperty, const ShaderPropertyDesc &propertyDesc) {
     SharedPtr<Texture> newTexture;
     const int propertyIndex = textureProperty.propertyIndex;
-    const ShaderTemplate::PropertyValue *propertyValue = propertyIndex < internalData.propertyValues.Count() ? &internalData.propertyValues[propertyIndex] : nullptr;
+    const ShaderTemplate::PropertyValue *propertyValue = internalData.propertyValues.IsValidIndex(propertyIndex) ? &internalData.propertyValues[propertyIndex] : nullptr;
     if (propertyValue) {
         BE1::Str textureName = ResolveTextureName(*propertyValue);
         if (!textureName.IsEmpty()) {
@@ -504,6 +564,10 @@ bool Material::Parse(const char *text, const char *baseDir, const char *material
             if (!ParseCull(lexer, materialName, outInternalData)) {
                 return false;
             }
+        } else if (!token.Icmp("textureFilter")) {
+            if (!ParseTextureFilter(lexer, materialName, outInternalData)) {
+                return false;
+            }
         } else if (!token.Icmp("textureAddressMode")) {
             if (!ParseTextureAddressMode(lexer, materialName, outInternalData)) {
                 return false;
@@ -562,6 +626,24 @@ bool Material::ParseCull(BE1::Lexer &lexer, const char *materialName, InternalDa
     }
 
     return true;
+}
+
+bool Material::ParseTextureFilter(BE1::Lexer &lexer, const char *materialName, InternalData &outInternalData) {
+    static constexpr const char *textureFilterNames[] = { "Default", "Nearest", "Bilinear", "Trilinear", "Anisotropic" };
+    static_assert(COUNT_OF(textureFilterNames) == static_cast<int>(TextureFilter::Count), "Unexpected material texture filter count");
+
+    BE1::Str token;
+    if (lexer.ReadToken(&token, false)) {
+        for (int filter = 0; filter < COUNT_OF(textureFilterNames); filter++) {
+            if (!token.Icmp(textureFilterNames[filter])) {
+                outInternalData.textureFilter = static_cast<TextureFilter>(filter);
+                return true;
+            }
+        }
+    }
+
+    BE_WARNLOG("Material::ParseTextureFilter: invalid or missing textureFilter in material '%s'\n", materialName);
+    return false;
 }
 
 bool Material::ParseTextureAddressMode(BE1::Lexer &lexer, const char *materialName, InternalData &outInternalData) {

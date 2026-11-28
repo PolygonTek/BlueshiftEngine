@@ -39,7 +39,78 @@ void MaterialManager::Init() {
 
     materialHashMap.Init(1024, 65536, 1024);
 
+    UpdateSamplers();
     CreateEngineMaterials();
+}
+
+void MaterialManager::UpdateSamplers() {
+    const Graphics::TextureFilter::Enum textureFilter = textureManager.GetFilter();
+    const int textureAnisotropy = textureManager.GetAnisotropy();
+
+    // A fixed cache avoids sampler creation or lookup allocations while drawing.
+    const bool nearest = textureFilter == Graphics::TextureFilter::Nearest || textureFilter == Graphics::TextureFilter::NearestMipmapNearest || textureFilter == Graphics::TextureFilter::NearestMipmapLinear;
+    const Graphics::TextureFilter::Enum filters[] = {
+        textureFilter,
+        nearest ? Graphics::TextureFilter::Nearest : Graphics::TextureFilter::Linear,
+        Graphics::TextureFilter::Nearest,
+        Graphics::TextureFilter::NearestMipmapNearest,
+        Graphics::TextureFilter::LinearMipmapNearest,
+        Graphics::TextureFilter::Linear,
+        Graphics::TextureFilter::LinearMipmapLinear,
+        Graphics::TextureFilter::LinearMipmapLinear
+    };
+    static_assert(COUNT_OF(filters) == MaterialSamplerCount, "Unexpected material sampler count");
+
+    for (int addressMode = 0; addressMode < 4; addressMode++) {
+        for (int mode = 0; mode < MaterialSamplerCount; mode++) {
+            auto &sampler = materialSamplers[addressMode][mode];
+            if (!sampler) {
+                sampler = graphics.CreateSampler();
+            }
+            const bool useAnisotropy = mode == DefaultMipmapped || mode == AnisotropicMipmapped;
+            graphics.SetSamplerState(sampler, filters[mode], static_cast<Graphics::AddressMode::Enum>(addressMode), useAnisotropy ? textureAnisotropy : 1);
+        }
+    }
+}
+
+Graphics::Handle MaterialManager::GetMaterialSampler(Graphics::AddressMode::Enum addressMode, Material::TextureFilter filter, const Texture *texture) const {
+    assert(addressMode >= Graphics::AddressMode::Repeat && addressMode <= Graphics::AddressMode::ClampToBorder);
+
+    // An inactive shader slot can have no texture assigned.
+    if (!texture) {
+        return 0;
+    }
+
+    // Shadow/zero-border and rectangle/buffer textures keep their specialized sampling state.
+    if ((texture->GetFlags() & (Texture::Flag::Shadow | Texture::Flag::ZeroClamp)) ||
+        texture->GetType() == Graphics::TextureType::TextureRectangle || texture->GetType() == Graphics::TextureType::TextureBuffer) {
+        return 0;
+    }
+
+    MaterialSamplerMode mode;
+    const bool hasMipmaps = texture->HasMipmaps();
+    switch (filter) {
+    case Material::TextureFilter::Default:
+        // Preserve the existing nearest override only when inheriting the global policy.
+        mode = (texture->GetFlags() & Texture::Flag::Nearest) ? NearestBase : (hasMipmaps ? DefaultMipmapped : DefaultBase);
+        break;
+    case Material::TextureFilter::Nearest:
+        mode = hasMipmaps ? NearestMipmapped : NearestBase;
+        break;
+    case Material::TextureFilter::Bilinear:
+        mode = hasMipmaps ? BilinearMipmapped : LinearBase;
+        break;
+    case Material::TextureFilter::Trilinear:
+        mode = hasMipmaps ? TrilinearMipmapped : LinearBase;
+        break;
+    case Material::TextureFilter::Anisotropic:
+        mode = hasMipmaps ? AnisotropicMipmapped : LinearBase;
+        break;
+    default:
+        assert(0);
+        return 0;
+    }
+    return materialSamplers[addressMode][mode];
 }
 
 void MaterialManager::CreateEngineMaterials() {
@@ -119,6 +190,7 @@ void MaterialManager::CreateEngineMaterials() {
         "       rotation 0\n"
         "   }\n"
         "}", GuidMapper::skyboxCubemapShaderGuid.ToString(Guid::Format::DigitsWithHyphensInBraces)));
+    defaultSkyboxMaterial->SetTextureAddressMode(Graphics::AddressMode::Clamp);
     defaultSkyboxMaterial->permanence = true;
 }
 
@@ -132,6 +204,13 @@ void MaterialManager::Shutdown() {
     }
     
     materialHashMap.DeleteContents(true);
+
+    for (auto &addressSamplers : materialSamplers) {
+        for (auto &sampler : addressSamplers) {
+            graphics.DestroySampler(sampler);
+            sampler = 0;
+        }
+    }
 }
 
 void MaterialManager::DestroyUnusedMaterials() {
@@ -303,6 +382,10 @@ Material *MaterialManager::GetSingleTextureMaterial(const Texture *texture, Mate
         return defaultMaterial;
     }
 
+    if (hint == Material::TextureHint::Sprite || hint == Material::TextureHint::Overlay ||
+        hint == Material::TextureHint::Light || hint == Material::TextureHint::EnvCubeMap) {
+        material->SetTextureAddressMode(Graphics::AddressMode::Clamp);
+    }
     return material;
 }
 

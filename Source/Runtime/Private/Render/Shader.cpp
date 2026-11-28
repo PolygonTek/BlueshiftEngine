@@ -511,6 +511,8 @@ bool Shader::ShaderPropertyDesc::Parse(Lexer &lexer) {
                 shaderFlags |= ShaderPropertyDesc::Flag::Normal;
             } else if (token == "linear") {
                 shaderFlags |= ShaderPropertyDesc::Flag::Linear;
+            } else if (token == "noMipmaps") {
+                shaderFlags |= ShaderPropertyDesc::Flag::NoMipmaps;
             }
         }
     } else {
@@ -1787,22 +1789,22 @@ int Shader::GetShaderTextureUnit(const char *name) const {
     return graphics.GetShaderTextureUnit(shaderHandle, name);
 }
 
-void Shader::SetTexture(int textureUnit, const Texture *texture) const {
+void Shader::SetTexture(int textureUnit, const Texture *texture, Graphics::Handle sampler) const {
     if (textureUnit < 0) {
         return;
     }
 
-    graphics.SetTexture(textureUnit, texture->textureHandle);
+    graphics.SetTexture(textureUnit, texture->textureHandle, sampler);
 }
 
-void Shader::SetTexture(const char *name, const Texture *texture) const {
+void Shader::SetTexture(const char *name, const Texture *texture, Graphics::Handle sampler) const {
     int textureUnit = graphics.GetShaderTextureUnit(shaderHandle, name);
     if (textureUnit < 0) {
         //BE_WARNLOG("Shader::SetTexture: invalid texture name '%s' in shader '%s'\n", name, this->hashName.c_str());
         return;
     }
 
-    graphics.SetTexture(textureUnit, texture->textureHandle);
+    graphics.SetTexture(textureUnit, texture->textureHandle, sampler);
 }
 
 void Shader::SetTextureArray(const char *name, int num, const Texture **textures) const {

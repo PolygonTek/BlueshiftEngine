@@ -148,7 +148,7 @@ void GraphicsOpenGL::SelectTextureUnit(unsigned int unit) {
     }
 }
 
-void GraphicsOpenGL::BindTexture(Handle textureHandle) {
+void GraphicsOpenGL::BindTexture(Handle textureHandle, Handle samplerHandle) {
     Handle oldTextureHandle = currentContext->state->textureHandles[currentContext->state->tmu];
     if (oldTextureHandle != textureHandle) {
         const GLTexture *texture = textureList[textureHandle];
@@ -159,11 +159,75 @@ void GraphicsOpenGL::BindTexture(Handle textureHandle) {
 
         currentContext->state->textureHandles[currentContext->state->tmu] = textureHandle;
     }
+
+    // Direct and built-in bindings clear material sampling state; material bindings supply it explicitly.
+    SetSampler(currentContext->state->tmu, samplerHandle);
 }
 
-void GraphicsOpenGL::SetTexture(int textureUnit, Handle textureHandle) {
+void GraphicsOpenGL::SetTexture(int textureUnit, Handle textureHandle, Handle samplerHandle) {
     SelectTextureUnit(textureUnit);
-    BindTexture(textureHandle);
+    BindTexture(textureHandle, samplerHandle);
+}
+
+Graphics::Handle GraphicsOpenGL::CreateSampler() {
+    GLuint object;
+    gglGenSamplers(1, &object);
+    return static_cast<Handle>(object);
+}
+
+void GraphicsOpenGL::DestroySampler(Handle samplerHandle) {
+    if (!samplerHandle) {
+        return;
+    }
+
+    for (int unit = 0; unit < MaxTMU; unit++) {
+        if (currentContext->state->samplerHandles[unit] == samplerHandle) {
+            SetSampler(unit, 0);
+        }
+    }
+
+    // Shared contexts may still have this sampler bound. Force a real bind on their next use.
+    for (GLContext *context : contextList) {
+        if (context && context->state && context != currentContext) {
+            for (Graphics::Handle &bound : context->state->samplerHandles) {
+                if (bound == samplerHandle) {
+                    bound = -1;
+                }
+            }
+        }
+    }
+    const GLuint object = static_cast<GLuint>(samplerHandle);
+    gglDeleteSamplers(1, &object);
+}
+
+void GraphicsOpenGL::SetSampler(int textureUnit, Handle samplerHandle) {
+    assert(textureUnit >= 0 && textureUnit < MaxTMU);
+
+    Graphics::Handle &boundSampler = currentContext->state->samplerHandles[textureUnit];
+    if (boundSampler != samplerHandle) {
+        gglBindSampler(textureUnit, static_cast<GLuint>(samplerHandle));
+        boundSampler = samplerHandle;
+    }
+}
+
+void GraphicsOpenGL::SetSamplerState(Handle samplerHandle, TextureFilter::Enum filter, AddressMode::Enum addressMode, int anisotropy) {
+    const GLuint object = static_cast<GLuint>(samplerHandle);
+    gglSamplerParameteri(object, GL_TEXTURE_MIN_FILTER, ToGLTextureMinFilter(filter));
+    gglSamplerParameteri(object, GL_TEXTURE_MAG_FILTER, ToGLTextureMagFilter(filter));
+
+    const GLint wrap = ToGLAddressMode(addressMode);
+    gglSamplerParameteri(object, GL_TEXTURE_WRAP_S, wrap);
+    gglSamplerParameteri(object, GL_TEXTURE_WRAP_T, wrap);
+    gglSamplerParameteri(object, GL_TEXTURE_WRAP_R, wrap);
+
+    if (OpenGL::SupportsTextureBorderColor()) {
+        const GLfloat border[] = { 0, 0, 0, 1 };
+        gglSamplerParameterfv(object, GL_TEXTURE_BORDER_COLOR, border);
+    }
+
+    if (OpenGL::SupportsTextureFilterAnisotropic()) {
+        gglSamplerParameterf(object, GL_TEXTURE_MAX_ANISOTROPY_EXT, static_cast<float>(Clamp(anisotropy, 1, hwLimit.maxTextureAnisotropy)));
+    }
 }
 
 void GraphicsOpenGL::SetTextureAddressMode(AddressMode::Enum addressMode) {

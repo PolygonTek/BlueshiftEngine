@@ -436,8 +436,8 @@ bool Texture::Load(const char *filename, Flag flags) {
         textureType = RHI::TextureType::Texture2D;
     }
 
-    // .btex 파일은 압축이나 밉맵 생성없이 있는 원본 그대로의 데이터를 사용한다.
-    const bool preserveSourceData = BE1::Str::CheckExtension(filename, ".btex");
+    // DDS/PVR/BTEX 파일은 재압축, 크기 변경, 밉맵 생성 없이 저장된 데이터를 그대로 사용한다.
+    const bool preserveSourceData = BE1::Str::CheckExtension(filename, ".btex") || BE1::Str::CheckExtension(filename, ".dds") || BE1::Str::CheckExtension(filename, ".pvr");
 
     return Create(textureType, std::move(image), flags | Flag::LoadedFromFile, preserveSourceData);
 }

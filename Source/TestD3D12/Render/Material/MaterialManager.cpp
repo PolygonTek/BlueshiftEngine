@@ -58,22 +58,19 @@ void MaterialManager::UpdateFrame() {
     r_textureFilter.ClearModified();
     r_textureMaxAnisotropy.ClearModified();
 
-    const RHI::TextureFilter textureFilter = static_cast<RHI::TextureFilter>(r_textureFilter.GetInteger());
-    if (!textureFilterModified && textureFilter != RHI::TextureFilter::Anisotropic) {
-        return;
-    }
-
-    // Material sampler 갱신 시 기존 sampler 를 해제하므로 GPU 가 사용을 완료할 때까지 기다린다.
-    renderSystem->WaitAllRenderCompleted();
-    RHI::renderer->Finish(RHI::CommandQueueType::Graphics);
-
+    bool renderingCompleted = false;
     const int numMaterials = materialHashMap.Count();
     for (int i = 0; i < numMaterials; i++) {
         const auto *entry = materialHashMap.GetByIndex(i);
         assert(entry);
 
         SharedPtr<Material> material = entry->second.lock();
-        if (material) {
+        if (material && material->NeedsSamplerUpdate()) {
+            if (!renderingCompleted) {
+                renderSystem->WaitAllRenderCompleted();
+                RHI::renderer->Finish(RHI::CommandQueueType::Graphics);
+                renderingCompleted = true;
+            }
             material->UpdateSampler();
         }
     }

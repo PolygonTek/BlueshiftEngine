@@ -68,6 +68,7 @@ struct GLVertexAttrib {
 struct GLState {
     int                     tmu; // current texture map unit
     Graphics::Handle        textureHandles[Graphics::MaxTMU];
+    Graphics::Handle        samplerHandles[Graphics::MaxTMU];
     Graphics::Handle        shaderHandle;
     Graphics::Handle        bufferHandles[Graphics::BufferType::Count];
     Graphics::Handle        indexedBufferHandles[2]; // 0: UniformBuffer, 1: TransformFeedbackBuffer
@@ -90,6 +91,7 @@ struct GLState {
         shaderHandle(Graphics::NullShader), vertexFormatHandle(Graphics::NullVertexFormat), renderTargetHandle(Graphics::NullRenderTarget), renderTargetHandleStackDepth(0), stencilStateHandle(Graphics::NullStencilState), 
         renderState(0), cull(Graphics::CullType::Back), viewportRect(Rect::zero), scissorRect(Rect::zero), oldUnpackAlignment(0), newUnpackAlignment(0), sRGBWriteEnabled(true) {
         memset(textureHandles, 0, sizeof(textureHandles));
+        memset(samplerHandles, 0, sizeof(samplerHandles));
         memset(bufferHandles, 0, sizeof(textureHandles));
         memset(indexedBufferHandles, 0, sizeof(indexedBufferHandles));
     }

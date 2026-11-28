@@ -38,11 +38,10 @@ TextureResource::~TextureResource() {
 }
 
 Texture *TextureResource::GetTexture() {
-    if (texture) {
-        return texture;
+    if (!texture) {
+        const Str texturePath = resourceGuidMapper.Get(asset->GetGuid());
+        texture = textureManager.GetTexture(texturePath);
     }
-    const Str texturePath = resourceGuidMapper.Get(asset->GetGuid());
-    texture = textureManager.GetTexture(texturePath);
     return texture;
 }
 

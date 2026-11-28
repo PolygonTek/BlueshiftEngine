@@ -671,6 +671,11 @@ bool Image::WritePVR(File *fp) const {
         return false;
     }
 
+    // Preserve explicitly linear images instead of inferring sRGB from their pixel format.
+    if (gammaSpace == GammaSpace::Linear) {
+        header.u32ColourSpace = ePVRTCSpacelRGB;
+    }
+
 #if 0
     MetaDataBlock metaDataBlock;
     metaDataBlock.DevFOURCC = PVRTEX3_IDENT;

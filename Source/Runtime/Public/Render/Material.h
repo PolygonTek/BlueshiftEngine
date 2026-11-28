@@ -39,6 +39,16 @@ class Material {
     friend class Batch;
 
 public:
+    // Material sampling policy; Default inherits the renderer's global settings.
+    enum class TextureFilter : uint8_t {
+        Default,
+        Nearest,
+        Bilinear,
+        Trilinear,
+        Anisotropic,
+        Count
+    };
+
     static constexpr int Version = 2;
 
     struct Flag {
@@ -124,6 +134,8 @@ public:
         bool                    useOwnerColor;
         Color4                  constantColor;
         Texture *               texture;
+        Graphics::AddressMode::Enum textureAddressMode = Graphics::AddressMode::Repeat;
+        TextureFilter           textureFilter = TextureFilter::Default;
         Vec2                    tcScale;
         Vec2                    tcTranslation;
         Point                   imageBorderLT = Point(0, 0);
@@ -143,6 +155,10 @@ public:
     Type::Enum                  GetType() const { return type; }
     RenderingMode::Enum         GetRenderingMode() const { return pass->renderingMode; }
     void                        SetRenderingMode(RenderingMode::Enum mode);
+    Graphics::AddressMode::Enum GetTextureAddressMode() const { return pass->textureAddressMode; }
+    void                        SetTextureAddressMode(Graphics::AddressMode::Enum mode) { pass->textureAddressMode = mode; }
+    TextureFilter               GetTextureFilter() const { return pass->textureFilter; }
+    void                        SetTextureFilter(TextureFilter filter) { pass->textureFilter = filter; }
     int                         GetCullType() const { return pass->cullType; }
     Sort::Enum                  GetSort() const { return sort; }
 
@@ -217,6 +233,10 @@ public:
     Material *                  GetMaterial(const char *name);
     Material *                  GetSingleTextureMaterial(const Texture *texture, Material::TextureHint::Enum hint = Material::TextureHint::None);
 
+    Graphics::Handle            GetMaterialSampler(Graphics::AddressMode::Enum addressMode, Material::TextureFilter filter, const Texture *texture) const;
+                                // Refresh after global texture filtering changes.
+    void                        UpdateSamplers();
+
     void                        ReleaseMaterial(Material *material, bool immediateDestroy = false);
     void                        DestroyMaterial(Material *material);
     void                        DestroyUnusedMaterials();
@@ -244,7 +264,20 @@ private:
 
     void                        CreateEngineMaterials();
 
+    enum MaterialSamplerMode {
+        DefaultMipmapped,
+        DefaultBase,
+        NearestBase,
+        NearestMipmapped,
+        BilinearMipmapped,
+        LinearBase,
+        TrilinearMipmapped,
+        AnisotropicMipmapped,
+        MaterialSamplerCount
+    };
+
     StrIHashMap<Material *>     materialHashMap;
+    Graphics::Handle            materialSamplers[4][MaterialSamplerCount] = {}; // address mode, sampling mode
 };
 
 extern MaterialManager          materialManager;

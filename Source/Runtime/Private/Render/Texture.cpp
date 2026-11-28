@@ -508,10 +508,6 @@ void Texture::Upload(const Image *srcImage, bool preserveSourceData) {
         flags |= (Flag::NoMipmaps | Flag::Clamp);
     }
 
-    if (flags & Flag::NonPowerOfTwo) {
-        flags |= Flag::NoMipmaps;
-    }
-
     if (srcImage->IsEmpty()) {
         flags |= Flag::NoCompression;
         forceFormat = srcImage->GetFormat();
@@ -519,7 +515,7 @@ void Texture::Upload(const Image *srcImage, bool preserveSourceData) {
 
     bool useNormalMap = (flags & Flag::NormalMap) ? true : false;
     bool useCompression = !preserveSourceData && !(flags & Flag::NoCompression) && TextureManager::texture_useCompression.GetBool();
-    bool useNPOT = (flags & Flag::NonPowerOfTwo) ? true : false;
+    bool useNPOT = type == Graphics::TextureType::Texture3D || (flags & Flag::NonPowerOfTwo);
     bool sRGB = ((flags & Flag::SRGBColorSpace) && r_sRGB.GetBool()) ? true : false;
 
     Image::Format dstFormat;
@@ -537,7 +533,7 @@ void Texture::Upload(const Image *srcImage, bool preserveSourceData) {
     int dstWidth = srcWidth;
     int dstHeight = srcHeight;
     int dstDepth = srcDepth;
-    // Resize keeps only the base mip. Keep the stored BTEX dimensions and mip chain together.
+    // Resize keeps only the base mip. Keep the stored texture dimensions and mip chain together.
     if (!preserveSourceData) {
         graphics.AdjustTextureSize(type, useNPOT, srcWidth, srcHeight, srcDepth, &dstWidth, &dstHeight, &dstDepth);
     }
@@ -561,7 +557,8 @@ void Texture::Upload(const Image *srcImage, bool preserveSourceData) {
     this->height = dstHeight;
     this->depth = dstDepth;
 
-    this->hasMipmaps = !(flags & Flag::NoMipmaps) && (!preserveSourceData || srcImage->NumMipmaps() > 1);
+    const bool generateMipmaps = !preserveSourceData && !(flags & Flag::NoMipmaps) && Image::MaxMipLevels(width, height, depth) > 1;
+    this->hasMipmaps = srcImage->NumMipmaps() > 1 || generateMipmaps;
     this->permanence = !!(flags & Flag::Permanence);
     this->addressMode = TextureFlagsToAddressMode(flags);
 
@@ -577,7 +574,7 @@ void Texture::Upload(const Image *srcImage, bool preserveSourceData) {
     }
 
     // Existing mip levels are always uploaded; the backend's useMipmaps argument enables generation.
-    graphics.SetTextureImage(type, srcImage, dstFormat, hasMipmaps && !preserveSourceData, sRGB);
+    graphics.SetTextureImage(type, srcImage, dstFormat, generateMipmaps, sRGB);
 
     graphics.SetTextureAddressMode(addressMode);
 
@@ -640,6 +637,8 @@ void Texture::Purge() {
 }
 
 bool Texture::Load(const char *filename, int flags) {
+    requestedFlags = flags;
+
     if (flags & (Flag::CubeMap | Flag::CameraCubeMap)) {
         Str name = filename;
         name.StripFileExtension();
@@ -662,6 +661,14 @@ bool Texture::Load(const char *filename, int flags) {
             BE_WARNLOG("Couldn't create cubemap '%s' from its face images\n", filename);
             return false;
         }
+
+        if (flags & (Flag::LinearColorSpace | Flag::NormalMap)) {
+            cubeImage.SetGammaSpace(Image::GammaSpace::Linear);
+            flags &= ~Flag::SRGBColorSpace;
+        } else if (cubeImage.GetGammaSpace() == Image::GammaSpace::sRGB) {
+            flags |= Flag::SRGBColorSpace;
+        }
+
         Create(Graphics::TextureType::TextureCubeMap, cubeImage, flags | Flag::LoadedFromFile);
     } else {
         BE_LOG("Loading texture '%s'...\n", filename);
@@ -674,6 +681,13 @@ bool Texture::Load(const char *filename, int flags) {
             return false;
         }
 
+        if (flags & (Flag::LinearColorSpace | Flag::NormalMap)) {
+            image.SetGammaSpace(Image::GammaSpace::Linear);
+            flags &= ~Flag::SRGBColorSpace;
+        } else if (image.GetGammaSpace() == Image::GammaSpace::sRGB) {
+            flags |= Flag::SRGBColorSpace;
+        }
+
         Graphics::TextureType::Enum textureType;
 
         if (image.Is3D()) {
@@ -684,8 +698,8 @@ bool Texture::Load(const char *filename, int flags) {
             textureType = Graphics::TextureType::Texture2D;
         }
 
-        // .btex 파일은 압축이나 밉맵 생성없이 있는 원본 그대로의 데이터를 사용한다.
-        const bool preserveSourceData = Str::CheckExtension(filename, ".btex");
+        // DDS/PVR/BTEX 파일은 재압축, 크기 변경, 밉맵 생성 없이 저장된 데이터를 그대로 사용한다.
+        const bool preserveSourceData = Str::CheckExtension(filename, ".btex") || Str::CheckExtension(filename, ".dds") || Str::CheckExtension(filename, ".pvr");
 
         Create(textureType, image, flags | Flag::LoadedFromFile, preserveSourceData);
     }
@@ -699,13 +713,7 @@ bool Texture::Reload() {
     }
 
     Str _hashName = this->hashName;
-
-    const Str textureInfoPath = _hashName + ".texture";
-    int _flags = textureManager.LoadTextureInfo(textureInfoPath);
-
-    bool ret = Load(_hashName, _flags);
-
-    return ret;
+    return Load(_hashName, requestedFlags);
 }
 
 void Texture::Bind() const {

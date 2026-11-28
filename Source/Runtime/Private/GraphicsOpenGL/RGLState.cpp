@@ -42,6 +42,9 @@ static const GLenum toGLStencilOp[] = {
 
 void GraphicsOpenGL::SetDefaultState() {
     *currentContext->state = GLState();
+    for (int unit = 0; unit < MaxTMU; unit++) {
+        gglBindSampler(unit, 0);
+    }
 
     renderTargetList[0]->fbo = currentContext->defaultFramebuffer;
     renderTargetList[0]->flags = RenderTargetFlag::SRGBWrite;// !linearFrameBuffer;

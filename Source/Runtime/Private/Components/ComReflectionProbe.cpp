@@ -435,7 +435,7 @@ void ComEnvironmentProbe::SetBakedDiffuseProbeTextureGuid(const Guid &textureGui
         textureManager.ReleaseTexture(probeDef.bakedDiffuseSumTexture);
     }
     const Str texturePath = resourceGuidMapper.Get(textureGuid);
-    probeDef.bakedDiffuseSumTexture = textureManager.GetTexture(texturePath);
+    probeDef.bakedDiffuseSumTexture = textureManager.GetTexture(texturePath, Texture::Flag::Clamp | Texture::Flag::LinearColorSpace | Texture::Flag::NoCompression | Texture::Flag::NoMipmaps);
 }
 
 Guid ComEnvironmentProbe::GetBakedSpecularProbeTextureGuid() const {
@@ -451,7 +451,7 @@ void ComEnvironmentProbe::SetBakedSpecularProbeTextureGuid(const Guid &textureGu
         textureManager.ReleaseTexture(probeDef.bakedSpecularSumTexture);
     }
     const Str texturePath = resourceGuidMapper.Get(textureGuid);
-    probeDef.bakedSpecularSumTexture = textureManager.GetTexture(texturePath);
+    probeDef.bakedSpecularSumTexture = textureManager.GetTexture(texturePath, Texture::Flag::Clamp | Texture::Flag::LinearColorSpace | Texture::Flag::NoCompression | Texture::Flag::NoMipmaps);
 }
 
 void ComEnvironmentProbe::BakeDiffuseProbeTexture() {

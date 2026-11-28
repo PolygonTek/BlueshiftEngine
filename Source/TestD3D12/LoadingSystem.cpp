@@ -465,8 +465,8 @@ void LoadingSystem::ProcessTextureLoadRequest(LoadRequest &&request) {
         completion.mipRange = mipRange;
         completion.success = Texture::PrepareDirect(textureType, std::move(image), request.textureFlags | Texture::Flag::LoadedFromFile, completion.textureData);
     } else {
-        // .btex 파일은 압축이나 밉맵 생성없이 있는 원본 그대로의 데이터를 사용한다.
-        const bool preserveSourceData = request.filename.CheckExtension(".btex");
+        // DDS/PVR/BTEX 파일은 재압축, 크기 변경, 밉맵 생성 없이 저장된 데이터를 그대로 사용한다.
+        const bool preserveSourceData = request.filename.CheckExtension(".btex") || request.filename.CheckExtension(".dds") || request.filename.CheckExtension(".pvr");
 
         completion.success = Texture::Prepare(textureType, std::move(image), request.textureFlags | Texture::Flag::LoadedFromFile, completion.textureData, preserveSourceData);
     }

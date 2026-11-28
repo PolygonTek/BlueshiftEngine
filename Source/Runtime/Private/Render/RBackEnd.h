@@ -79,7 +79,7 @@ private:
 
     void                    SetSubMeshVertexFormat(const SubMesh *mesh, int vertexFormatIndex) const;
 
-    void                    SetShaderProperties(const Shader *shader, const StrHashMap<Shader::Property> &shaderProperties) const;
+    void                    SetShaderProperties(const Shader *shader, const StrHashMap<Shader::Property> &shaderProperties, Graphics::AddressMode::Enum addressMode, Material::TextureFilter filter) const;
     const Texture *         TextureFromShaderProperties(const Material::ShaderPass *mtrlPass, const Str &textureName) const;
     void                    SetMatrixConstants(const Shader *shader) const;
     void                    SetVertexColorConstants(const Shader *shader, const Material::VertexColorMode::Enum &vertexColor) const;

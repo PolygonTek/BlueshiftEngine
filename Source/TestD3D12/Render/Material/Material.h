@@ -35,8 +35,6 @@ class Material : public std::enable_shared_from_this<Material> {
     friend class MaterialManager;
 
 public:
-    ~Material() { Purge(); }
-
     enum class Flag : uint16_t {
         None                        = 0,
         NoShadow                    = BIT(0),
@@ -59,6 +57,17 @@ public:
         EnvCubeMap
     };
 
+    enum class TextureFilter : uint8_t {
+        Default,
+        Nearest,
+        Bilinear,
+        Trilinear,
+        Anisotropic,
+        Count
+    };
+
+    ~Material() { Purge(); }
+
     const char *                    GetName() const { return name.c_str(); }
     const char *                    GetHashName() const { return hashName.c_str(); }
 
@@ -66,17 +75,20 @@ public:
     void                            SetRetainedFrameSerial(uint64_t frameSerial) { retainedFrameSerial = frameSerial; }
 
     uint32_t                        GetIndex() const { return index; }
+
     const SharedPtr<ShaderTemplate> &GetShaderTemplate() const { return internalData.shaderTemplate; }
-                                    // shader template 을 교체하고 이름과 타입이 같은 기존 프로퍼티 값을 유지한다.
     bool                            SetShaderTemplate(const SharedPtr<ShaderTemplate> &shaderTemplate);
     bool                            IsSkySurface() const { return internalData.shaderTemplate && internalData.shaderTemplate->IsSkySurface(); }
+
     RHI::CullMode                   GetCullMode() const { return internalData.cullMode; }
     RHI::TextureAddressMode         GetTextureAddressMode() const { return internalData.textureAddressMode; }
-    const Sampler *                 GetSampler() const { return sampler; }
+    TextureFilter                   GetTextureFilter() const { return internalData.textureFilter; }
+    void                            SetTextureFilter(TextureFilter filter);
     RenderingMode                   GetRenderingMode() const { return internalData.renderingMode; }
     void                            SetRenderingMode(RenderingMode renderingMode);
     RHI::BlendStateType             GetBlendType() const { return internalData.blendType; }
     Flag                            GetFlags() const { return internalData.flags; }
+    const Sampler *                 GetSampler() const { return sampler; }
 
     int                             FindPropertyIndex(const char *propertyName) const;
     int                             FindPropertyIndex(ShaderTemplate::StandardProperty standardProperty) const;
@@ -127,6 +139,7 @@ private:
         BE1::Array<TextureProperty> textureProperties;
         RHI::CullMode               cullMode = RHI::CullMode::Back;
         RHI::TextureAddressMode     textureAddressMode = RHI::TextureAddressMode::Repeat;
+        TextureFilter               textureFilter = TextureFilter::Default;
         RenderingMode               renderingMode = RenderingMode::Opaque;
         RHI::BlendStateType         blendType = RHI::BlendStateType::Disabled;
         Flag                        flags = Flag::None;
@@ -148,11 +161,14 @@ private:
     static bool                     Parse(const char *text, const char *baseDir, const char *materialName, InternalData &outInternalData);
     static bool                     ParseCull(BE1::Lexer &lexer, const char *materialName, InternalData &outInternalData);
     static bool                     ParseTextureAddressMode(BE1::Lexer &lexer, const char *materialName, InternalData &outInternalData);
+    static bool                     ParseTextureFilter(BE1::Lexer &lexer, const char *materialName, InternalData &outInternalData);
     static bool                     ParseRenderingMode(BE1::Lexer &lexer, const char *materialName, InternalData &outInternalData);
     static bool                     ParseBlendType(BE1::Lexer &lexer, const char *materialName, InternalData &outInternalData);
     static bool                     ParseShaderTemplate(BE1::Lexer &lexer, const char *baseDir, const char *materialName, InternalData &outInternalData);
     static bool                     ParseProperties(BE1::Lexer &lexer, const char *materialName, InternalData &outInternalData);
 
+    RHI::TextureFilter              GetEffectiveTextureFilter() const;
+    bool                            NeedsSamplerUpdate() const;
     void                            UpdateSampler();
     void                            UpdateTextureProperty(TextureProperty &textureProperty, const ShaderPropertyDesc &propertyDesc);
     void                            UpdateTextureProperties();

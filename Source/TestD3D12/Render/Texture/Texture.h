@@ -204,8 +204,6 @@ private:
 
     BE1::Str                        hashName;
     BE1::Str                        name;
-    Flag                            requestedFlags = Flag::None;
-    bool                            hasRequestedFlags = false;
     std::atomic<State>              state = State::Empty;
     std::atomic<uint32_t>           loadSerial = 0;
     uint32_t                        index = 0;

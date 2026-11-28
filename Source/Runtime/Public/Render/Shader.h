@@ -165,7 +165,8 @@ public:
             enum Enum {
                 ShaderDefine    = BIT(0),
                 Normal          = BIT(1),
-                Linear          = BIT(2)
+                Linear          = BIT(2),
+                NoMipmaps       = BIT(3)
             };
         };
 
@@ -319,8 +320,8 @@ public:
     void                        SetConstantBuffer(const char *name, int bindingIndex) const;
 
                                 /// Sets texture.
-    void                        SetTexture(int textureUnit, const Texture *texture) const;
-    void                        SetTexture(const char *name, const Texture *texture) const;
+    void                        SetTexture(int textureUnit, const Texture *texture, Graphics::Handle sampler = 0) const;
+    void                        SetTexture(const char *name, const Texture *texture, Graphics::Handle sampler = 0) const;
 
                                 /// Sets texture array.
     void                        SetTextureArray(const char *name, int num, const Texture **textures) const;

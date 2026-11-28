@@ -332,16 +332,22 @@ void RenderSystem::CheckModifiedCVars() {
         SetGamma(r_gamma.GetFloat());
     }
     
-    if (TextureManager::texture_filter.IsModified()) {
+    const bool textureFilterModified = TextureManager::texture_filter.IsModified();
+    const bool textureAnisotropyModified = TextureManager::texture_anisotropy.IsModified();
+    if (textureFilterModified) {
         TextureManager::texture_filter.ClearModified();
 
         textureManager.SetFilter(TextureManager::texture_filter.GetString());
     }
 
-    if (TextureManager::texture_anisotropy.IsModified()) {
+    if (textureAnisotropyModified) {
         TextureManager::texture_anisotropy.ClearModified();
 
         textureManager.SetAnisotropy(TextureManager::texture_anisotropy.GetFloat());
+    }
+
+    if (textureFilterModified || textureAnisotropyModified) {
+        materialManager.UpdateSamplers();
     }
 
     if (TextureManager::texture_lodBias.IsModified()) {

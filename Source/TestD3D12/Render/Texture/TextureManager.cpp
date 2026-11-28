@@ -91,10 +91,6 @@ SharedPtr<Texture> TextureManager::GetTexture(const char *hashName, Texture::Fla
 
     SharedPtr<Texture> texture = FindTexture(hashName);
     if (texture) {
-        if (texture->hasRequestedFlags && texture->requestedFlags != flags) {
-            BE_WARNLOG("TextureManager::GetTexture: texture '%s' was requested with different flags (first: 0x%04x, new: 0x%04x)\n", hashName, static_cast<unsigned int>(texture->requestedFlags), static_cast<unsigned int>(flags));
-        }
-
         if (!useAsyncLoading && !texture->WaitReady()) {
             return missingTexture;
         }
@@ -102,8 +98,6 @@ SharedPtr<Texture> TextureManager::GetTexture(const char *hashName, Texture::Fla
     }
 
     texture = AllocTexture(hashName);
-    texture->requestedFlags = flags;
-    texture->hasRequestedFlags = true;
 
     bool loaded = useAsyncLoading ? texture->LoadAsync(hashName, flags) : texture->Load(hashName, flags);
     if (!loaded) {

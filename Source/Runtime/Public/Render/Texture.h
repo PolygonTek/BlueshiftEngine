@@ -47,7 +47,8 @@ public:
             ZeroClamp           = BIT(4),       ///< Set wrap mode to ClampToBorder and set border color to black.
             Shadow              = BIT(5),       ///< Set shadow func (You must turn this flag on to use samperXDShadow on the shader).
             Nearest             = BIT(6),       ///< Use nearest filtering (should be set with NoMipmaps).
-            NoMipmaps           = BIT(7),       ///< Don't use mipmaps.
+            NoMipmaps           = BIT(7),       ///< Do not generate missing mipmaps; retain stored levels.
+            LinearColorSpace    = BIT(8),       ///< Interpret file texels as linear data.
             NoCompression       = BIT(9),       ///< Don't use compression by texture_useCompression cvar value. (Useless if original format is compressed).
             NonPowerOfTwo       = BIT(10),      ///< This is a non-power-of-two texture.
             NormalMap           = BIT(11),      ///< This is a normal map.
@@ -76,6 +77,7 @@ public:
     int                     NumSlices() const { return numSlices; }
     Image::Format           GetFormat() const { return format; }
     int                     GetFlags() const { return flags; }
+    bool                    HasMipmaps() const { return hasMipmaps; }
 
     int                     MemRequired(bool includingMipmaps) const;
 
@@ -139,6 +141,7 @@ private:
     void                    Create(Graphics::TextureType::Enum type, const Image &srcImage, int flags, bool preserveSourceData);
     void                    Upload(const Image *srcImage, bool preserveSourceData);
 
+    int                     requestedFlags = 0;
     Str                     hashName;                   // texture filename including path
     Str                     name;
     mutable int             refCount = 0;               // reference count
@@ -198,8 +201,7 @@ public:
 
     Texture *               AllocTexture(const char *name);
     Texture *               FindTexture(const char *name) const;
-    Texture *               GetTexture(const char *name);
-    Texture *               GetTextureWithoutTextureInfo(const char *name, int creationFlags);
+    Texture *               GetTexture(const char *name, int creationFlags = 0);
 
     Texture *               TextureFromGenerator(const char *name, const TextureGeneratorBase &generator);
 
@@ -213,7 +215,9 @@ public:
 
     void                    RenameTexture(Texture *texture, const Str &newName);
 
+    Graphics::TextureFilter::Enum GetFilter() const { return textureFilter; }
     void                    SetFilter(const char *filterName);
+    int                     GetAnisotropy() const { return textureAnisotropy; }
     void                    SetAnisotropy(float anisotropy);
     void                    SetLodBias(float lodBias) const;
 
@@ -242,7 +246,6 @@ public:
 
 private:
     void                    CreateEngineTextures();
-    int                     LoadTextureInfo(const char *filename) const;
 
     static void             Cmd_ListTextures(const CmdArgs &args);
     static void             Cmd_ReloadTexture(const CmdArgs &args);
@@ -254,7 +257,7 @@ private:
     StrIHashMap<Texture *>  textureHashMap;
 
     Graphics::TextureFilter::Enum textureFilter;
-    int                     textureAnisotropy;
+    int                     textureAnisotropy = 1;
 };
 
 extern TextureManager       textureManager;

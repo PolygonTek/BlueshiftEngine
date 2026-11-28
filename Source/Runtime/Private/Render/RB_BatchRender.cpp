@@ -46,7 +46,7 @@ void Batch::DrawPrimitives() const {
     }
 }
 
-void Batch::SetShaderProperties(const Shader *shader, const StrHashMap<Shader::Property> &shaderProperties) const {
+void Batch::SetShaderProperties(const Shader *shader, const StrHashMap<Shader::Property> &shaderProperties, Graphics::AddressMode::Enum addressMode, Material::TextureFilter filter) const {
     const auto &propertyDescHashMap = shader->GetPropertyDescHashMap();
 
     // Iterate over all shader property specs.
@@ -108,7 +108,7 @@ void Batch::SetShaderProperties(const Shader *shader, const StrHashMap<Shader::P
             shader->SetConstant4x4f(key, true, prop.data.As<Mat4>());
             break;
         case Variant::Type::Guid: // 
-            shader->SetTexture(key, prop.texture);
+            shader->SetTexture(key, prop.texture, materialManager.GetMaterialSampler(addressMode, filter, prop.texture));
             break;
         default:
             assert(0);
@@ -363,7 +363,7 @@ void Batch::RenderSelection(const Material::ShaderPass *mtrlPass, const Color3 &
 
     if (mtrlPass->renderingMode == Material::RenderingMode::AlphaCutoff) {
         const Texture *baseTexture = mtrlPass->shader ? TextureFromShaderProperties(mtrlPass, "albedoMap") : mtrlPass->texture;
-        shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::AlbedoMap], baseTexture);
+        shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::AlbedoMap], baseTexture, materialManager.GetMaterialSampler(mtrlPass->textureAddressMode, mtrlPass->textureFilter, baseTexture));
 
         Vec4 textureMatrixS = Vec4(mtrlPass->tcScale[0], 0.0f, 0.0f, mtrlPass->tcTranslation[0]);
         Vec4 textureMatrixT = Vec4(0.0f, mtrlPass->tcScale[1], 0.0f, mtrlPass->tcTranslation[1]);
@@ -409,7 +409,7 @@ void Batch::RenderDepth(const Material::ShaderPass *mtrlPass) const {
 
     if (mtrlPass->renderingMode == Material::RenderingMode::AlphaCutoff) {
         const Texture *baseTexture = mtrlPass->shader ? TextureFromShaderProperties(mtrlPass, "albedoMap") : mtrlPass->texture;
-        shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::AlbedoMap], baseTexture);
+        shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::AlbedoMap], baseTexture, materialManager.GetMaterialSampler(mtrlPass->textureAddressMode, mtrlPass->textureFilter, baseTexture));
 
         SetMaterialConstants(mtrlPass, shader);
     }
@@ -447,7 +447,7 @@ void Batch::RenderDepthNormal(const Material::ShaderPass *mtrlPass) const {
 
     if (mtrlPass->renderingMode == Material::RenderingMode::AlphaCutoff) {
         const Texture *baseTexture = mtrlPass->shader ? TextureFromShaderProperties(mtrlPass, "albedoMap") : mtrlPass->texture;
-        shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::AlbedoMap], baseTexture);
+        shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::AlbedoMap], baseTexture, materialManager.GetMaterialSampler(mtrlPass->textureAddressMode, mtrlPass->textureFilter, baseTexture));
 
         SetMaterialConstants(mtrlPass, shader);
     }
@@ -487,7 +487,7 @@ void Batch::RenderVelocity(const Material::ShaderPass *mtrlPass) const {
 
     if (mtrlPass->renderingMode == Material::RenderingMode::AlphaCutoff) {
         const Texture *baseTexture = mtrlPass->shader ? TextureFromShaderProperties(mtrlPass, "albedoMap") : mtrlPass->texture;
-        shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::AlbedoMap], baseTexture);
+        shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::AlbedoMap], baseTexture, materialManager.GetMaterialSampler(mtrlPass->textureAddressMode, mtrlPass->textureFilter, baseTexture));
         
         ALIGN_AS32 Vec4 textureMatrixS = Vec4(mtrlPass->tcScale[0], 0.0f, 0.0f, mtrlPass->tcTranslation[0]);
         ALIGN_AS32 Vec4 textureMatrixT = Vec4(0.0f, mtrlPass->tcScale[1], 0.0f, mtrlPass->tcTranslation[1]);
@@ -532,7 +532,7 @@ void Batch::RenderGeneric(const Material::ShaderPass *mtrlPass) const {
 
         shader->Bind();
 
-        SetShaderProperties(shader, mtrlPass->shaderProperties);
+        SetShaderProperties(shader, mtrlPass->shaderProperties, mtrlPass->textureAddressMode, mtrlPass->textureFilter);
     } else {
         shader = ShaderManager::standardDefaultShader;
                 
@@ -556,7 +556,7 @@ void Batch::RenderGeneric(const Material::ShaderPass *mtrlPass) const {
         }
 
         shader->Bind();
-        shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::AlbedoMap], mtrlPass->texture);
+        shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::AlbedoMap], mtrlPass->texture, materialManager.GetMaterialSampler(mtrlPass->textureAddressMode, mtrlPass->textureFilter, mtrlPass->texture));
     }
 
     shader->SetConstant1f("ambientScale", 1.0f);
@@ -596,10 +596,10 @@ void Batch::RenderAmbient(const Material::ShaderPass *mtrlPass, float ambientSca
 
     shader->Bind();
 
-    SetShaderProperties(shader, mtrlPass->shaderProperties);
+    SetShaderProperties(shader, mtrlPass->shaderProperties, mtrlPass->textureAddressMode, mtrlPass->textureFilter);
 
     const Texture *baseTexture = mtrlPass->shader ? TextureFromShaderProperties(mtrlPass, "albedoMap") : mtrlPass->texture;
-    shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::AlbedoMap], baseTexture);
+    shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::AlbedoMap], baseTexture, materialManager.GetMaterialSampler(mtrlPass->textureAddressMode, mtrlPass->textureFilter, baseTexture));
 
     shader->SetConstant1f("ambientScale", ambientScale);
 
@@ -644,15 +644,15 @@ void Batch::RenderIndirectLit(const Material::ShaderPass *mtrlPass) const {
 
     if (mtrlPass->shader) {
         if (mtrlPass->shader->GetIndirectLitVersion()) {
-            SetShaderProperties(shader, mtrlPass->shaderProperties);
+            SetShaderProperties(shader, mtrlPass->shaderProperties, mtrlPass->textureAddressMode, mtrlPass->textureFilter);
 
             SetProbeConstants(shader);
         } else {
             const Texture *baseTexture = TextureFromShaderProperties(mtrlPass, "albedoMap");
-            shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::AlbedoMap], baseTexture);
+            shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::AlbedoMap], baseTexture, materialManager.GetMaterialSampler(mtrlPass->textureAddressMode, mtrlPass->textureFilter, baseTexture));
         }
     } else {
-        shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::AlbedoMap], mtrlPass->texture);
+        shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::AlbedoMap], mtrlPass->texture, materialManager.GetMaterialSampler(mtrlPass->textureAddressMode, mtrlPass->textureFilter, mtrlPass->texture));
     }
 
     shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::PrefilteredDfgMap], backEnd.dfgSumGgxTexture);
@@ -721,13 +721,13 @@ void Batch::RenderAmbient_DirectLit(const Material::ShaderPass *mtrlPass, float 
     
     if (mtrlPass->shader) {
         if (mtrlPass->shader->GetDirectLitVersion()) {
-            SetShaderProperties(shader, mtrlPass->shaderProperties);
+            SetShaderProperties(shader, mtrlPass->shaderProperties, mtrlPass->textureAddressMode, mtrlPass->textureFilter);
         } else {
             const Texture *baseTexture = TextureFromShaderProperties(mtrlPass, "albedoMap");
-            shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::AlbedoMap], baseTexture);
+            shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::AlbedoMap], baseTexture, materialManager.GetMaterialSampler(mtrlPass->textureAddressMode, mtrlPass->textureFilter, baseTexture));
         }
     } else {
-        shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::AlbedoMap], mtrlPass->texture);
+        shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::AlbedoMap], mtrlPass->texture, materialManager.GetMaterialSampler(mtrlPass->textureAddressMode, mtrlPass->textureFilter, mtrlPass->texture));
     }
 
     shader->SetConstant1f("ambientScale", ambientScale);
@@ -790,15 +790,15 @@ void Batch::RenderIndirectLit_DirectLit(const Material::ShaderPass *mtrlPass) co
 
     if (mtrlPass->shader) {
         if (mtrlPass->shader->GetIndirectLitDirectLitVersion()) {
-            SetShaderProperties(shader, mtrlPass->shaderProperties);
+            SetShaderProperties(shader, mtrlPass->shaderProperties, mtrlPass->textureAddressMode, mtrlPass->textureFilter);
 
             SetProbeConstants(shader);
         } else {
             const Texture *baseTexture = TextureFromShaderProperties(mtrlPass, "albedoMap");
-            shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::AlbedoMap], baseTexture);
+            shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::AlbedoMap], baseTexture, materialManager.GetMaterialSampler(mtrlPass->textureAddressMode, mtrlPass->textureFilter, baseTexture));
         }
     } else {
-        shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::AlbedoMap], mtrlPass->texture);
+        shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::AlbedoMap], mtrlPass->texture, materialManager.GetMaterialSampler(mtrlPass->textureAddressMode, mtrlPass->textureFilter, mtrlPass->texture));
     }
 
     SetMatrixConstants(shader);
@@ -893,9 +893,9 @@ void Batch::SetupLightingShader(const Material::ShaderPass *mtrlPass, const Shad
         }*/
     }
 
-    const Material *lightMaterial = surfLight->def->GetMaterial();
+    const auto *lightPass = surfLight->def->GetMaterial()->GetPass();
 
-    shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::LightProjectionMap], lightMaterial->GetPass()->texture);
+    shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::LightProjectionMap], lightPass->texture, materialManager.GetMaterialSampler(lightPass->textureAddressMode, lightPass->textureFilter, lightPass->texture));
 
     Color4 lightColor = surfLight->lightColor * surfLight->def->GetState().intensity * r_lightScale.GetFloat();
     shader->SetConstant4f(shader->builtInConstantIndices[Shader::BuiltInConstant::LightColor], lightColor);
@@ -946,13 +946,13 @@ void Batch::RenderLightInteraction(const Material::ShaderPass *mtrlPass) const {
 
     if (mtrlPass->shader) {
         if (mtrlPass->shader->GetDirectLitVersion()) {
-            SetShaderProperties(shader, mtrlPass->shaderProperties);
+            SetShaderProperties(shader, mtrlPass->shaderProperties, mtrlPass->textureAddressMode, mtrlPass->textureFilter);
         } else {
             const Texture *baseTexture = TextureFromShaderProperties(mtrlPass, "albedoMap");
-            shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::AlbedoMap], baseTexture);
+            shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::AlbedoMap], baseTexture, materialManager.GetMaterialSampler(mtrlPass->textureAddressMode, mtrlPass->textureFilter, baseTexture));
         }
     } else {
-        shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::AlbedoMap], mtrlPass->texture);
+        shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::AlbedoMap], mtrlPass->texture, materialManager.GetMaterialSampler(mtrlPass->textureAddressMode, mtrlPass->textureFilter, mtrlPass->texture));
     }
 
     // Requires pre-filtered DFG LUT for energy compensation even in direct lighting pass.
@@ -1005,8 +1005,8 @@ void Batch::RenderFogLightInteraction(const Material::ShaderPass *mtrlPass) cons
         shader->SetTexture("fogEnterMap", textureManager.fogEnterTexture);
     }
 
-    const Material *lightMaterial = surfLight->def->GetState().material;
-    shader->SetTexture("fogProjectionMap", lightMaterial->GetPass()->texture);
+    const auto *lightPass = surfLight->def->GetState().material->GetPass();
+    shader->SetTexture("fogProjectionMap", lightPass->texture, materialManager.GetMaterialSampler(lightPass->textureAddressMode, lightPass->textureFilter, lightPass->texture));
 
     DrawPrimitives();
 }
@@ -1040,8 +1040,8 @@ void Batch::RenderBlendLightInteraction(const Material::ShaderPass *mtrlPass) co
     shader->SetConstant4x4f(shader->builtInConstantIndices[Shader::BuiltInConstant::LightTextureMatrix], true, viewProjScaleBiasMat);
     shader->SetConstant3f("blendColor", blendColor);
 
-    const Material *lightMaterial = surfLight->def->GetState().material;
-    shader->SetTexture("blendProjectionMap", lightMaterial->GetPass()->texture);
+    const auto *lightPass = surfLight->def->GetState().material->GetPass();
+    shader->SetTexture("blendProjectionMap", lightPass->texture, materialManager.GetMaterialSampler(lightPass->textureAddressMode, lightPass->textureFilter, lightPass->texture));
 
     DrawPrimitives();
 }
@@ -1053,12 +1053,12 @@ void Batch::RenderGui(const Material::ShaderPass *mtrlPass) const {
         shader = mtrlPass->shader;
         shader->Bind();
 
-        SetShaderProperties(shader, mtrlPass->shaderProperties);
+        SetShaderProperties(shader, mtrlPass->shaderProperties, mtrlPass->textureAddressMode, mtrlPass->textureFilter);
     } else {
         shader = ShaderManager::unlitShader;
         shader->Bind();
 
-        shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::AlbedoMap], mtrlPass->texture);
+        shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::AlbedoMap], mtrlPass->texture, materialManager.GetMaterialSampler(mtrlPass->textureAddressMode, mtrlPass->textureFilter, mtrlPass->texture));
         shader->SetConstant1f(shader->builtInConstantIndices[Shader::BuiltInConstant::Intensity], 1.0f);
     }
 
