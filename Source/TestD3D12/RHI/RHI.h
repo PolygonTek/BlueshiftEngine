@@ -265,7 +265,7 @@ namespace RHI {
     enum class ShaderFormat : uint8_t {
         None,
         HLSL5,                  // DXBC (Shader Model 5.0)
-        HLSL6,                  // DXIL (Shader Model 5.1 이상)
+        HLSL6,                  // DXIL (Shader Model 6.0 이상)
         SPIRV                   // SPIR-V
     };
 

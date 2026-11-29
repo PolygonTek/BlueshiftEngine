@@ -163,6 +163,7 @@ public:
     const ScreenSpaceAO &           GetScreenSpaceAO() const { return screenSpaceAO; }
 
     VolumetricFog &                 GetVolumetricFog() { return volumetricFog; }
+    const VolumetricFog &           GetVolumetricFog() const { return volumetricFog; }
 
     SSRHiZ &                        GetSSRHiZ() { return ssrHiZ; }
     const SSRHiZ &                  GetSSRHiZ() const { return ssrHiZ; }

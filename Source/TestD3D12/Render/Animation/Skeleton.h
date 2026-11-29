@@ -71,7 +71,7 @@ public:
                                     // 현재 적용된 스켈레톤 데이터의 시리얼 번호.
     uint32_t                        GetDataSerial() const { return dataSerial.load(); }
 
-                                    // 실제 메시 데이터가 교체되었음을 표시한다.
+                                    // 실제 스켈레톤 데이터가 교체되었음을 표시한다.
     uint32_t                        BumpDataSerial() { return dataSerial.fetch_add(1) + 1; }
 
     int                             NumJoints() const { assert(IsReady()); return internalData.numJoints; }

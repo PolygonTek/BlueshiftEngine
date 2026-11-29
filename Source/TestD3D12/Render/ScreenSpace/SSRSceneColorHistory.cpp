@@ -127,7 +127,7 @@ bool SSRSceneColorHistory::Dispatch(RenderBackend &backend) const {
     };
     RHI::renderer->Barrier(commandList, firstMipStartBarriers, COUNT_OF(firstMipStartBarriers));
 
-    // 이전 프레임에 사용할 full-resolution radiance history 를 직접 downsample 해서 전용 pyramid 의 물리적 mip 0 (논리적 mip 1) 을 생성한다.
+    // 다음 프레임에서 history 로 사용할 full-resolution radiance history 를 직접 downsample 해서 전용 pyramid 의 물리적 mip 0 (논리적 mip 1) 을 생성한다.
     if (fullResolutionDepthTexture) {
         const RHI::GPUBarrier depthStartBarriers[] = {
             RHI::Renderer::MakeTextureBarrier(inputDepthTexture, inputDepthState, RHI::GPUResourceState::ShaderResource),

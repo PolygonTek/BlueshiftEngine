@@ -169,10 +169,10 @@ private:
 
     uint32_t                numEdges = 0;                       ///< Number of edges that is not including shared edges.
     Edge *                  edges = nullptr;                    ///< Pointer to edges (shared edges are not stored explicitly).
-    int32_t *               edgeIndexes = nullptr;              ///< Mapping from triangle edge indices to edge indices (negative values indicate shared edges).
+    int32_t *               edgeIndexes = nullptr;              ///< 삼각형의 각 edge 에 대응하는 부호 있는 edge 인덱스. 음수는 큰 정점 인덱스에서 작은 정점 인덱스로 향하는 방향을 나타낸다.
 
-    BE1::AABB               boundingBox = BE1::AABB::empty;     ///< Local axis-aligned bounding box (bounding box) for this sub-mesh.
-    BE1::Sphere             boundingSphere = BE1::Sphere(BE1::Vec3::zero, 0.0f); ///< Local bounding sphere for this sub-mesh.
+    BE1::AABB               boundingBox = BE1::AABB::empty;     ///< Local axis-aligned bounding box (bounding box).
+    BE1::Sphere             boundingSphere = BE1::Sphere(BE1::Vec3::zero, 0.0f); ///< Local bounding sphere.
 
     void *                  vertWeights = nullptr;              ///< vertex weights for GPU skinning (numVerts * sizeof(VertexWeightX))
     int                     gpuSkinningVersionIndex;            ///< 0: VertexWeight1, 1: VertexWeight4, 2: VertexWeight8

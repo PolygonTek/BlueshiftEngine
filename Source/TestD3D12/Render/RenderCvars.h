@@ -17,9 +17,6 @@
 #include "Core/CVars.h"
 #include "RenderFrameSettings.h"
 
-// 메인 스레드에서 현재 CVar 값을 한 프레임의 불변 렌더 설정으로 캡처한다.
-RenderFrameSettings CaptureRenderFrameSettings();
-
 extern BE1::CVar    r_renderThread;
 
 extern BE1::CVar    r_skipViewCulling;
@@ -31,21 +28,21 @@ extern BE1::CVar    r_debugDrawMaxPrimitives;
 extern BE1::CVar    r_debugDrawMaxVertices;
 extern BE1::CVar    r_showLights2;
 extern BE1::CVar    r_showLocalFogVolumes;
-extern BE1::CVar    r_lightCullingZBin;
-extern BE1::CVar    r_lightCullingDebug;
-extern BE1::CVar    r_indirectLighting;
+
+extern BE1::CVar    r_snapshotColorHalfRes;
 
 extern BE1::CVar    r_vsync;
 extern BE1::CVar    r_hdrOutput;
 extern BE1::CVar    r_hdrPaperWhiteNits;
 extern BE1::CVar    r_hdrPeakNits;
 
-extern BE1::CVar    r_snapshotColorHalfRes;
+extern BE1::CVar    r_indirectLighting;
 extern BE1::CVar    r_specularEnergyCompensation2;
-
 extern BE1::CVar    r_specularAA;
 extern BE1::CVar    r_specularAAVariance;
 extern BE1::CVar    r_specularAALimit;
+extern BE1::CVar    r_lightCullingZBin;
+extern BE1::CVar    r_lightCullingDebug;
 
 extern BE1::CVar    r_meshLOD;
 extern BE1::CVar    r_meshLODPixelError2;
@@ -198,3 +195,6 @@ extern BE1::CVar    r_convolutionBloomPaddingTrim;
 extern BE1::CVar    r_convolutionBloomApertureScale;
 extern BE1::CVar    r_convolutionBloomDispersionAmount;
 extern BE1::CVar    r_convolutionBloomDebug;
+
+// 메인 스레드에서 현재 CVar 값을 한 프레임의 불변 렌더 설정으로 캡처한다.
+RenderFrameSettings CaptureRenderFrameSettings();

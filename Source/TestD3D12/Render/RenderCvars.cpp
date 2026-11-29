@@ -29,22 +29,23 @@ CVAR(r_debugDrawMaxVertices, "262144", BE1::CVar::Flag::Integer, "maximum number
 
 CVAR(r_showLights2, "0", BE1::CVar::Flag::Bool, "show visible light bounding volumes");
 CVAR(r_showLocalFogVolumes, "0", BE1::CVar::Flag::Bool, "show active local fog volume outer and inner fade boundaries in the camera fog range");
-CVAR(r_lightCullingZBin, "1", BE1::CVar::Flag::Bool, "enable light Z-bin culling in forward lighting");
-CVAR_MINMAX(r_lightCullingDebug, "0", BE1::CVar::Flag::Integer, "light culling debug view (0 = off, 1 = tile mask, 2 = tile mask and Z-bin)", 0, 2);
-CVAR(r_indirectLighting, "1", BE1::CVar::Flag::Bool, "enable environment lighting on surfaces and fog, and screen-space reflections on surfaces");
 
+CVAR(r_snapshotColorHalfRes, "1", BE1::CVar::Flag::Bool | BE1::CVar::Flag::Archive, "capture non-MSAA scene snapshot color and depth at half resolution");
+
+// Display
 CVAR(r_vsync, "0", BE1::CVar::Flag::Bool | BE1::CVar::Flag::Archive, "synchronize presentation to the vertical refresh rate");
 CVAR(r_hdrOutput, "1", BE1::CVar::Flag::Bool | BE1::CVar::Flag::Archive, "enable HDR output when supported");
 CVAR_MINMAX(r_hdrPaperWhiteNits, "200", BE1::CVar::Flag::Float | BE1::CVar::Flag::Archive, "HDR paper white luminance in nits", 80.0f, 500.0f);
 CVAR_MINMAX(r_hdrPeakNits, "0", BE1::CVar::Flag::Float | BE1::CVar::Flag::Archive, "HDR peak luminance in nits (0 = use the display value)", 0.0f, 10000.0f);
 
-CVAR(r_snapshotColorHalfRes, "1", BE1::CVar::Flag::Bool | BE1::CVar::Flag::Archive, "capture non-MSAA scene snapshot color and depth at half resolution");
+// Lighting
+CVAR(r_indirectLighting, "1", BE1::CVar::Flag::Bool, "enable environment lighting on surfaces and fog, and screen-space reflections on surfaces");
 CVAR(r_specularEnergyCompensation2, "1", BE1::CVar::Flag::Bool | BE1::CVar::Flag::Archive, "use energy compensation for multiple scattering in a microfacet model");
-
-// Specular AA
 CVAR(r_specularAA, "0", BE1::CVar::Flag::Bool | BE1::CVar::Flag::Archive, "enable screen-space specular anti-aliasing");
 CVAR_MINMAX(r_specularAAVariance, "0.25", BE1::CVar::Flag::Float | BE1::CVar::Flag::Archive, "screen-space normal variance scale for specular anti-aliasing", 0.0f, 1.0f);
 CVAR_MINMAX(r_specularAALimit, "0.2", BE1::CVar::Flag::Float | BE1::CVar::Flag::Archive, "maximum additive squared perceptual roughness for specular anti-aliasing", 0.0f, 1.0f);
+CVAR(r_lightCullingZBin, "1", BE1::CVar::Flag::Bool, "enable light Z-bin culling in forward lighting");
+CVAR_MINMAX(r_lightCullingDebug, "0", BE1::CVar::Flag::Integer, "light culling debug view (0 = off, 1 = tile mask, 2 = tile mask and Z-bin)", 0, 2);
 
 // Mesh LOD
 CVAR(r_meshLOD, "1", BE1::CVar::Flag::Bool, "enable mesh LOD selection (0 = force LOD0, including explicit LOD requests)");
