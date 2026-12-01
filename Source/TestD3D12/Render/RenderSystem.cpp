@@ -20,6 +20,7 @@
 #include "RenderContext.h"
 #include "RenderCvars.h"
 #include "RenderWork/ConvolutionBloomKernelRenderWork.h"
+#include "RenderWork/AtmosphereTransmittanceRenderWork.h"
 #include "Backend/RenderBackend.h"
 #include "PostProcess/ColorGradingLUTGenerator.h"
 #include "Texture/TextureManager.h"
@@ -79,6 +80,9 @@ void RenderSystem::Init(void *mainWindowHandle) {
 
     gpuSphericalHarmonics.Init();
     gpuSphericalHarmonics.TrackBootstrapPipelines(shaderPipelineBootstrap);
+
+    atmosphereTransmittanceLUT.Init();
+    atmosphereTransmittanceLUT.TrackBootstrapPipelines(shaderPipelineBootstrap);
 
     hiZ.Init();
     hiZ.TrackBootstrapPipelines(shaderPipelineBootstrap);
@@ -184,6 +188,8 @@ void RenderSystem::Shutdown() {
     hiZ.Shutdown();
 
     gpuSphericalHarmonics.Shutdown();
+
+    atmosphereTransmittanceLUT.Shutdown();
 
     gpuOceanSurface.Shutdown();
 
@@ -454,10 +460,12 @@ uint64_t RenderSystem::RequestConvolutionBloomKernelGeneration(const SharedPtr<T
 
 void RenderSystem::CompleteConvolutionBloomKernelGeneration(uint64_t requestSerial, bool succeeded) {
     assert(BE1::Engine::IsInMainThread());
-    assert(requestSerial > completedConvolutionBloomKernelGenerationSerial);
 
-    completedConvolutionBloomKernelGenerationSerial = requestSerial;
-    completedConvolutionBloomKernelGenerationSucceeded = succeeded;
+    // A pending request may time out or be cancelled before an older attached frame completes.
+    if (requestSerial > completedConvolutionBloomKernelGenerationSerial) {
+        completedConvolutionBloomKernelGenerationSerial = requestSerial;
+        completedConvolutionBloomKernelGenerationSucceeded = succeeded;
+    }
 }
 
 bool RenderSystem::GetConvolutionBloomKernelGenerationResult(uint64_t requestSerial, bool &succeeded) const {
@@ -469,6 +477,41 @@ bool RenderSystem::GetConvolutionBloomKernelGenerationResult(uint64_t requestSer
     }
 
     succeeded = completedConvolutionBloomKernelGenerationSucceeded;
+    return true;
+}
+
+uint64_t RenderSystem::RequestAtmosphereTransmittanceGeneration(const AtmosphereTransmittanceLUT::AtmosphereSettings &atmosphere, const AtmosphereTransmittanceLUT::LUTSettings &lut) {
+    assert(BE1::Engine::IsInMainThread());
+
+    if (!AtmosphereTransmittanceLUT::ValidateSettings(atmosphere, lut)) {
+        return 0;
+    }
+
+    const uint64_t requestSerial = ++nextAtmosphereTransmittanceSerial;
+    UniquePtr<RenderWork> renderWork = MakeUnique<AtmosphereTransmittanceRenderWork>(requestSerial, atmosphere, lut);
+    EnqueueRenderWork(std::move(renderWork));
+    return requestSerial;
+}
+
+void RenderSystem::CompleteAtmosphereTransmittanceGeneration(uint64_t requestSerial, bool succeeded) {
+    assert(BE1::Engine::IsInMainThread());
+
+    // A pending request may time out or be cancelled before an older attached frame completes.
+    if (requestSerial > completedAtmosphereTransmittanceSerial) {
+        completedAtmosphereTransmittanceSerial = requestSerial;
+        completedAtmosphereTransmittanceSucceeded = succeeded;
+    }
+}
+
+bool RenderSystem::GetAtmosphereTransmittanceGenerationResult(uint64_t requestSerial, bool &succeeded) const {
+    assert(BE1::Engine::IsInMainThread());
+
+    // 요청 시리얼을 체크해서 이전에 요청한 것은 false 를 리턴하게 한다.
+    if (requestSerial == 0 || requestSerial != completedAtmosphereTransmittanceSerial) {
+        return false;
+    }
+
+    succeeded = completedAtmosphereTransmittanceSucceeded;
     return true;
 }
 

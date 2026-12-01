@@ -96,6 +96,8 @@ set(SRC_FILES
     Render/Animation/Skeleton_InternalData.cpp
     Render/Animation/SkeletonManager.h
     Render/Animation/SkeletonManager.cpp
+    Render/Atmosphere/AtmosphereTransmittanceLUT.h
+    Render/Atmosphere/AtmosphereTransmittanceLUT.cpp
     Render/Font/Font.h
     Render/Font/Font.cpp
     Render/Font/FontFace.h
@@ -221,6 +223,8 @@ set(SRC_FILES
     Render/RenderCvars.cpp
     Render/RenderWork/ConvolutionBloomKernelRenderWork.h
     Render/RenderWork/ConvolutionBloomKernelRenderWork.cpp
+    Render/RenderWork/AtmosphereTransmittanceRenderWork.h
+    Render/RenderWork/AtmosphereTransmittanceRenderWork.cpp
     Render/IBLBaker.h
     Render/IBLBaker.cpp
     Render/ProbeBakeJob.h
@@ -289,6 +293,7 @@ set(SRC_FILES
     Render/Frontend/SkinningJointBufferBuilder.h
     Render/Frontend/SkinningJointBufferBuilder.cpp
     Shaders/ShaderTypes.h
+    Shaders/Atmosphere/AtmosphereInterop.h
     Shaders/Ocean/OceanInterop.h
     Shaders/FFT/FFTInterop.h
     Shaders/Bloom/BloomInterop.h
