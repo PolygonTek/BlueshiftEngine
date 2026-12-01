@@ -1193,7 +1193,7 @@ bool RenderCamera::CreateTransparentSSRResources(uint32_t width, uint32_t height
     historyImage->Init2DFromMemory(traceWidth, traceHeight, 1, reflectionImageFormat, BE1::Image::GammaSpace::Linear, nullptr);
 
     for (uint32_t index = 0; index < COUNT_OF(transparentSSRTemporalReflectionTextures); ++index) {
-        transparentSSRTemporalReflectionTextures[index] = RHI::renderer->CreateTexture(RHI::TextureType::Texture2D, RHI::TextureFlag::ShaderResource | RHI::TextureFlag::UnorderedAccess, historyImage, RHI::TextureMipInitMode::AllocateEmpty, {}, 1, RHI::GPUResourceState::ShaderResource);
+        transparentSSRTemporalReflectionTextures[index] = RHI::renderer->CreateTexture(RHI::TextureType::Texture2D, RHI::TextureFlag::ShaderResource | RHI::TextureFlag::UnorderedAccess, historyImage, RHI::TextureMipInitMode::FromImage, {}, 1, RHI::GPUResourceState::ShaderResource);
         if (!transparentSSRTemporalReflectionTextures[index]) {
             BE_WARNLOG("RenderCamera::CreateTransparentSSRResources: failed to create temporal history texture\n");
             return false;
@@ -1203,7 +1203,7 @@ bool RenderCamera::CreateTransparentSSRResources(uint32_t width, uint32_t height
 
     SharedPtr<BE1::Image> reflectionImage = MakeShared<BE1::Image>();
     reflectionImage->Init2DFromMemory(width, height, 1, reflectionImageFormat, BE1::Image::GammaSpace::Linear, nullptr);
-    transparentSSRUpsampledReflectionTexture = RHI::renderer->CreateTexture(RHI::TextureType::Texture2D, RHI::TextureFlag::ShaderResource | RHI::TextureFlag::UnorderedAccess, std::move(reflectionImage), RHI::TextureMipInitMode::AllocateEmpty, {}, 1, RHI::GPUResourceState::ShaderResource);
+    transparentSSRUpsampledReflectionTexture = RHI::renderer->CreateTexture(RHI::TextureType::Texture2D, RHI::TextureFlag::ShaderResource | RHI::TextureFlag::UnorderedAccess, std::move(reflectionImage), RHI::TextureMipInitMode::FromImage, {}, 1, RHI::GPUResourceState::ShaderResource);
     if (!transparentSSRUpsampledReflectionTexture) {
         BE_WARNLOG("RenderCamera::CreateTransparentSSRResources: failed to create reflection texture\n");
         return false;
@@ -1262,7 +1262,7 @@ bool RenderCamera::CreateSSRTraceTexture(uint32_t width, uint32_t height) {
     SharedPtr<BE1::Image> image = MakeShared<BE1::Image>();
     image->Init2DFromMemory(width, height, 1, imageFormat, BE1::Image::GammaSpace::Linear, nullptr);
 
-    ssrTraceTexture = RHI::renderer->CreateTexture(RHI::TextureType::Texture2D, RHI::TextureFlag::ShaderResource | RHI::TextureFlag::UnorderedAccess, std::move(image), RHI::TextureMipInitMode::AllocateEmpty, {}, 1, RHI::GPUResourceState::ShaderResource);
+    ssrTraceTexture = RHI::renderer->CreateTexture(RHI::TextureType::Texture2D, RHI::TextureFlag::ShaderResource | RHI::TextureFlag::UnorderedAccess, std::move(image), RHI::TextureMipInitMode::FromImage, {}, 1, RHI::GPUResourceState::ShaderResource);
     if (!ssrTraceTexture) {
         BE_WARNLOG("RenderCamera::CreateSSRTraceTexture: failed to create trace texture\n");
         return false;
@@ -1281,7 +1281,7 @@ bool RenderCamera::CreateSSRReceiverSurfaceTexture(uint32_t width, uint32_t heig
     SharedPtr<BE1::Image> image = MakeShared<BE1::Image>();
     image->Init2DFromMemory(width, height, 1, imageFormat, BE1::Image::GammaSpace::Linear, nullptr);
 
-    ssrReceiverSurfaceTexture = RHI::renderer->CreateTexture(RHI::TextureType::Texture2D, RHI::TextureFlag::ShaderResource | RHI::TextureFlag::UnorderedAccess, std::move(image), RHI::TextureMipInitMode::AllocateEmpty, {}, 1, RHI::GPUResourceState::ShaderResource);
+    ssrReceiverSurfaceTexture = RHI::renderer->CreateTexture(RHI::TextureType::Texture2D, RHI::TextureFlag::ShaderResource | RHI::TextureFlag::UnorderedAccess, std::move(image), RHI::TextureMipInitMode::FromImage, {}, 1, RHI::GPUResourceState::ShaderResource);
     if (!ssrReceiverSurfaceTexture) {
         BE_WARNLOG("RenderCamera::CreateSSRReceiverSurfaceTexture: failed to create receiver surface texture\n");
         return false;
@@ -1296,7 +1296,7 @@ bool RenderCamera::CreateSSRResolveReflectionTexture(uint32_t width, uint32_t he
     SharedPtr<BE1::Image> image = MakeShared<BE1::Image>();
     image->Init2DFromMemory(width, height, 1, imageFormat, BE1::Image::GammaSpace::Linear, nullptr);
 
-    ssrResolveReflectionTexture = RHI::renderer->CreateTexture(RHI::TextureType::Texture2D, RHI::TextureFlag::ShaderResource | RHI::TextureFlag::UnorderedAccess, std::move(image), RHI::TextureMipInitMode::AllocateEmpty, {}, 1, RHI::GPUResourceState::ShaderResource);
+    ssrResolveReflectionTexture = RHI::renderer->CreateTexture(RHI::TextureType::Texture2D, RHI::TextureFlag::ShaderResource | RHI::TextureFlag::UnorderedAccess, std::move(image), RHI::TextureMipInitMode::FromImage, {}, 1, RHI::GPUResourceState::ShaderResource);
     if (!ssrResolveReflectionTexture) {
         BE_WARNLOG("RenderCamera::CreateSSRResolveReflectionTexture: failed to create trace-resolution reflection texture\n");
         return false;
@@ -1312,7 +1312,7 @@ bool RenderCamera::CreateSSRTemporalReflectionTextures(uint32_t width, uint32_t 
     image->Init2DFromMemory(width, height, 1, imageFormat, BE1::Image::GammaSpace::Linear, nullptr);
 
     for (uint32_t index = 0; index < COUNT_OF(ssrTemporalReflectionTextures); ++index) {
-        ssrTemporalReflectionTextures[index] = RHI::renderer->CreateTexture(RHI::TextureType::Texture2D, RHI::TextureFlag::ShaderResource | RHI::TextureFlag::UnorderedAccess, image, RHI::TextureMipInitMode::AllocateEmpty, {}, 1, RHI::GPUResourceState::ShaderResource);
+        ssrTemporalReflectionTextures[index] = RHI::renderer->CreateTexture(RHI::TextureType::Texture2D, RHI::TextureFlag::ShaderResource | RHI::TextureFlag::UnorderedAccess, image, RHI::TextureMipInitMode::FromImage, {}, 1, RHI::GPUResourceState::ShaderResource);
         if (!ssrTemporalReflectionTextures[index]) {
             BE_WARNLOG("RenderCamera::CreateSSRTemporalReflectionTextures: failed to create temporal reflection texture\n");
             return false;
@@ -1338,7 +1338,7 @@ bool RenderCamera::CreateSSRUpsampledReflectionTexture(uint32_t width, uint32_t 
     SharedPtr<BE1::Image> image = MakeShared<BE1::Image>();
     image->Init2DFromMemory(width, height, 1, imageFormat, BE1::Image::GammaSpace::Linear, nullptr);
 
-    ssrUpsampledReflectionTexture = RHI::renderer->CreateTexture(RHI::TextureType::Texture2D, RHI::TextureFlag::ShaderResource | RHI::TextureFlag::UnorderedAccess, std::move(image), RHI::TextureMipInitMode::AllocateEmpty, {}, 1, RHI::GPUResourceState::ShaderResource);
+    ssrUpsampledReflectionTexture = RHI::renderer->CreateTexture(RHI::TextureType::Texture2D, RHI::TextureFlag::ShaderResource | RHI::TextureFlag::UnorderedAccess, std::move(image), RHI::TextureMipInitMode::FromImage, {}, 1, RHI::GPUResourceState::ShaderResource);
     if (!ssrUpsampledReflectionTexture) {
         BE_WARNLOG("RenderCamera::CreateSSRUpsampledReflectionTexture: failed to create full-resolution reflection texture\n");
         return false;
@@ -1399,7 +1399,7 @@ bool RenderCamera::CreateResolvedDepthTexture(uint32_t width, uint32_t height) {
     SharedPtr<BE1::Image> image = MakeShared<BE1::Image>();
     image->Init2DFromMemory(width, height, 1, imageFormat, BE1::Image::GammaSpace::Linear, nullptr);
 
-    resolvedDepthTexture = RHI::renderer->CreateTexture(RHI::TextureType::Texture2D, RHI::TextureFlag::ShaderResource | RHI::TextureFlag::UnorderedAccess, std::move(image), RHI::TextureMipInitMode::AllocateEmpty, {}, 1, RHI::GPUResourceState::ShaderResource);
+    resolvedDepthTexture = RHI::renderer->CreateTexture(RHI::TextureType::Texture2D, RHI::TextureFlag::ShaderResource | RHI::TextureFlag::UnorderedAccess, std::move(image), RHI::TextureMipInitMode::FromImage, {}, 1, RHI::GPUResourceState::ShaderResource);
     if (!resolvedDepthTexture) {
         BE_WARNLOG("RenderCamera::CreateResolvedDepthTexture: failed to create resolved depth texture\n");
         return false;
@@ -1524,7 +1524,7 @@ bool RenderCamera::CreateDepthHistoryResolveTargets(uint32_t width, uint32_t hei
     image->Init2DFromMemory(width, height, 1, imageFormat, BE1::Image::GammaSpace::Linear, nullptr);
 
     for (uint32_t textureIndex = 0; textureIndex < 2; ++textureIndex) {
-        depthHistoryTextures[textureIndex] = RHI::renderer->CreateTexture(RHI::TextureType::Texture2D, RHI::TextureFlag::ShaderResource | RHI::TextureFlag::UnorderedAccess, image, RHI::TextureMipInitMode::AllocateEmpty, {}, 1, RHI::GPUResourceState::ShaderResource);
+        depthHistoryTextures[textureIndex] = RHI::renderer->CreateTexture(RHI::TextureType::Texture2D, RHI::TextureFlag::ShaderResource | RHI::TextureFlag::UnorderedAccess, image, RHI::TextureMipInitMode::FromImage, {}, 1, RHI::GPUResourceState::ShaderResource);
         if (!depthHistoryTextures[textureIndex]) {
             BE_WARNLOG("RenderCamera::CreateDepthHistoryResolveTargets: failed to create depth history resolve target %i\n", textureIndex);
             DestroyDepthHistoryTextures();

@@ -119,7 +119,7 @@ void ScreenSpaceAOResources::Ensure(uint32_t renderWidth, uint32_t renderHeight,
         const BE1::Image::Format imageFormat = RHI::renderer->ToUAVImageFormat(BE1::Image::Format::R8);
         SharedPtr<BE1::Image> image = MakeShared<BE1::Image>();
         image->Init2DFromMemory(aoWidth, aoHeight, 1, imageFormat, BE1::Image::GammaSpace::Linear, nullptr);
-        textureSet.gtaoPackedEdgesTexture = RHI::renderer->CreateTexture(RHI::TextureType::Texture2D, RHI::TextureFlag::ShaderResource | RHI::TextureFlag::UnorderedAccess, image, RHI::TextureMipInitMode::AllocateEmpty, {}, 1, RHI::GPUResourceState::ShaderResource);
+        textureSet.gtaoPackedEdgesTexture = RHI::renderer->CreateTexture(RHI::TextureType::Texture2D, RHI::TextureFlag::ShaderResource | RHI::TextureFlag::UnorderedAccess, image, RHI::TextureMipInitMode::FromImage, {}, 1, RHI::GPUResourceState::ShaderResource);
         if (!textureSet.gtaoPackedEdgesTexture) {
             BE_WARNLOG("ScreenSpaceAOResources::Ensure: failed to create GTAO packed edges texture\n");
             DestroyGTAOResources();
@@ -163,7 +163,7 @@ bool ScreenSpaceAOResources::CreateGTAOPrefilterDepthTexture(uint32_t width, uin
     SharedPtr<BE1::Image> image = MakeShared<BE1::Image>();
     image->Init2DFromMemory(width, height, mipCount, imageFormat, BE1::Image::GammaSpace::Linear, nullptr);
 
-    textureSet.gtaoPrefilterDepthTexture = RHI::renderer->CreateTexture(RHI::TextureType::Texture2D, RHI::TextureFlag::ShaderResource | RHI::TextureFlag::UnorderedAccess, image, RHI::TextureMipInitMode::AllocateEmpty, {}, 1, RHI::GPUResourceState::ShaderResource);
+    textureSet.gtaoPrefilterDepthTexture = RHI::renderer->CreateTexture(RHI::TextureType::Texture2D, RHI::TextureFlag::ShaderResource | RHI::TextureFlag::UnorderedAccess, image, RHI::TextureMipInitMode::FromImage, {}, 1, RHI::GPUResourceState::ShaderResource);
     if (!textureSet.gtaoPrefilterDepthTexture) {
         BE_WARNLOG("ScreenSpaceAOResources::CreateGTAOPrefilterDepthTexture: failed to create texture\n");
         DestroyGTAOResources();
