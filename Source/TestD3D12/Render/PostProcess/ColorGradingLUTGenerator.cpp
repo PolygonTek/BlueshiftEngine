@@ -54,7 +54,7 @@ void ColorGradingLUTGenerator::Generate(const Settings &settings, BE1::Image &ou
                 const float red = static_cast<float>(redIndex) * inverseLUTMaxIndex;
 
                 BE1::Color3 color(red, green, blue);
-                const float luminance = BE1::Image::GetLuminance(color);
+                const float luminance = color.GetLuminance();
 
                 // saturation & contrast 적용
                 color = BE1::Color3(luminance) + (color - luminance) * saturation;

@@ -23,7 +23,7 @@ inline float3 LinearToGammaApprox(float3 linRGB) {
 
 // Compute the luminance of a linear float rgb color.
 inline float GetLuma(float3 color) {
-    return dot(color, float3(0.212655, 0.715158, 0.072187));
+    return dot(color, float3(0.2126729, 0.7151522, 0.0721750));
 }
 
 // Compute the luminance of a linear half rgb color.

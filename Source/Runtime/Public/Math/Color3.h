@@ -201,6 +201,12 @@ public:
                         /// Converts Linear to sRGB.
     Color3              LinearToSRGB() const;
 
+                        /// Returns luminance for linear RGB with sRGB primaries and D65 white point.
+    float               GetLuminance() const;
+                        /// Scales linear RGB with sRGB primaries and D65 white point to the target luminance, preserving chromaticity.
+                        /// Returns black if the source or target luminance is not positive. The result is not clamped.
+    Color3              ScaledToLuminance(float targetLuminance) const;
+
                         /// Converts CIE XYZ tristimulus values to RGB chromaticity (linear) with BT.709 primaries.
     static Color3       FromXYZ(float X, float Y, float Z);
 
@@ -480,6 +486,20 @@ BE_INLINE const Vec3 &Color3::ToVec3() const {
 
 BE_INLINE Vec3 &Color3::ToVec3() {
     return *reinterpret_cast<Vec3 *>(this);
+}
+
+BE_INLINE float Color3::GetLuminance() const {
+    return r * 0.2126729f + g * 0.7151522f + b * 0.0721750f;
+}
+
+BE_INLINE Color3 Color3::ScaledToLuminance(float targetLuminance) const {
+    const double luminance = GetLuminance();
+    if (luminance > 0.0 && targetLuminance > 0.0f) {
+        // Keep normalization scale and RGB products in double to reduce intermediate overflow/underflow.
+        const double scale = static_cast<double>(targetLuminance) / luminance;
+        return Color3(static_cast<float>(r * scale), static_cast<float>(g * scale), static_cast<float>(b * scale));
+    }
+    return Color3::black;
 }
 
 BE_NAMESPACE_END

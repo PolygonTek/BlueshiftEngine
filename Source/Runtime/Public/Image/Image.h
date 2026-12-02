@@ -760,7 +760,7 @@ BE_INLINE float Image::LinearToGammaFast(float f) {
 }
 
 BE_INLINE float Image::GetLuminance(const Color3 &linearRgb) {
-    return linearRgb[0] * 0.2126729f + linearRgb[1] * 0.7151522f + linearRgb[2] * 0.0721750f;
+    return linearRgb.GetLuminance();
 }
 
 BE_INLINE int32_t Image::WrapCoord(int32_t coord, int32_t size, SampleWrapMode wrapMode) const {

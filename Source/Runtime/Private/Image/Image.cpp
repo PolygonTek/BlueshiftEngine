@@ -819,7 +819,7 @@ float Image::ComputeLuminanceSum(int32_t mipLevel, int32_t sliceIndex, bool igno
                 formatInfo->unpackRGBA32F(srcPtr, reinterpret_cast<byte *>(&color), 1);
                 ConvertColorRGBToLinear(gammaSpace, color);
 
-                const float luminance = GetLuminance(color.ToColor3());
+                const float luminance = color.ToColor3().GetLuminance();
                 if (std::isfinite(luminance)) {
                     sum += ignoreNegativeValues ? Max(luminance, 0.0f) : luminance;
                 }
@@ -868,7 +868,7 @@ bool Image::ComputeLuminanceBounds(int32_t mipLevel, int32_t sliceIndex, float l
                 formatInfo->unpackRGBA32F(srcPtr, reinterpret_cast<byte *>(&color), 1);
                 ConvertColorRGBToLinear(gammaSpace, color);
 
-                float luminance = GetLuminance(color.ToColor3());
+                float luminance = color.ToColor3().GetLuminance();
                 if (std::isfinite(luminance)) {
                     if (ignoreNegativeValues) {
                         luminance = Max(luminance, 0.0f);
@@ -940,7 +940,7 @@ bool Image::ComputeLuminanceEnergyBounds(int32_t mipLevel, int32_t sliceIndex, f
                 formatInfo->unpackRGBA32F(srcPtr, reinterpret_cast<byte *>(&color), 1);
                 ConvertColorRGBToLinear(gammaSpace, color);
 
-                float luminance = GetLuminance(color.ToColor3());
+                float luminance = color.ToColor3().GetLuminance();
                 if (std::isfinite(luminance)) {
                     if (ignoreNegativeValues) {
                         luminance = Max(luminance, 0.0f);
