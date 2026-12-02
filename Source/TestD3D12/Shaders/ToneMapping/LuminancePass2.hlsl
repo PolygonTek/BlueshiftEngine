@@ -52,11 +52,13 @@ void CSMain(uint binIndex : SV_GroupIndex) {
         // 보간된 luminance 값 저장 (다음 프레임에 사용)
         luminanceHistogram.Store<float>(LuminanceBufferOffsetLuminance, adaptedLuminance);
 
-        // 자동 노출에 EV 단위의 노출 보정을 적용하여 저장한다.
-        float exposureScale = exp2(luminancePass2Params.exposureCompensation);
-        float exposure = (luminancePass2Params.middleGray / max(adaptedLuminance, 0.0001)) * exposureScale;
-        float clampedExposure = exposure > 0.0 ? clamp(exposure, luminancePass2Params.minExposure, luminancePass2Params.maxExposure) : 0.0;
-        luminanceHistogram.Store<float>(LuminanceBufferOffsetExposure, clampedExposure);
+        // 자동 노출만 설정 범위로 제한한다. middleGray 가 0 이면 노출도 0 으로 유지한다.
+        float autoExposure = luminancePass2Params.middleGray / max(adaptedLuminance, 0.0001);
+        float clampedAutoExposure = autoExposure > 0.0 ? clamp(autoExposure, luminancePass2Params.minExposure, luminancePass2Params.maxExposure) : 0.0;
+
+        // EV 단위의 사용자 노출 보정은 자동 노출 제한 이후에 적용하여 저장한다.
+        float finalExposure = clampedAutoExposure * exp2(luminancePass2Params.exposureCompensation);
+        luminanceHistogram.Store<float>(LuminanceBufferOffsetExposure, finalExposure);
     }
 
     // clear histogram for next frame

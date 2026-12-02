@@ -37,7 +37,7 @@ float3 ToneMapDragoLogarithmic(float3 color, float bias) {
     float pixelLuminance = max(GetLuma(color), 0.0001);
     float toneMappedLuminance = log10(1.0 + pixelLuminance);
     toneMappedLuminance /= log10(1.0 + ToneMapWhiteLevel);
-    toneMappedLuminance /= log10(2.0 + 8.0 * ((pixelLuminance / ToneMapWhiteLevel) * log10(bias) / log10(0.5)));
+    toneMappedLuminance /= log10(2.0 + 8.0 * pow(pixelLuminance / ToneMapWhiteLevel, log10(bias) / log10(0.5)));
     return ToneMapApplyLuminance(color, pixelLuminance, toneMappedLuminance);
 }
 
