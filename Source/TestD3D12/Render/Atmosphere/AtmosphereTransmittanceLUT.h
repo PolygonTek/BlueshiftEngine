@@ -15,28 +15,25 @@
 #pragma once
 
 #include "RHI/RHI.h"
+#include "AtmosphereSettings.h"
 #include "Shaders/Atmosphere/AtmosphereInterop.h"
 
 class ShaderTemplate;
 class ShaderPipeline;
 class ShaderPipelineBootstrap;
 
+/*
+---------------------------------------------------------------------------------------------------
+
+    Atmosphere Transmittance LUT
+
+    대기 안의 한 지점에서 지표면에 차폐되지 않는 방향으로 대기 바깥 경계까지 통과하는 빛의 파장별 투과율을 LUT 로 저장한다.
+
+---------------------------------------------------------------------------------------------------
+*/
+
 class AtmosphereTransmittanceLUT {
 public:
-    struct AtmosphereSettings {
-        float                       groundRadius;                   // 행성 중심에서 기준 지표면까지의 반지름 (단위: m)
-        float                       topRadius;                      // 행성 중심에서 대기권 바깥 경계까지의 반지름 (단위: m)
-        float                       rayleighScaleHeight;            // Rayleigh 산란 높이 스케일 (단위: m)
-        BE1::Vec3                   rayleighBaseScatteringCoeff;    // 대표 파장 (680/550/440 nm) 에서의 기준 Rayleigh 산란 계수 == 소멸계수 (단위: 1/m)
-        float                       mieScaleHeight;                 // Mie 산란 높이 스케일 (단위: m)
-        BE1::Vec3                   mieBaseScatteringCoeff;         // 대표 파장 (680/550/440 nm) 에서의 기준 Mie 산란 계수 (단위: 1/m)
-        float                       mieSingleScatteringAlbedo;      // Mie 단일 산란 알베도, 소멸 중 산란 비율
-
-        AtmosphereSettings();
-
-        bool                        operator==(const AtmosphereSettings &rhs) const;
-    };
-
     struct LUTSettings {
         uint32_t                    width = 256;
         uint32_t                    height = 64;
@@ -56,6 +53,7 @@ public:
 
     static bool                     ValidateSettings(const AtmosphereSettings &atmosphere, const LUTSettings &lut);
 
+    const AtmosphereSettings &      GetAtmosphereSettings() const { return atmosphereSettings; }
     bool                            SetSettings(const AtmosphereSettings &atmosphere, const LUTSettings &lut);
     void                            Invalidate() { dirty = true; }
 
@@ -66,6 +64,7 @@ public:
 
     RHI::Texture *                  GetTexture() const;
     const AtmosphereTransmittanceParams *GetShaderParams() const;
+    uint64_t                        GetGeneration() const { return generation; }
 
 private:
     bool                            EnsureResources();
@@ -79,6 +78,7 @@ private:
     SharedPtr<ShaderTemplate>       shaderTemplate;
     SharedPtr<ShaderPipeline>       pipeline;
 
+    uint64_t                        generation = 0;
     bool                            hasSettings = false;
     bool                            dirty = true;
 };

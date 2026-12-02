@@ -19,7 +19,7 @@
 
 class AtmosphereTransmittanceRenderWork : public RenderWork {
 public:
-    AtmosphereTransmittanceRenderWork(uint64_t requestSerial, const AtmosphereTransmittanceLUT::AtmosphereSettings &atmosphere, const AtmosphereTransmittanceLUT::LUTSettings &lut);
+    AtmosphereTransmittanceRenderWork(uint64_t requestSerial, const AtmosphereSettings &atmosphereSettings, const AtmosphereTransmittanceLUT::LUTSettings &lutSettings);
 
     const char *                    GetDebugName() const override { return "AtmosphereTransmittanceRenderWork"; }
     bool                            IsReadyToAttach() const override;
@@ -28,6 +28,6 @@ public:
 
 private:
     uint64_t                        requestSerial;
-    AtmosphereTransmittanceLUT::AtmosphereSettings atmosphere;
-    AtmosphereTransmittanceLUT::LUTSettings lut;
+    AtmosphereSettings              atmosphereSettings;
+    AtmosphereTransmittanceLUT::LUTSettings lutSettings;
 };

@@ -16,9 +16,8 @@
 #include "AtmosphereTransmittanceRenderWork.h"
 #include "Render/RenderSystem.h"
 
-AtmosphereTransmittanceRenderWork::AtmosphereTransmittanceRenderWork(uint64_t requestSerial,
-    const AtmosphereTransmittanceLUT::AtmosphereSettings &atmosphere,
-    const AtmosphereTransmittanceLUT::LUTSettings &lut) : requestSerial(requestSerial), atmosphere(atmosphere), lut(lut) {
+AtmosphereTransmittanceRenderWork::AtmosphereTransmittanceRenderWork(uint64_t requestSerial, const AtmosphereSettings &atmosphereSettings, const AtmosphereTransmittanceLUT::LUTSettings &lutSettings) :
+    requestSerial(requestSerial), atmosphereSettings(atmosphereSettings), lutSettings(lutSettings) {
 }
 
 bool AtmosphereTransmittanceRenderWork::IsReadyToAttach() const {
@@ -28,7 +27,7 @@ bool AtmosphereTransmittanceRenderWork::IsReadyToAttach() const {
 bool AtmosphereTransmittanceRenderWork::RecordCommands(RHI::FrameThreadData *, RHI::CommandList *commandList) {
     assert(!renderSystem->IsUsingRenderThread() || RenderSystem::IsInRenderThread());
     AtmosphereTransmittanceLUT &generator = renderSystem->GetAtmosphereTransmittanceLUT();
-    return generator.SetSettings(atmosphere, lut) && generator.Generate(commandList);
+    return generator.SetSettings(atmosphereSettings, lutSettings) && generator.Generate(commandList);
 }
 
 void AtmosphereTransmittanceRenderWork::OnCompleted(bool commandListSubmitted) {

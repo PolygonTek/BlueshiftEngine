@@ -96,6 +96,12 @@ set(SRC_FILES
     Render/Animation/Skeleton_InternalData.cpp
     Render/Animation/SkeletonManager.h
     Render/Animation/SkeletonManager.cpp
+    Render/Atmosphere/AtmosphereSettings.h
+    Render/Atmosphere/AtmosphereSettings.cpp
+    Render/Atmosphere/AtmosphereSkyViewLUT.h
+    Render/Atmosphere/AtmosphereSkyViewLUT.cpp
+    Render/Atmosphere/AtmosphereSkyViewLUTGenerator.h
+    Render/Atmosphere/AtmosphereSkyViewLUTGenerator.cpp
     Render/Atmosphere/AtmosphereTransmittanceLUT.h
     Render/Atmosphere/AtmosphereTransmittanceLUT.cpp
     Render/Font/Font.h

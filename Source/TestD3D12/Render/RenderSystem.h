@@ -22,6 +22,7 @@
 #include "Ocean/GpuOceanSurface.h"
 #include "GpuSphericalHarmonics.h"
 #include "Atmosphere/AtmosphereTransmittanceLUT.h"
+#include "Atmosphere/AtmosphereSkyViewLUTGenerator.h"
 #include "ScreenSpace/HiZ.h"
 #include "ScreenSpace/ScreenSpaceAO.h"
 #include "ScreenSpace/SSRHiZ.h"
@@ -141,9 +142,12 @@ public:
 
     AtmosphereTransmittanceLUT &    GetAtmosphereTransmittanceLUT() { return atmosphereTransmittanceLUT; }
     const AtmosphereTransmittanceLUT &GetAtmosphereTransmittanceLUT() const { return atmosphereTransmittanceLUT; }
-    uint64_t                        RequestAtmosphereTransmittanceGeneration(const AtmosphereTransmittanceLUT::AtmosphereSettings &atmosphere, const AtmosphereTransmittanceLUT::LUTSettings &lut);
+    uint64_t                        RequestAtmosphereTransmittanceGeneration(const AtmosphereSettings &atmosphere, const AtmosphereTransmittanceLUT::LUTSettings &lut);
     void                            CompleteAtmosphereTransmittanceGeneration(uint64_t requestSerial, bool succeeded);
     bool                            GetAtmosphereTransmittanceGenerationResult(uint64_t requestSerial, bool &succeeded) const;
+
+    AtmosphereSkyViewLUTGenerator & GetAtmosphereSkyViewLUTGenerator() { return atmosphereSkyViewLUTGenerator; }
+    const AtmosphereSkyViewLUTGenerator &GetAtmosphereSkyViewLUTGenerator() const { return atmosphereSkyViewLUTGenerator; }
 
     GpuFFT &                        GetGpuFFT() { return gpuFFT; }
     const GpuFFT &                  GetGpuFFT() const { return gpuFFT; }
@@ -259,6 +263,7 @@ private:
     bool                            completedConvolutionBloomKernelGenerationSucceeded = false;
 
     AtmosphereTransmittanceLUT      atmosphereTransmittanceLUT;
+    AtmosphereSkyViewLUTGenerator   atmosphereSkyViewLUTGenerator;
     uint64_t                        nextAtmosphereTransmittanceSerial = 0;
     uint64_t                        completedAtmosphereTransmittanceSerial = 0;
     bool                            completedAtmosphereTransmittanceSucceeded = false;

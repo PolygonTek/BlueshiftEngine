@@ -20,53 +20,12 @@
 #include "Render/ShaderPipeline/ShaderPipelineCache.h"
 #include "Render/ShaderPipeline/ShaderTemplateManager.h"
 
-AtmosphereTransmittanceLUT::AtmosphereSettings::AtmosphereSettings() :
-    // 지구 반지름 약 6,360 km
-    groundRadius(6360000.0f),
-    // 지구 대기권 높이 약 100 km
-    topRadius(6460000.0f),
-    // Rayleigh 산란 높이 스케일: 고도가 8 km 높아질 때마다 밀도가 이전의 약 37 % 로 감소
-    rayleighScaleHeight(8000.0f),
-    // 1013.25 hPa, 288.15 K(15°C) 조건하의 대표 파장 (680/550/440 nm) 에서의 Rayleigh 산란 계수 (단위 1/m)
-    rayleighBaseScatteringCoeff(4.847e-6f, 1.149e-5f, 2.870e-5f),
-    // Mie 산란 높이 스케일: 고도가 1.2 km 높아질 때마다 밀도가 이전의 약 37 % 로 감소
-    mieScaleHeight(1200.0f),
-    // 대표 파장 (680/550/440 nm) 에서의 Mie 산란 계수 (단위 1/m)
-    mieBaseScatteringCoeff(3.996e-6f),
-    // Mie 산란 비율 90%
-    mieSingleScatteringAlbedo(0.9f) {
-}
-
-bool AtmosphereTransmittanceLUT::AtmosphereSettings::operator==(const AtmosphereSettings &rhs) const {
-    return groundRadius == rhs.groundRadius && topRadius == rhs.topRadius &&
-        rayleighScaleHeight == rhs.rayleighScaleHeight && mieScaleHeight == rhs.mieScaleHeight &&
-        rayleighBaseScatteringCoeff == rhs.rayleighBaseScatteringCoeff && mieBaseScatteringCoeff == rhs.mieBaseScatteringCoeff &&
-        mieSingleScatteringAlbedo == rhs.mieSingleScatteringAlbedo;
-}
-
 bool AtmosphereTransmittanceLUT::LUTSettings::operator==(const LUTSettings &rhs) const {
     return width == rhs.width && height == rhs.height && sampleCount == rhs.sampleCount;
 }
 
-// 입력값의 유한성과 기본 범위만 검사한다.
 bool AtmosphereTransmittanceLUT::ValidateSettings(const AtmosphereSettings &atmosphere, const LUTSettings &lut) {
-    if (!BE1::Math::IsFinite(atmosphere.groundRadius) || !BE1::Math::IsFinite(atmosphere.topRadius) ||
-        atmosphere.groundRadius <= 0.0f || atmosphere.topRadius <= atmosphere.groundRadius ||
-        !BE1::Math::IsFinite(atmosphere.rayleighScaleHeight) || atmosphere.rayleighScaleHeight <= 0.0f ||
-        !BE1::Math::IsFinite(atmosphere.mieScaleHeight) || atmosphere.mieScaleHeight <= 0.0f ||
-        !atmosphere.rayleighBaseScatteringCoeff.IsFinite() || !atmosphere.mieBaseScatteringCoeff.IsFinite() ||
-        !BE1::Math::IsFinite(atmosphere.mieSingleScatteringAlbedo) ||
-        atmosphere.mieSingleScatteringAlbedo <= 0.0f || atmosphere.mieSingleScatteringAlbedo > 1.0f ||
-        lut.width < 2 || lut.height < 2 || lut.width > 16384 || lut.height > 16384 || lut.sampleCount == 0) {
-        return false;
-    }
-
-    for (int channel = 0; channel < 3; ++channel) {
-        if (atmosphere.rayleighBaseScatteringCoeff[channel] < 0.0f || atmosphere.mieBaseScatteringCoeff[channel] < 0.0f) {
-            return false;
-        }
-    }
-    return true;
+    return atmosphere.IsValid() && lut.width >= 2 && lut.height >= 2 && lut.width <= 16384 && lut.height <= 16384 && lut.sampleCount > 0;
 }
 
 void AtmosphereTransmittanceLUT::Init() {
@@ -100,8 +59,13 @@ bool AtmosphereTransmittanceLUT::SetSettings(const AtmosphereSettings &atmospher
         return false;
     }
 
+    const bool transmittanceUnchanged = hasSettings && atmosphereSettings.HasSameTransmittanceSettings(atmosphere) && lutSettings == lut;
     atmosphereSettings = atmosphere;
     lutSettings = lut;
+
+    if (transmittanceUnchanged) {
+        return true;
+    }
 
     const float atmosphereHeight = atmosphere.topRadius - atmosphere.groundRadius;
 
@@ -178,7 +142,7 @@ bool AtmosphereTransmittanceLUT::Generate(RHI::CommandList *commandList) {
     }
 
     RHI::PipelineState *pso = ShaderPipeline::GetReadyPSO(pipeline);
-    if (!commandList || !hasSettings || !pso || !EnsureResources()) {
+    if (!hasSettings || !pso || !EnsureResources()) {
         return false;
     }
 
@@ -191,6 +155,7 @@ bool AtmosphereTransmittanceLUT::Generate(RHI::CommandList *commandList) {
 
     RHI::renderer->Barrier(commandList, RHI::Renderer::MakeTextureBarrier(texture, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::ShaderResource));
 
+    ++generation; // 성공적으로 기록한 생성 명령의 버전 증가
     dirty = false;
     return true;
 }

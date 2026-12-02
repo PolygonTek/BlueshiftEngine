@@ -2,14 +2,8 @@
 #define __FOG_MEDIUM_HLSLI__
 
 #include "../Common.hlsli"
+#include "../PhaseFunctions.hlsli"
 #include "FogInterop.h"
-
-// Anisotropic Henyey-Greenstein phase function.
-float HenyeyGreensteinPhase(float cosTheta, float g) {
-    const float g2 = g * g;
-    const float denom = 1.0f + g2 - 2.0f * g * clamp(cosTheta, -1.0f, 1.0f);
-    return (1.0f - g2) / (4.0f * PI * denom * sqrt(denom));
-}
 
 // 특정 위치에서 샘플링한 하나의 매질 속성
 struct FogMedium {

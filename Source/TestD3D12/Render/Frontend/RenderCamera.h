@@ -25,6 +25,7 @@
 #include "Render/ScreenSpace/HiZResources.h"
 #include "Render/PostProcess/BloomResources.h"
 #include "Render/VolumetricFog/VolumetricFogResources.h"
+#include "Render/Atmosphere/AtmosphereSkyViewLUT.h"
 
 class RenderWorld;
 class Texture;
@@ -206,6 +207,9 @@ public:
     HiZResources &                  GetHiZResources() { return hiZResources; }
     const HiZResources &            GetHiZResources() const { return hiZResources; }
 
+    AtmosphereSkyViewLUT &          GetAtmosphereSkyViewLUT() { return atmosphereSkyViewLUT; }
+    const AtmosphereSkyViewLUT &    GetAtmosphereSkyViewLUT() const { return atmosphereSkyViewLUT; }
+
     ShadowAtlas &                   GetShadowAtlas() { return shadowAtlas; }
     const ShadowAtlas &             GetShadowAtlas() const { return shadowAtlas; }
 
@@ -382,6 +386,7 @@ private:
     ScreenSpaceAOResources          screenSpaceAOResources;
     VolumetricFogResources          volumetricFogResources;
     VFogHistoryState                volumetricFogHistory;
+    AtmosphereSkyViewLUT            atmosphereSkyViewLUT;
     HiZResources                    hiZResources;
     BloomResources                  bloomResources;
     RHI::Buffer *                   luminanceBuffer = nullptr;

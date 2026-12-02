@@ -42,6 +42,16 @@ float AtmosphereDistanceToTop(AtmosphereParams atmosphere, float r, float mu) {
     return root - b;
 }
 
+// r 지점에서 mu 가 나타내는 방향 (지표면 방향이라고 가정) 으로 지표면에 도달하는 가까운 교차점까지의 거리.
+// mu 가 지표면 방향이 아닌 경우 잘못된 결과를 반환한다.
+float AtmosphereDistanceToGround(AtmosphereParams atmosphere, float r, float mu) {
+    const float groundDelta = max((r - atmosphere.groundRadius) * (r + atmosphere.groundRadius), 0.0f);
+    const float b = r * mu;
+    const float root = sqrt(max(b * b - groundDelta, 0.0f));
+    const float denominator = -b + root;
+    return denominator > 0.0f ? groundDelta / denominator : 0.0f;
+}
+
 // r 지점에서 mu 가 나타내는 방향으로 distance 거리에서의 높이를 계산한다.
 float AtmosphereAltitudeAlongRay(AtmosphereParams atmosphere, float r, float mu, float distance) {
     const float groundRadius = atmosphere.groundRadius;

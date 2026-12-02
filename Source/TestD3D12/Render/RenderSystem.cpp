@@ -84,6 +84,9 @@ void RenderSystem::Init(void *mainWindowHandle) {
     atmosphereTransmittanceLUT.Init();
     atmosphereTransmittanceLUT.TrackBootstrapPipelines(shaderPipelineBootstrap);
 
+    atmosphereSkyViewLUTGenerator.Init();
+    atmosphereSkyViewLUTGenerator.TrackBootstrapPipelines(shaderPipelineBootstrap);
+
     hiZ.Init();
     hiZ.TrackBootstrapPipelines(shaderPipelineBootstrap);
 
@@ -189,6 +192,7 @@ void RenderSystem::Shutdown() {
 
     gpuSphericalHarmonics.Shutdown();
 
+    atmosphereSkyViewLUTGenerator.Shutdown();
     atmosphereTransmittanceLUT.Shutdown();
 
     gpuOceanSurface.Shutdown();
@@ -480,7 +484,7 @@ bool RenderSystem::GetConvolutionBloomKernelGenerationResult(uint64_t requestSer
     return true;
 }
 
-uint64_t RenderSystem::RequestAtmosphereTransmittanceGeneration(const AtmosphereTransmittanceLUT::AtmosphereSettings &atmosphere, const AtmosphereTransmittanceLUT::LUTSettings &lut) {
+uint64_t RenderSystem::RequestAtmosphereTransmittanceGeneration(const AtmosphereSettings &atmosphere, const AtmosphereTransmittanceLUT::LUTSettings &lut) {
     assert(BE1::Engine::IsInMainThread());
 
     if (!AtmosphereTransmittanceLUT::ValidateSettings(atmosphere, lut)) {

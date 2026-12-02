@@ -27,6 +27,7 @@ RenderCamera::~RenderCamera() {
     DestroyTransparentSSRResources();
     screenSpaceAOResources.Destroy();
     volumetricFogResources.Destroy();
+    atmosphereSkyViewLUT.Destroy();
     ssrSceneColorHistoryResources.Destroy();
     ssrHiZResources.Destroy();
     hiZResources.Destroy();
