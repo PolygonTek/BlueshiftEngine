@@ -239,7 +239,8 @@ LitSurfaceInput PrepareLitSurfaceInput(PSInput input, ShaderMaterial shaderMater
 #endif
 
 #if LIT_USE_WORLD_POSITION
-    const float3 viewDir = normalize(cameraConstants.cameraOrigin - input.worldPosition);
+    // 직교 투영에서는 모든 표면의 시선 방향이 카메라 정면의 반대 방향이다.
+    const float3 viewDir = cameraConstants.IsOrthogonal() ? -cameraConstants.cameraForward : normalize(cameraConstants.cameraOrigin - input.worldPosition);
 #else
     const float3 viewDir = float3(0.0f, 0.0f, 1.0f);
 #endif

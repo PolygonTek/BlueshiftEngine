@@ -195,7 +195,8 @@ OceanSurfaceInput PrepareOceanSurfaceInput(PSInput input, bool isFrontFace) {
     // 합성한 derivative 의 Jacobian 으로 변위된 수면의 geometric normal 을 복원한다.
     const float3 geometricNormal = CalculateOceanSurfaceNormal(Dxdy, derivatives);
 
-    const float3 V = viewVector / max(viewDistance, 0.0001f);
+    // 직교 투영은 평행한 시선을 사용한다. 원근 투영은 LOD 용으로 구한 거리를 재사용한다.
+    const float3 V = cameraConstants.IsOrthogonal() ? -cameraConstants.cameraForward : viewVector / max(viewDistance, 0.0001f);
     float3 normal = geometricNormal * (isFrontFace ? 1.0f : -1.0f);
     if (dot(normal, V) < 0.0f) {
         normal = -normal;
