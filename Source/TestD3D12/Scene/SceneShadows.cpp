@@ -54,7 +54,7 @@ void SceneShadows::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsWorl
     app.SetCameraDistance(5.5f);
 
     if (renderWorld->AddEnvironmentLight(envLightDesc)) {
-        renderWorld->RequestEnvironmentLightCubemapRegeneration(BE1::Vec3::origin);
+        renderWorld->RequestEnvironmentLightCubemapRegeneration();
     }
 
     HeightFog::Desc fogDesc;

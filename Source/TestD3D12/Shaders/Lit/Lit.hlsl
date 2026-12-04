@@ -50,7 +50,7 @@ MainPSOutput PSMain(PSInput input) {
     result.color = baseColor;
 
 #if DEBUG_CASCADED_SHADOW_MAP == 1 || DEBUG_CASCADED_SHADOW_MAP == 2
-    result.color.rgb = SampleDirectionalShadowVisibility((uint2)input.position.xy, input.worldPosition);
+    result.color.rgb = SampleDirectionalShadowVisibility((uint2)input.position.xy, input.worldPos);
     return result;
 #endif
 
@@ -75,7 +75,7 @@ MainPSOutput PSMain(PSInput input) {
     float3 lighting = 0.0f;
 
 #ifdef DIRECT_LIGHTING
-    lighting += EvaluateDirectLighting((uint2)input.position.xy, input.position.z, input.worldPosition, shading);
+    lighting += EvaluateDirectLighting((uint2)input.position.xy, input.position.z, input.worldPos, shading);
 #endif
 
 #ifdef INDIRECT_LIGHTING

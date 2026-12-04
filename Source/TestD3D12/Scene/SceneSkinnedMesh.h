@@ -40,6 +40,9 @@ public:
 #endif
 
 private:
+#ifdef ENABLE_IMGUI
+    void                            BuildImGuiSkyAtmosphere();
+#endif
     static constexpr int            MeshCount = 2;
     static constexpr int            AnimCount = 3;
     static constexpr int            MaxObjectCountPerAxis = 64;

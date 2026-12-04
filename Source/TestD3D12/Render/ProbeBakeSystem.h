@@ -39,7 +39,7 @@ public:
     void                            Init();
     void                            Shutdown();
 
-    void                            ScheduleEnvironmentLightProbeBake(RenderWorld *renderWorld, const BE1::Vec3 &captureOrigin);
+    void                            ScheduleEnvironmentLightProbeBake(RenderWorld *renderWorld);
     void                            CancelEnvironmentLightProbeBake(RenderWorld *renderWorld);
 
     void                            Prepare(RenderContext *renderContext);
@@ -47,11 +47,11 @@ public:
 private:
     struct EnvironmentLightBakeRequest {
         RenderWorld *               renderWorld = nullptr;
-        BE1::Vec3                   captureOrigin = BE1::Vec3::origin;
+        uint64_t                    bakeInputRevision = 0;
     };
 
     void                            CompleteBake(uint64_t bakeSerial, bool succeeded, const SharedPtr<Texture> &diffuseCubeMap, const SharedPtr<Texture> &specularCubeMap, const SharedPtr<RHI::Buffer> &radianceSHCoefficients);
-    void                            ApplyEnvironmentLightBakeResult(RenderWorld *renderWorld, bool succeeded, const SharedPtr<Texture> &diffuseCubeMap, const SharedPtr<Texture> &specularCubeMap, const SharedPtr<RHI::Buffer> &radianceSHCoefficients);
+    void                            ApplyEnvironmentLightBakeResult(const EnvironmentLightBakeRequest &request, bool succeeded, const SharedPtr<Texture> &diffuseCubeMap, const SharedPtr<Texture> &specularCubeMap, const SharedPtr<RHI::Buffer> &radianceSHCoefficients);
 
     BE1::Array<EnvironmentLightBakeRequest> envLightRequests;
     EnvironmentLightBakeRequest     activeEnvironmentLightRequest;

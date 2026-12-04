@@ -117,7 +117,7 @@ void SceneReflection::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsW
     directionalLightEnabled = directionalLight.SetEnabled(renderWorld, directionalLightEnabled);
 
     if (renderWorld->AddEnvironmentLight(envLightDesc)) {
-        renderWorld->RequestEnvironmentLightCubemapRegeneration(BE1::Vec3::origin);
+        renderWorld->RequestEnvironmentLightCubemapRegeneration();
     }
 }
 

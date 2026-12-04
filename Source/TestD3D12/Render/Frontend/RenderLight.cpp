@@ -120,6 +120,7 @@ void RenderLight::UpdateLighting(const BE1::Color3 &linearColor, float intensity
 
     desc.linearColor = linearColor;
     desc.intensity = BE1::Math::IsFinite(intensity) ? BE1::Max(intensity, 0.0f) : 0.0f;
+
     intensityRGB = linearColor.ScaledToLuminance(desc.intensity);
 }
 

@@ -117,7 +117,7 @@ struct PSInput {
 #endif
 
 #if LIT_USE_WORLD_POSITION
-    float3 worldPosition : TEXCOORD2;
+    float3 worldPos : TEXCOORD2;
 #endif
 
 #if LIT_USE_NORMAL
@@ -165,7 +165,7 @@ PSInput VSMain(VSInput input) {
 #endif
 
 #if LIT_USE_WORLD_POSITION
-    result.worldPosition = positionWS.xyz;
+    result.worldPos = positionWS.xyz;
 #endif
 
 #if LIT_USE_NORMAL
@@ -240,7 +240,7 @@ LitSurfaceInput PrepareLitSurfaceInput(PSInput input, ShaderMaterial shaderMater
 
 #if LIT_USE_WORLD_POSITION
     // 직교 투영에서는 모든 표면의 시선 방향이 카메라 정면의 반대 방향이다.
-    const float3 viewDir = cameraConstants.IsOrthogonal() ? -cameraConstants.cameraForward : normalize(cameraConstants.cameraOrigin - input.worldPosition);
+    const float3 viewDir = cameraConstants.IsOrthogonal() ? -cameraConstants.cameraForward : normalize(cameraConstants.cameraOrigin - input.worldPos);
 #else
     const float3 viewDir = float3(0.0f, 0.0f, 1.0f);
 #endif

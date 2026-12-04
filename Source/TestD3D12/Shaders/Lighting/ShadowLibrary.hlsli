@@ -131,7 +131,7 @@ float SampleShadowMap(Texture2D<float> shadowMap, float3 shadowCoord, float2 tex
 }
 #endif
 
-float SampleSpotShadowVisibility(uint shadowIndex, inout ShadowSamplingContext shadowSampling, float3 worldPosition) {
+float SampleSpotShadowVisibility(uint shadowIndex, inout ShadowSamplingContext shadowSampling, float3 worldPos) {
     const ShaderShadowAtlasData atlas = cameraConstants.shadowAtlas;
     // Invalid index 와 비활성 atlas 모두 테이블/texture 에 접근하기 전에 걸러낸다.
     [branch]
@@ -146,7 +146,7 @@ float SampleSpotShadowVisibility(uint shadowIndex, inout ShadowSamplingContext s
     }
 
     const ShaderLocalShadowView view = GetShaderLocalShadowViewTable(frameConstants.shaderLocalShadowViewTableIndex)[atlas.shadowViewTableOffset + shadow.firstShadowView];
-    const float4 projectedPosition = mul(view.worldToShadowCoordMatrix, float4(worldPosition, 1.0f));
+    const float4 projectedPosition = mul(view.worldToShadowCoordMatrix, float4(worldPos, 1.0f));
     if (projectedPosition.w <= 0.0f) {
         return 1.0f;
     }
@@ -167,7 +167,7 @@ float SampleSpotShadowVisibility(uint shadowIndex, inout ShadowSamplingContext s
 #endif
 }
 
-// 입력은 worldPosition - lightOrigin 이다. Normalize 나 광원 회전을 적용하지 않는다.
+// 입력은 worldPos - lightOrigin 이다. Normalize 나 광원 회전을 적용하지 않는다.
 // 면 경계에서 절댓값이 같으면 X, Y, Z 순서로 선택한다. 광원 원점에서는 유효한 면이 없다.
 uint SelectPointShadowFace(float3 lightToReceiver) {
     const float3 magnitude = abs(lightToReceiver);
@@ -225,7 +225,7 @@ float3 CalcPointShadowFaceCoord(uint faceIndex, float3 lightToReceiver, float no
     return float3(tileUV, depth);
 }
 
-float SamplePointShadowVisibility(uint shadowIndex, inout ShadowSamplingContext shadowSampling, float3 worldPosition) {
+float SamplePointShadowVisibility(uint shadowIndex, inout ShadowSamplingContext shadowSampling, float3 worldPos) {
     const ShaderShadowAtlasData atlas = cameraConstants.shadowAtlas;
     [branch]
     if (shadowIndex >= atlas.numShadows) {
@@ -240,7 +240,7 @@ float SamplePointShadowVisibility(uint shadowIndex, inout ShadowSamplingContext 
     }
 
     // 조명은 현재 광원 위치를 사용하지만, 유지 중인 depth 는 기록 당시의 위치와 투영 계수로 읽는다.
-    const float3 lightToReceiver = worldPosition - shadow.pointOrigin;
+    const float3 lightToReceiver = worldPos - shadow.pointOrigin;
     const uint faceIndex = SelectPointShadowFace(lightToReceiver);
     if (faceIndex == ShaderPointShadowFaceInvalid) {
         return 1.0f;
@@ -328,8 +328,8 @@ float CalcShadowMapCoverageMargin(float normalizedBorder, float3 shadowCoord) {
     return min(min(margins.x, margins.y), margins.z);
 }
 
-// firstCascadeIndex 부터 worldPosition 이 유효 XYZ 영역에 들어가는 첫 cascade 와 shadow 좌표를 얻는다.
-bool FindShadowMapCascade(ShaderCSMData csm, float3 worldPosition, uint firstCascadeIndex, out uint outCascadeIndex, out float3 outShadowCoord) {
+// firstCascadeIndex 부터 worldPos 이 유효 XYZ 영역에 들어가는 첫 cascade 와 shadow 좌표를 얻는다.
+bool FindShadowMapCascade(ShaderCSMData csm, float3 worldPos, uint firstCascadeIndex, out uint outCascadeIndex, out float3 outShadowCoord) {
     outCascadeIndex = 0;
     outShadowCoord = 0.0f;
 
@@ -339,7 +339,7 @@ bool FindShadowMapCascade(ShaderCSMData csm, float3 worldPosition, uint firstCas
             continue;
         }
 
-        const float3 candidateCoord = mul(csm.worldToShadowCoordMatrices[candidateIndex], float4(worldPosition, 1.0f));
+        const float3 candidateCoord = mul(csm.worldToShadowCoordMatrices[candidateIndex], float4(worldPos, 1.0f));
         if (CalcShadowMapCoverageMargin(csm.normalizedBorder, candidateCoord) < 0.0f) {
             continue;
         }
@@ -359,7 +359,7 @@ static const float3 CSMCoverageOutsideColor = float3(1.0f, 0.02f, 0.02f);
 typedef float ShadowVisibility;
 #endif
 
-ShadowVisibility SampleCascadedShadowMap(ShaderCSMData csm, inout ShadowSamplingContext shadowSampling, float3 worldPosition) {
+ShadowVisibility SampleCascadedShadowMap(ShaderCSMData csm, inout ShadowSamplingContext shadowSampling, float3 worldPos) {
 #if DEBUG_CASCADED_SHADOW_MAP == 2
     static const float3 cascadeDebugColors[ShaderCSMCascadeMaxCount] = {
         float3(0.00f, 0.75f, 1.00f), // Cyan
@@ -371,7 +371,7 @@ ShadowVisibility SampleCascadedShadowMap(ShaderCSMData csm, inout ShadowSampling
 
     uint cascadeIndex;
     float3 shadowCoord;
-    if (!FindShadowMapCascade(csm, worldPosition, 0, cascadeIndex, shadowCoord)) {
+    if (!FindShadowMapCascade(csm, worldPos, 0, cascadeIndex, shadowCoord)) {
 #if DEBUG_CASCADED_SHADOW_MAP == 2
         return CSMCoverageOutsideColor;
 #else
@@ -404,7 +404,7 @@ ShadowVisibility SampleCascadedShadowMap(ShaderCSMData csm, inout ShadowSampling
         uint cascadeIndex2;
         float3 shadowCoord2;
 
-        if (FindShadowMapCascade(csm, worldPosition, cascadeIndex + 1, cascadeIndex2, shadowCoord2)) {
+        if (FindShadowMapCascade(csm, worldPos, cascadeIndex + 1, cascadeIndex2, shadowCoord2)) {
 #if SHADOW_MAP_QUALITY == 3
             const float shadowFactor2 = SampleShadowMapArray(shadowMapArray, shadowCoord2, cascadeIndex2, csm.texelSize, csm.cascadeFilterRadii[cascadeIndex2], rotMat);
 #else
@@ -421,7 +421,7 @@ ShadowVisibility SampleCascadedShadowMap(ShaderCSMData csm, inout ShadowSampling
     return shadowVisibility;
 }
 
-ShadowVisibility SampleDirectionalShadowVisibility(inout ShadowSamplingContext shadowSampling, float3 worldPosition) {
+ShadowVisibility SampleDirectionalShadowVisibility(inout ShadowSamplingContext shadowSampling, float3 worldPos) {
     const ShaderCSMData csm = cameraConstants.csm;
     if (csm.cascadeCount == 0) {
 #if DEBUG_CASCADED_SHADOW_MAP == 2
@@ -437,19 +437,19 @@ ShadowVisibility SampleDirectionalShadowVisibility(inout ShadowSamplingContext s
     const ShadowVisibility outsideVisibility = 1.0f;
 #endif
 
-    const float viewDistance = dot(worldPosition - cameraConstants.cameraOrigin, cameraConstants.cameraForward);
+    const float viewDistance = dot(worldPos - cameraConstants.cameraOrigin, cameraConstants.cameraForward);
     const float farFade = saturate((viewDistance - csm.farFadeStart) * csm.invFarFadeRange);
     if (farFade >= 1.0f) {
         return outsideVisibility;
     }
 
-    const ShadowVisibility shadowVisibility = SampleCascadedShadowMap(csm, shadowSampling, worldPosition);
+    const ShadowVisibility shadowVisibility = SampleCascadedShadowMap(csm, shadowSampling, worldPos);
     return lerp(shadowVisibility, outsideVisibility, farFade);
 }
 
-ShadowVisibility SampleDirectionalShadowVisibility(uint2 pixelCoord, float3 worldPosition) {
+ShadowVisibility SampleDirectionalShadowVisibility(uint2 pixelCoord, float3 worldPos) {
     ShadowSamplingContext shadowSampling = InitShadowSamplingContext(pixelCoord);
-    return SampleDirectionalShadowVisibility(shadowSampling, worldPosition);
+    return SampleDirectionalShadowVisibility(shadowSampling, worldPos);
 }
 
 #endif // __SHADOW_LIBRARY_HLSLI__

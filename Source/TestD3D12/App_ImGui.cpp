@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include "Precompiled.h"
+#include "Render/Frontend/RenderWorld.h"
 #include "Platform/PlatformSystem.h"
 #include "Render/RenderSystem.h"
 #include "Render/RenderCvars.h"
@@ -1838,7 +1839,7 @@ void App::BuildImGuiOverlay() {
                         float minExposureEV = r_toneMapMinExposureEV.GetFloat();
                         float maxExposureEV = r_toneMapMaxExposureEV.GetFloat();
                         ImGui::SetNextItemWidth(fontSize * 12.0f);
-                        if (ImGui::DragFloatRange2("Exposure EV range", &minExposureEV, &maxExposureEV, 0.05f, r_toneMapMinExposureEV.GetMinValue(), r_toneMapMaxExposureEV.GetMaxValue(), "Min: %.2f EV", "Max: %.2f EV")) {
+                        if (ImGui::DragFloatRange2("Auto exposure EV range", &minExposureEV, &maxExposureEV, 0.05f, r_toneMapMinExposureEV.GetMinValue(), r_toneMapMaxExposureEV.GetMaxValue(), "Min: %.2f EV", "Max: %.2f EV")) {
                             r_toneMapMinExposureEV.SetFloat(minExposureEV);
                             r_toneMapMaxExposureEV.SetFloat(BE1::Max(maxExposureEV, minExposureEV));
                         }

@@ -420,6 +420,7 @@ void RenderBackend::UploadCameraConstants(const ShaderCSMData *csmData, const Sh
     constants->vfogIntegratedTextureIndex = 0;
     constants->fogNearDepth = currentFrameCamera->fog.nearDepth;
     constants->fogAnisotropy = currentFrameCamera->fog.anisotropy;
+    constants->atmosphereLight = {};
 }
 
 void RenderBackend::UpdateFramePSOs() {
@@ -670,11 +671,12 @@ const void *RenderBackend::ExecuteDrawCamera(const void *data) {
 
     if (currentFrameCamera->clearMethod == RenderCamera::ClearMethod::Color) {
         clearFlags |= (RHI::ClearFlag::Color | RHI::ClearFlag::Depth);
+
         if (currentFrameCamera->clearColorMode == RenderCamera::ClearColorMode::Explicit) {
             clearColor = currentFrameCamera->clearColor;
             useExplicitClearColor = true;
         }
-    } else if (currentFrameCamera->clearMethod == RenderCamera::ClearMethod::DepthOnly || currentFrameCamera->clearMethod == RenderCamera::ClearMethod::Skybox) {
+    } else if (currentFrameCamera->clearMethod == RenderCamera::ClearMethod::DepthOnly || currentFrameCamera->clearMethod == RenderCamera::ClearMethod::Sky) {
         clearFlags |= RHI::ClearFlag::Depth;
     }
 
@@ -684,7 +686,6 @@ const void *RenderBackend::ExecuteDrawCamera(const void *data) {
         DrawCamera3D(clearFlags, clearColor, useExplicitClearColor);
     }
 
-    // command list 에 기록을 마치고 실행
     mainCommandList->CloseAndExecute();
 
     return (const void *)(cmd + 1);
@@ -774,6 +775,10 @@ void RenderBackend::DrawCamera3D(RHI::ClearFlag clearFlags, const BE1::Color4 &c
     PROFILER_CPU_SCOPED_EVENT("RenderBackend::DrawCamera3D");
 
     currentOceanSurfaceDraw = {};
+    if (PrepareAtmosphere()) {
+        cameraShaderFlags |= ShaderCameraFlagSkyBackground;
+        reinterpret_cast<CameraConstants *>(cameraConstantBuffer->mappedPtr)->flags = cameraShaderFlags;
+    }
 
     bool hiZCullingPrepared = false;
     if (currentFrameCamera->hiZOcclusionCulling) {
@@ -950,6 +955,60 @@ void RenderBackend::DrawCamera3D(RHI::ClearFlag clearFlags, const BE1::Color4 &c
     }
 
     PostProcessAndBlitToOutput(velocityReady, outputOverrideTexture);
+}
+
+bool RenderBackend::PrepareAtmosphere() {
+    PROFILER_CPU_SCOPED_EVENT("RenderBackend::PrepareAtmosphere");
+
+    currentAtmosphereSkyDraw = {};
+
+    const FrameAtmosphereSky &frameSky = currentFrameCamera->atmosphereSky;
+    AtmosphereTransmittanceLUT *transmittanceLut = frameSky.transmittanceLut.get();
+    if (!transmittanceLut) {
+        return false;
+    }
+
+    // transmittance LUT 를 생성하기 위한 설정을 한다.
+    if (!transmittanceLut->SetSettings(frameSky.atmosphereSettings, frameSky.transmittanceLUTSettings)) {
+        return false;
+    }
+
+    // transmittance LUT 를 생성한다.
+    if (!renderSystem->GetAtmosphereTransmittanceLUTGenerator().Generate(*this, *transmittanceLut)) {
+        return false;
+    }
+
+    // directional light 에 적용할 대기 상수 데이터를 카메라 상수 버퍼에 쓴다.
+    if (frameSky.applyToDirectionalLight) {
+        const AtmosphereTransmittanceParams &params = *transmittanceLut->GetShaderParams();
+
+        AtmosphereLightParams &lightParams = reinterpret_cast<CameraConstants *>(cameraConstantBuffer->mappedPtr)->atmosphereLight;
+        lightParams.planetCenter = float3(frameSky.planetCenter);
+        lightParams.metersPerUnit = BE1::UnitToMeter(1.0f);
+        lightParams.groundRadius = params.atmosphere.groundRadius;
+        lightParams.topRadius = params.atmosphere.topRadius;
+        lightParams.topHorizonDistance = params.atmosphere.topHorizonDistance;
+        lightParams.transmittanceLutTextureIndex = transmittanceLut->GetTexture()->GetBindlessIndex(RHI::ViewType::SRV);
+        lightParams.transmittanceLutSizeRcp = params.lut.sizeRcp;
+    }
+
+    AtmosphereSkyViewLUT *skyViewLut = frameSky.skyViewLut.get();
+    if (!skyViewLut || !frameSky.pso) {
+        return false;
+    }
+
+    // sky view LUT 를 생성하기 위한 설정을 한다.
+    if (!skyViewLut->SetSettings(frameSky.atmosphereSettings, frameSky.skyViewLUTSettings) || !skyViewLut->SetView(frameSky.viewRadius, frameSky.sunZenithCosine)) {
+        return false;
+    }
+
+    // sky view LUT 를 생성한다.
+    if (!renderSystem->GetAtmosphereSkyViewLUTGenerator().Generate(*this, *transmittanceLut, *skyViewLut)) {
+        return false;
+    }
+
+    // transmittance LUT 와 sky view LUT 를 사용해 대기 스카이 렌더링을 준비한다.
+    return renderSystem->GetAtmosphereSkyRenderer().Prepare(GetFrameThreadData(), frameSky, *transmittanceLut, currentAtmosphereSkyDraw);
 }
 
 const ShaderCSMData *RenderBackend::DrawCSMPass() {
@@ -1316,7 +1375,8 @@ void RenderBackend::DrawScenePass(RHI::ClearFlag clearFlags, const BE1::Color4 &
     PROFILER_CPU_SCOPED_EVENT("RenderBackend::DrawScenePass");
 
     RHI::RenderPassImage::LoadAction colorLoadAction = BE1::HasFlag(clearFlags, RHI::ClearFlag::Color) ? RHI::RenderPassImage::LoadAction::Clear : RHI::RenderPassImage::LoadAction::Load;
-    if (currentFrameCamera->clearMethod == RenderCamera::ClearMethod::Skybox) {
+    const RenderPass *skyboxPass = FindRenderPass(currentFrameCamera, RenderPassType::Skybox);
+    if (currentFrameCamera->clearMethod == RenderCamera::ClearMethod::Sky && (currentAtmosphereSkyDraw.pso || (skyboxPass && skyboxPass->numDrawSurfs > 0))) {
         colorLoadAction = RHI::RenderPassImage::LoadAction::DontCare;
     }
 
@@ -1344,8 +1404,16 @@ void RenderBackend::DrawScenePass(RHI::ClearFlag clearFlags, const BE1::Color4 &
         DrawGenericPass(opaquePass, cameraConstantBuffer);
     }
 
-    if (const RenderPass *skyboxPass = FindRenderPass(currentFrameCamera, RenderPassType::Skybox)) {
+    if (skyboxPass) {
         DrawSkyPass(skyboxPass);
+    }
+
+    if (currentAtmosphereSkyDraw.pso) {
+        GpuTiming::ScopedTimer gpuScope(gpuTiming, mainCommandList, GpuTiming::Tag::SkyPass);
+
+        renderSystem->GetAtmosphereSkyRenderer().Draw(mainCommandList, cameraConstantBuffer, currentAtmosphereSkyDraw);
+
+        RecordDrawStats(1, 1, 0, 0);
     }
 
     RHI::renderer->EndRenderPass(mainCommandList);
@@ -1743,7 +1811,7 @@ static void ConvertHDRScreenshotRegionToSDR(const BE1::Image &srcImage, const BE
             linearColor.b = BE1::Max(static_cast<float>(srcPtr[2]), 0.0f);
 
             // HDR color 의 luminance 를 extended Reinhard 커브로 SDR 범위에 톤 매핑하기 위해 luminanceScale 을 계산한다.
-            const float luminance = BE1::Image::GetLuminance(linearColor);
+            const float luminance = linearColor.GetLuminance();
             const float mappedLuminance = luminance * (1.0f + luminance / whiteLevelSquared) / (1.0f + luminance);
             const float luminanceScale = luminance > 0.0f ? mappedLuminance / luminance : 0.0f;
 
@@ -1976,8 +2044,11 @@ bool RenderBackend::PrepareGpuOcean() {
     PROFILER_CPU_SCOPED_EVENT("RenderBackend::PrepareGpuOcean");
 
     const FrameOceanSurface *frameOceanSurface = frame->GetFrameOceanSurface();
-    if (!frameOceanSurface || BE1::HasFlag(currentFrameCamera->flags, RenderCamera::Flag::StaticOnly) ||
-        (!currentFrameCamera->oceanSurfacePSO && !currentFrameCamera->oceanSurfaceSSRPrepassPSO)) {
+    if (!frameOceanSurface) {
+        return false;
+    }
+
+    if (BE1::HasFlag(currentFrameCamera->flags, RenderCamera::Flag::StaticOnly) || (!currentFrameCamera->oceanSurfacePSO && !currentFrameCamera->oceanSurfaceSSRPrepassPSO)) {
         return false;
     }
 
@@ -1998,8 +2069,7 @@ bool RenderBackend::PrepareGpuOcean() {
         surfaceView.frustum = &currentFrameCamera->viewFrustum;
     }
 
-    return gpuOceanSurface.PrepareDraw(frame->GetThreadData(0), frameOceanSurface->surfaceSettings, surfaceView,
-        currentFrameCamera->snapshotColorTexture, currentFrameCamera->snapshotDepthTexture, currentOceanSurfaceDraw);
+    return gpuOceanSurface.PrepareDraw(frame->GetThreadData(0), frameOceanSurface->surfaceSettings, surfaceView, currentFrameCamera->snapshotColorTexture, currentFrameCamera->snapshotDepthTexture, currentOceanSurfaceDraw);
 }
 
 bool RenderBackend::DrawGpuOcean(const RHI::PipelineState *pipelineState, bool countInstanceUpload) {

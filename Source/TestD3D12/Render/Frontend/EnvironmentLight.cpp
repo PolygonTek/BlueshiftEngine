@@ -20,7 +20,8 @@ void EnvironmentLight::Reset() {
     diffuseIrradianceCubeMap.reset();
     specularPrefilteredCubeMap.reset();
     radianceSHCoefficients.reset();
-    needsRegeneration = true;
+
+    MarkRegenerationNeeded();
 }
 
 void EnvironmentLight::Update(const Desc &src) {
@@ -40,14 +41,19 @@ void EnvironmentLight::SetBakedCubeMaps(const SharedPtr<Texture> &diffuseIrradia
     this->diffuseIrradianceCubeMap = diffuseIrradianceCubeMap;
     this->specularPrefilteredCubeMap = specularPrefilteredCubeMap;
     this->radianceSHCoefficients = radianceSHCoefficients;
+
     needsRegeneration = !diffuseIrradianceCubeMap || !specularPrefilteredCubeMap;
 }
 
-void EnvironmentLight::ApplyBakeResult(bool succeeded, const SharedPtr<Texture> &diffuseCubeMap, const SharedPtr<Texture> &specularCubeMap, const SharedPtr<RHI::Buffer> &radianceSHCoefficients) {
-    // 베이크 결과가 모두 준비된 경우에만 함께 교체한다. 실패하면 기존 조명 자원을 유지한다.
-    if (succeeded && diffuseCubeMap && specularCubeMap && radianceSHCoefficients) {
-        SetBakedCubeMaps(diffuseCubeMap, specularCubeMap, radianceSHCoefficients);
+void EnvironmentLight::ApplyBakeResult(uint64_t bakedInputRevision, bool succeeded, const SharedPtr<Texture> &diffuseIrradianceCubeMap, const SharedPtr<Texture> &specularPrefilteredCubeMap, const SharedPtr<RHI::Buffer> &radianceSHCoefficients) {
+    // 베이크 결과가 모두 준비된 경우에만 함께 교체한다.
+    if (succeeded && diffuseIrradianceCubeMap && specularPrefilteredCubeMap && radianceSHCoefficients) {
+        SetBakedCubeMaps(diffuseIrradianceCubeMap, specularPrefilteredCubeMap, radianceSHCoefficients);
+
+        // 캡처 이후 입력이 바뀌었다면 완료 결과를 사용하면서 최신 입력의 재생성도 유지한다.
+        needsRegeneration = bakedInputRevision != bakeInputRevision;
     } else {
-        MarkRegenerationNeeded();
+        // 실패는 입력 변경이 아니므로 revision 을 증가시키지 않는다.
+        needsRegeneration = true;
     }
 }

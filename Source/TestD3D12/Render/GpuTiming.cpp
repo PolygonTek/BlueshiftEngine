@@ -25,6 +25,8 @@ const char *GpuTiming::TagName(Tag tag) {
         "Prepass",
         "Opaque Pass",
         "Sky Pass",
+        "Gen Atmosphere Transmittance LUT",
+        "Gen Atmosphere SkyView LUT",
         "Scene Snapshot",
         "Ocean Pass",
         "Transparent Pass",

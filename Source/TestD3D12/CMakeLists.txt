@@ -102,8 +102,12 @@ set(SRC_FILES
     Render/Atmosphere/AtmosphereSkyViewLUT.cpp
     Render/Atmosphere/AtmosphereSkyViewLUTGenerator.h
     Render/Atmosphere/AtmosphereSkyViewLUTGenerator.cpp
+    Render/Atmosphere/AtmosphereSkyRenderer.h
+    Render/Atmosphere/AtmosphereSkyRenderer.cpp
     Render/Atmosphere/AtmosphereTransmittanceLUT.h
     Render/Atmosphere/AtmosphereTransmittanceLUT.cpp
+    Render/Atmosphere/AtmosphereTransmittanceLUTGenerator.h
+    Render/Atmosphere/AtmosphereTransmittanceLUTGenerator.cpp
     Render/Font/Font.h
     Render/Font/Font.cpp
     Render/Font/FontFace.h
@@ -229,8 +233,6 @@ set(SRC_FILES
     Render/RenderCvars.cpp
     Render/RenderWork/ConvolutionBloomKernelRenderWork.h
     Render/RenderWork/ConvolutionBloomKernelRenderWork.cpp
-    Render/RenderWork/AtmosphereTransmittanceRenderWork.h
-    Render/RenderWork/AtmosphereTransmittanceRenderWork.cpp
     Render/IBLBaker.h
     Render/IBLBaker.cpp
     Render/ProbeBakeJob.h
@@ -270,6 +272,8 @@ set(SRC_FILES
     Render/Frontend/EnvironmentLight.cpp
     Render/Frontend/HeightFog.h
     Render/Frontend/HeightFog.cpp
+    Render/Frontend/SkyAtmosphere.h
+    Render/Frontend/SkyAtmosphere.cpp
     Render/Frontend/LocalFogVolume.h
     Render/Frontend/LocalFogVolume.cpp
     Render/Frontend/OceanSurface.cpp

@@ -14,8 +14,7 @@
 
 #pragma once
 
-#include "RHI/RHI.h"
-
+class RenderBackend;
 class ShaderTemplate;
 class ShaderPipeline;
 class ShaderPipelineBootstrap;
@@ -41,7 +40,7 @@ public:
     void                            TrackBootstrapPipelines(ShaderPipelineBootstrap &bootstrap) const;
     bool                            IsPipelineReady() const;
 
-    bool                            Generate(RHI::CommandList *commandList, const AtmosphereTransmittanceLUT &transmittanceLut, AtmosphereSkyViewLUT &skyViewLut) const;
+    bool                            Generate(RenderBackend &backend, const AtmosphereTransmittanceLUT &transmittanceLut, AtmosphereSkyViewLUT &skyViewLut) const;
 
 private:
     SharedPtr<ShaderTemplate>       shaderTemplate;

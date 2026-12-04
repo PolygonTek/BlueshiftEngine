@@ -17,6 +17,8 @@
 #include "AtmosphereSkyViewLUTGenerator.h"
 #include "AtmosphereSkyViewLUT.h"
 #include "AtmosphereTransmittanceLUT.h"
+#include "Render/Backend/RenderBackend.h"
+#include "Render/GpuTiming.h"
 #include "Render/ShaderPipeline/ShaderPipelineBootstrap.h"
 #include "Render/ShaderPipeline/ShaderPipeline.h"
 #include "Render/ShaderPipeline/ShaderPipelineCache.h"
@@ -40,7 +42,7 @@ bool AtmosphereSkyViewLUTGenerator::IsPipelineReady() const {
     return ShaderPipeline::GetReadyPSO(pipeline) != nullptr;
 }
 
-bool AtmosphereSkyViewLUTGenerator::Generate(RHI::CommandList *commandList, const AtmosphereTransmittanceLUT &transmittanceLut, AtmosphereSkyViewLUT &skyViewLut) const {
+bool AtmosphereSkyViewLUTGenerator::Generate(RenderBackend &backend, const AtmosphereTransmittanceLUT &transmittanceLut, AtmosphereSkyViewLUT &skyViewLut) const {
     PROFILER_CPU_SCOPED_EVENT("AtmosphereSkyViewLUTGenerator::Generate");
 
     if (!transmittanceLut.IsReady()) {
@@ -59,20 +61,30 @@ bool AtmosphereSkyViewLUTGenerator::Generate(RHI::CommandList *commandList, cons
         return false;
     }
 
-    if (!AtmosphereSkyViewLUT::ValidateView(skyViewLut.atmosphereSettings, skyViewLut.viewSettings) ||
+    if (!AtmosphereSkyViewLUT::ValidateView(skyViewLut.atmosphereSettings, skyViewLut.viewRadius, skyViewLut.sunZenithCosine) ||
         !skyViewLut.atmosphereSettings.HasSameTransmittanceSettings(transmittanceLut.GetAtmosphereSettings()) ||
         !skyViewLut.EnsureResources()) {
         return false;
     }
 
-    skyViewLut.shaderParams.transmittance = *transmittanceLut.GetShaderParams();
+    const AtmosphereTransmittanceParams &params = *transmittanceLut.GetShaderParams();
+    skyViewLut.shaderParams.atmosphere = params.atmosphere;
+    skyViewLut.shaderParams.transmittanceLut = params.lut;
+
+    RHI::ConstantBuffer *constantBuffer = backend.GetFrameThreadData()->AllocConstant(sizeof(skyViewLut.shaderParams), &skyViewLut.shaderParams);
+    if (!constantBuffer) {
+        return false;
+    }
+
+    RHI::CommandList *commandList = backend.GetCommandList();
+    GpuTiming::ScopedTimer gpuScope(backend.GetGpuTiming(), commandList, GpuTiming::Tag::GenAtmosphereSkyViewLUT);
 
     RHI::renderer->Barrier(commandList, RHI::Renderer::MakeTextureBarrier(skyViewLut.texture, RHI::GPUResourceState::ShaderResource, RHI::GPUResourceState::UnorderedAccess));
 
     RHI::renderer->SetPSO(commandList, pso);
     RHI::renderer->SetTexture(commandList, 0, false, transmittanceLut.GetTexture());
     RHI::renderer->SetTexture(commandList, 0, true, skyViewLut.texture);
-    RHI::renderer->SetConstants(commandList, 0, &skyViewLut.shaderParams, sizeof(skyViewLut.shaderParams), 0);
+    RHI::renderer->SetConstantBuffer(commandList, 0, constantBuffer);
     RHI::renderer->Dispatch(commandList, BE1::DivCeil(skyViewLut.lutSettings.width, AtmosphereSkyViewBlockSize), BE1::DivCeil(skyViewLut.lutSettings.height, AtmosphereSkyViewBlockSize), 1);
 
     RHI::renderer->Barrier(commandList, RHI::Renderer::MakeTextureBarrier(skyViewLut.texture, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::ShaderResource));

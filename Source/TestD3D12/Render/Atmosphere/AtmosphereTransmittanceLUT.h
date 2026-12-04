@@ -18,21 +18,22 @@
 #include "AtmosphereSettings.h"
 #include "Shaders/Atmosphere/AtmosphereInterop.h"
 
-class ShaderTemplate;
-class ShaderPipeline;
-class ShaderPipelineBootstrap;
+class AtmosphereTransmittanceLUTGenerator;
 
 /*
 ---------------------------------------------------------------------------------------------------
 
     Atmosphere Transmittance LUT
 
-    대기 안의 한 지점에서 지표면에 차폐되지 않는 방향으로 대기 바깥 경계까지 통과하는 빛의 파장별 투과율을 LUT 로 저장한다.
+    대기 안의 한 지점에서 지표면에 차폐되지 않는 방향으로 대기 바깥 경계까지 통과하는 투과율을 LUT 로 저장한다.
+    LUT texture RGB 는 680/550/440 nm 의 파장별 투과율이다.
 
 ---------------------------------------------------------------------------------------------------
 */
 
 class AtmosphereTransmittanceLUT {
+    friend class AtmosphereTransmittanceLUTGenerator;
+
 public:
     struct LUTSettings {
         uint32_t                    width = 256;
@@ -43,13 +44,11 @@ public:
     };
 
     AtmosphereTransmittanceLUT() = default;
+    ~AtmosphereTransmittanceLUT();
     AtmosphereTransmittanceLUT(const AtmosphereTransmittanceLUT &) = delete;
     AtmosphereTransmittanceLUT &operator=(const AtmosphereTransmittanceLUT &) = delete;
 
-    void                            Init();
-    void                            Shutdown();
-
-    void                            TrackBootstrapPipelines(ShaderPipelineBootstrap &bootstrap) const;
+    void                            Destroy();
 
     static bool                     ValidateSettings(const AtmosphereSettings &atmosphere, const LUTSettings &lut);
 
@@ -57,10 +56,7 @@ public:
     bool                            SetSettings(const AtmosphereSettings &atmosphere, const LUTSettings &lut);
     void                            Invalidate() { dirty = true; }
 
-    bool                            IsPipelineReady() const;
     bool                            IsReady() const;
-
-    bool                            Generate(RHI::CommandList *commandList);
 
     RHI::Texture *                  GetTexture() const;
     const AtmosphereTransmittanceParams *GetShaderParams() const;
@@ -68,15 +64,11 @@ public:
 
 private:
     bool                            EnsureResources();
-    void                            DestroyResources();
 
     AtmosphereSettings              atmosphereSettings;
     LUTSettings                     lutSettings;
     AtmosphereTransmittanceParams   shaderParams = {};
     RHI::Texture *                  texture = nullptr;
-
-    SharedPtr<ShaderTemplate>       shaderTemplate;
-    SharedPtr<ShaderPipeline>       pipeline;
 
     uint64_t                        generation = 0;
     bool                            hasSettings = false;

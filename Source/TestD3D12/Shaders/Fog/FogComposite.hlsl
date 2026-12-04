@@ -9,6 +9,7 @@
     ROOT_SIGNATURE_COMMON_STATIC_SAMPLERS
 
 DECLARE_COMMON_STATIC_SAMPLERS
+
 cbuffer FrameCB : register(b0) {
     FrameConstants frameConstants;
 }

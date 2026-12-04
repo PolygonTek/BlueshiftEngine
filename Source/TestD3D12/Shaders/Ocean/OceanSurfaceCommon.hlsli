@@ -57,7 +57,7 @@ static const float OceanCascadeLodThreshold = 0.05f;
 struct PSInput {
     float4 position : SV_POSITION;
 #if OCEAN_USE_SURFACE_INPUT
-    float3 worldPosition : TEXCOORD0;
+    float3 worldPos : TEXCOORD0;
     float2 samplePositionXY : TEXCOORD1;
 #endif
 #ifdef OUTPUT_VELOCITY
@@ -114,27 +114,27 @@ PSInput VSMain(uint vertexID : SV_VertexID, uint instanceID : SV_InstanceID) {
     const GeometryClipmapPatch patch = surfacePatchInstances[oceanSurfacePatchInstanceOffset + instanceID];
     const GeometryClipmapVertex vertex = GetGeometryClipmapVertex(vertexID, patch, cameraConstants.cameraOrigin.xy);
     float2 samplePositionXY;
-    float3 worldPosition;
+    float3 worldPos;
     // 전환 구간 밖은 한 번만 샘플링한다. 경계에서는 parent 와 같은 좌표/mip/거리 가중치를 사용한다.
     [branch]
     if (vertex.morph <= 0.0f) {
         samplePositionXY = vertex.position;
-        worldPosition = SampleOceanClipmapPosition(vertex.position, patch.level);
+        worldPos = SampleOceanClipmapPosition(vertex.position, patch.level);
     } else if (vertex.morph >= 1.0f) {
         samplePositionXY = vertex.parentPosition;
-        worldPosition = SampleOceanClipmapPosition(vertex.parentPosition, patch.level + 1u);
+        worldPos = SampleOceanClipmapPosition(vertex.parentPosition, patch.level + 1u);
     } else {
         const float3 finePosition = SampleOceanClipmapPosition(vertex.position, patch.level);
         const float3 parentPosition = SampleOceanClipmapPosition(vertex.parentPosition, patch.level + 1u);
-        worldPosition = MorphGeometryClipmapPosition(finePosition, parentPosition, vertex.morph);
+        worldPos = MorphGeometryClipmapPosition(finePosition, parentPosition, vertex.morph);
         samplePositionXY = lerp(vertex.position, vertex.parentPosition, vertex.morph);
     }
-    const float4 worldPosition4 = float4(worldPosition, 1.0f);
+    const float4 worldPosition4 = float4(worldPos, 1.0f);
 
     // 변위가 적용된 world position 과 surface sampling 좌표를 pixel shader 로 전달한다.
     result.position = mul(cameraConstants.viewProjMatrix, worldPosition4);
 #if OCEAN_USE_SURFACE_INPUT
-    result.worldPosition = worldPosition;
+    result.worldPos = worldPos;
     result.samplePositionXY = samplePositionXY;
 #endif
 
@@ -159,7 +159,7 @@ struct OceanSurfaceInput {
 // Main 과 Prepass 가 같은 displacement derivative, 양면 normal, Specular AA 를 사용한다.
 OceanSurfaceInput PrepareOceanSurfaceInput(PSInput input, bool isFrontFace) {
     const bool foamEnabled = (oceanSurfaceParams.surfaceOptions & OceanSurfaceOptionBitFoamEnabled) != 0u;
-    const float3 viewVector = cameraConstants.cameraOrigin - input.worldPosition;
+    const float3 viewVector = cameraConstants.cameraOrigin - input.worldPos;
     const float viewDistance = length(viewVector);
     const float4 cascadeLodWeights = GetOceanCascadeLodWeights(viewDistance);
     float Dxdy = 0.0f;

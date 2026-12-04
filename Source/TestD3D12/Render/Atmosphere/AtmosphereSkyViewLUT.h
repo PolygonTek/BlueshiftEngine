@@ -25,9 +25,8 @@ class AtmosphereSkyViewLUTGenerator;
 
     Atmosphere Sky View LUT
 
-    구형 행성의 관측 위치 반지름과 태양 천정각에 대한 single scattering response (L / E_sun) LUT 를 저장한다.
-    LUT texture RGB 는 680/550/440 nm 의 분광 응답 (단위: 1/sr) 이다.
-    이 클래스는 스레드 간 동기화를 제공하지 않는다.
+    구형 행성의 관측 위치 반지름과 태양 천정각에 대한 single scattering response (L_sky / E_sun) LUT 를 저장한다.
+    LUT texture RGB 는 680/550/440 nm 의 spectral response (단위: 1/sr) 이다.
     설정 변경과 리소스 해제는 Generator 의 생성 명령 기록과 동시에 수행하지 않아야 한다.
 
 ---------------------------------------------------------------------------------------------------
@@ -38,18 +37,11 @@ class AtmosphereSkyViewLUT {
 
 public:
     struct LUTSettings {
-        uint32_t                    width = 192;                // >= 2
-        uint32_t                    height = 108;               // 하늘/지표면 영역을 나누므로 4 이상의 짝수여야 한다.
+        uint32_t                    width = 200;                // >= 2
+        uint32_t                    height = 100;               // 하늘/지표면 영역을 나누므로 4 이상의 짝수여야 한다.
         uint32_t                    sampleCount = 64;
 
         bool                        operator==(const LUTSettings &rhs) const;
-    };
-
-    struct ViewSettings {
-        float                       viewRadius = 0.0f;          // R_g <= r < R_a, 단위: m.
-        float                       sunZenithCosine = 1.0f;     // 관측 위치의 바깥쪽 수직 방향과 태양 방향의 내적.
-
-        bool                        operator==(const ViewSettings &rhs) const;
     };
 
     AtmosphereSkyViewLUT() = default;
@@ -60,10 +52,10 @@ public:
     void                            Destroy();
 
     static bool                     ValidateSettings(const AtmosphereSettings &atmosphere, const LUTSettings &lut);
-    static bool                     ValidateView(const AtmosphereSettings &atmosphere, const ViewSettings &view);
+    static bool                     ValidateView(const AtmosphereSettings &atmosphere, float viewRadius, float sunZenithCosine);
 
     bool                            SetSettings(const AtmosphereSettings &atmosphere, const LUTSettings &lut);
-    bool                            SetView(const ViewSettings &view);
+    bool                            SetView(float viewRadius, float sunZenithCosine);
     void                            Invalidate() { dirty = true; }
 
     bool                            IsReady() const;
@@ -77,9 +69,11 @@ private:
 
     AtmosphereSettings              atmosphereSettings;
     LUTSettings                     lutSettings;
-    ViewSettings                    viewSettings;
+    float                           viewRadius = 0.0f;          // R_g <= r < R_a, 단위: m.
+    float                           sunZenithCosine = 1.0f;     // 관측 위치의 행성 바깥쪽 수직 방향과 태양 방향의 내적.
+
     AtmosphereSkyViewParams         shaderParams = {};
-    RHI::Texture *                  texture = nullptr;
+    RHI::Texture *                  texture = nullptr;          // LUT texture
 
     uint64_t                        transmittanceGeneration = 0;
     bool                            hasSettings = false;

@@ -23,16 +23,12 @@ bool AtmosphereSkyViewLUT::LUTSettings::operator==(const LUTSettings &rhs) const
     return width == rhs.width && height == rhs.height && sampleCount == rhs.sampleCount;
 }
 
-bool AtmosphereSkyViewLUT::ViewSettings::operator==(const ViewSettings &rhs) const {
-    return viewRadius == rhs.viewRadius && sunZenithCosine == rhs.sunZenithCosine;
-}
-
 bool AtmosphereSkyViewLUT::ValidateSettings(const AtmosphereSettings &atmosphere, const LUTSettings &lut) {
     return atmosphere.IsValid() && lut.width >= 2 && lut.height >= 4 && (lut.height & 1u) == 0 && lut.width <= 16384 && lut.height <= 16384 && lut.sampleCount > 0;
 }
 
-bool AtmosphereSkyViewLUT::ValidateView(const AtmosphereSettings &atmosphere, const ViewSettings &view) {
-    return view.viewRadius >= atmosphere.groundRadius && view.viewRadius < atmosphere.topRadius && view.sunZenithCosine >= -1.0f && view.sunZenithCosine <= 1.0f;
+bool AtmosphereSkyViewLUT::ValidateView(const AtmosphereSettings &atmosphere, float viewRadius, float sunZenithCosine) {
+    return viewRadius >= atmosphere.groundRadius && viewRadius < atmosphere.topRadius && sunZenithCosine >= -1.0f && sunZenithCosine <= 1.0f;
 }
 
 bool AtmosphereSkyViewLUT::SetSettings(const AtmosphereSettings &atmosphere, const LUTSettings &lut) {
@@ -47,13 +43,14 @@ bool AtmosphereSkyViewLUT::SetSettings(const AtmosphereSettings &atmosphere, con
     atmosphereSettings = atmosphere;
     lutSettings = lut;
 
-    shaderParams.lut.size = uint2(lut.width, lut.height);
-    shaderParams.lut.sizeRcp = float2(1.0f / lut.width, 1.0f / lut.height);
-    shaderParams.lut.texelIndexScale = float2(1.0f / (lut.width - 1), 1.0f / (lut.height / 2 - 1));
-    shaderParams.lut.sampleCount = lut.sampleCount;
-    shaderParams.lut.sampleCountRcp = 1.0f / lut.sampleCount;
-    shaderParams.mieScatteringCoeff = float3(atmosphere.mieBaseScatteringCoeff);
+    shaderParams.skyViewLut.size = uint2(lut.width, lut.height);
+    shaderParams.skyViewLut.sizeRcp = float2(1.0f / lut.width, 1.0f / lut.height);
+    shaderParams.skyViewLut.texelIndexScale = float2(1.0f / (lut.width - 1), 1.0f / (lut.height / 2 - 1));
+    shaderParams.skyViewLut.sampleCount = lut.sampleCount;
+    shaderParams.skyViewLut.sampleCountRcp = 1.0f / lut.sampleCount;
+    shaderParams.mieBaseScatteringCoeff = float3(atmosphere.mieBaseScatteringCoeff);
     shaderParams.miePhaseG = atmosphere.miePhaseG;
+
     hasSettings = true;
     dirty = true;
 
@@ -62,16 +59,17 @@ bool AtmosphereSkyViewLUT::SetSettings(const AtmosphereSettings &atmosphere, con
     return true;
 }
 
-bool AtmosphereSkyViewLUT::SetView(const ViewSettings &view) {
-    if (!hasSettings || !ValidateView(atmosphereSettings, view)) {
+bool AtmosphereSkyViewLUT::SetView(float viewRadius, float sunZenithCosine) {
+    if (!hasSettings || !ValidateView(atmosphereSettings, viewRadius, sunZenithCosine)) {
         return false;
     }
 
-    if (hasView && viewSettings == view) {
+    if (hasView && this->viewRadius == viewRadius && this->sunZenithCosine == sunZenithCosine) {
         return true;
     }
 
-    viewSettings = view;
+    this->viewRadius = viewRadius;
+    this->sunZenithCosine = sunZenithCosine;
     hasView = true;
     dirty = true;
 
@@ -81,22 +79,20 @@ bool AtmosphereSkyViewLUT::SetView(const ViewSettings &view) {
 }
 
 void AtmosphereSkyViewLUT::UpdateViewParams() {
-    if (!hasView || !ValidateView(atmosphereSettings, viewSettings)) {
+    if (!hasView || !ValidateView(atmosphereSettings, viewRadius, sunZenithCosine)) {
         return;
     }
 
-    const float r = viewSettings.viewRadius;
     const float groundRadius = atmosphereSettings.groundRadius;
 
-    SkyViewParams &viewParams = shaderParams.view;
-    viewParams.radius = r;
-    viewParams.sunZenithCosine = viewSettings.sunZenithCosine;
-    viewParams.sunZenithSine = BE1::Math::Sqrt(BE1::Max(1.0f - viewParams.sunZenithCosine * viewParams.sunZenithCosine, 0.0f));
-    viewParams.horizonCosine = -BE1::Math::Sqrt((r - groundRadius) * (r + groundRadius)) / r;
-    viewParams.horizonAngle = BE1::Math::ACos(viewParams.horizonCosine);
-    viewParams.horizonAngleRcp = 1.0f / viewParams.horizonAngle;
-    viewParams.groundAngle = BE1::Math::Pi - viewParams.horizonAngle;
-    viewParams.groundAngleRcp = 1.0f / viewParams.groundAngle;
+    shaderParams.viewRadius = viewRadius;
+    shaderParams.sunZenithCosine = sunZenithCosine;
+    shaderParams.sunZenithSine = BE1::Math::Sqrt(BE1::Max(1.0f - shaderParams.sunZenithCosine * shaderParams.sunZenithCosine, 0.0f));
+    shaderParams.horizonCosine = -BE1::Math::Sqrt((viewRadius - groundRadius) * (viewRadius + groundRadius)) / viewRadius;
+    shaderParams.horizonAngle = BE1::Math::ACos(shaderParams.horizonCosine);
+    shaderParams.horizonAngleRcp = 1.0f / shaderParams.horizonAngle;
+    shaderParams.groundAngle = BE1::Math::Pi - shaderParams.horizonAngle;
+    shaderParams.groundAngleRcp = 1.0f / shaderParams.groundAngle;
 }
 
 bool AtmosphereSkyViewLUT::IsReady() const {
@@ -132,7 +128,6 @@ bool AtmosphereSkyViewLUT::EnsureResources() {
 
 void AtmosphereSkyViewLUT::Destroy() {
     if (texture) {
-        // 앞서 제출한 프레임의 읽기가 끝날 때까지 RHI 의 지연 해제로 리소스를 유지한다.
         RHI::renderer->DestroyTexture(texture);
         texture = nullptr;
     }

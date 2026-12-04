@@ -42,6 +42,7 @@ RWTexture3D<float4> outputSourceTexture : register(u0);
 #include "../Lighting/LightCullingCommon.hlsli"
 #include "../Lighting/LightAttenuation.hlsli"
 #include "../Lighting/ShadowLibrary.hlsli"
+#include "../Lighting/AtmosphericLight.hlsli"
 
 // Height fog 와 로컬 볼륨의 계수를 먼저 합산하고, 공통 anisotropy 로 lighting 을 평가한다.
 struct VFogMedia {
@@ -326,10 +327,15 @@ void AccumulateVFogSceneLighting(VFogFroxelSample sample, float2 centerRayXY, in
 
     // Directional 라이트의 산란 source 누적
     if (useDirectionalLight && any(frameConstants.directionalLight.intensityRGB > 0.0f)) {
-        const uint requiredShadowFlags = ShaderLightFlagCastShadows | ShaderLightFlagCastVolumetricShadows;
-        const bool castVolumetricShadows = (frameConstants.directionalLight.flags & requiredShadowFlags) == requiredShadowFlags;
-        const float shadow = useShadows && castVolumetricShadows ? SampleDirectionalShadowVisibility(shadowSampling, sample.worldPos) : 1.0f;
-        VFogAccumulateScatteringSource(frameConstants.directionalLight.intensityRGB, shadow, dot(frameConstants.directionalLight.direction, wo), media);
+        // 매질과 같은 샘플 위치에서 태양광의 대기 감쇠와 행성 차폐를 적용한다.
+        const float3 directionalRadiance = frameConstants.directionalLight.intensityRGB * GetAtmosphericLightTransmittance(sample.worldPos, -frameConstants.directionalLight.direction);
+        [branch]
+        if (any(directionalRadiance > 0.0f)) {
+            const uint requiredShadowFlags = ShaderLightFlagCastShadows | ShaderLightFlagCastVolumetricShadows;
+            const bool castVolumetricShadows = (frameConstants.directionalLight.flags & requiredShadowFlags) == requiredShadowFlags;
+            const float shadow = useShadows && castVolumetricShadows ? SampleDirectionalShadowVisibility(shadowSampling, sample.worldPos) : 1.0f;
+            VFogAccumulateScatteringSource(directionalRadiance, shadow, dot(frameConstants.directionalLight.direction, wo), media);
+        }
     }
 
     // Point/Spot 라이트의 산란 source 누적

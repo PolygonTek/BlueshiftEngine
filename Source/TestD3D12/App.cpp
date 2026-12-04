@@ -728,7 +728,7 @@ void App::RenderScene() {
     //cameraDesc.flags |= RenderCamera::Flag::DisableAsyncPSOBuild;
     cameraDesc.projectionPolicy = RHI::renderer->GetProjectionPolicy();
     cameraDesc.infiniteZFar = true;
-    cameraDesc.clearMethod = RenderCamera::ClearMethod::Skybox;
+    cameraDesc.clearMethod = RenderCamera::ClearMethod::Sky;
     //cameraDesc.clearColorMode = RenderCamera::ClearColorMode::RenderTargetDefault;
     cameraDesc.orthogonal = false;
     cameraDesc.outputRect.Set(0, 0, w, h);

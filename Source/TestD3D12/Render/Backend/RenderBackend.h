@@ -18,6 +18,7 @@
 #include "Render/GpuTiming.h"
 #include "Render/Ocean/GpuOceanSurface.h"
 #include "Render/ScreenSpace/HiZResources.h"
+#include "Render/Atmosphere/AtmosphereSkyRenderer.h"
 
 class GpuFFT;
 class RenderFrame;
@@ -104,6 +105,7 @@ private:
 
     void                            DrawCamera2D(RHI::ClearFlag clearFlags, const BE1::Color4 &clearColor);
     void                            DrawCamera3D(RHI::ClearFlag clearFlags, const BE1::Color4 &clearColor, bool useExplicitClearColor);
+    bool                            PrepareAtmosphere();
     const ShaderCSMData *           DrawCSMPass();
     void                            DrawShadowAtlasPass(ShaderShadowAtlasData &outData);
     void                            ClearShadowAtlasTiles(const FrameShadowAtlas &shadowAtlas);
@@ -218,6 +220,7 @@ private:
 
     GpuOceanSurface::QueryReadbackFrame *oceanSurfaceQueryReadbackFrame = nullptr;
     GpuOceanSurface::PreparedDraw   currentOceanSurfaceDraw;
+    AtmosphereSkyRenderer::PreparedDraw currentAtmosphereSkyDraw;
 
     uint64_t                        statRenderElapsedUsec = 0;
     int                             statRenderFrameCount = 0;

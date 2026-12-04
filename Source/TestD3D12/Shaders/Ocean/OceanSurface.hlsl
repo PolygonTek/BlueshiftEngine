@@ -2,6 +2,7 @@
 #include "OceanSurfaceCommon.hlsli"
 #include "../Fog/FogSurface.hlsli"
 #include "../Lighting/ShadowLibrary.hlsli"
+#include "../Lighting/AtmosphericLight.hlsli"
 #if defined(INDIRECT_LIGHTING) && USE_SSR
     #include "../SSR/SSRComposite.hlsli"
 #endif
@@ -58,7 +59,7 @@ bool IsSceneFarDepth(float depth) {
     return abs(depth - cameraConstants.depthClearValue) <= 1.0e-6f;
 }
 
-float3 SampleOceanRefraction(float2 pixelPosition, float3 worldPosition, float viewDistance, float3 incidentVector, float3 normal, float eta, float3 waterBodyColor, out bool totalInternalReflection, out float refractionContribution) {
+float3 SampleOceanRefraction(float2 pixelPosition, float3 worldPos, float viewDistance, float3 incidentVector, float3 normal, float eta, float3 waterBodyColor, out bool totalInternalReflection, out float refractionContribution) {
     refractionContribution = 0.0f;
     const uint2 snapshotSize = uint2(oceanSurfaceParams.sceneSnapshotSize);
 
@@ -92,11 +93,11 @@ float3 SampleOceanRefraction(float2 pixelPosition, float3 worldPosition, float v
     const float3 referenceNormal = float3(0.0f, 0.0f, normal.z >= 0.0f ? 1.0f : -1.0f);
     const float referenceNdotI = dot(referenceNormal, incidentVector);
     const float referenceRefractionK = 1.0f - eta * eta * (1.0f - referenceNdotI * referenceNdotI);
-    const float2 projectedRefractedUV = ProjectOceanWorldPositionToUV(worldPosition + refractionDirection * refractionTraceDistance);
+    const float2 projectedRefractedUV = ProjectOceanWorldPositionToUV(worldPos + refractionDirection * refractionTraceDistance);
     float2 projectedReferenceUV = projectedRefractedUV;
     if (referenceRefractionK > 0.0f) {
         const float3 referenceRefractionDirection = refract(incidentVector, referenceNormal, eta);
-        projectedReferenceUV = ProjectOceanWorldPositionToUV(worldPosition + referenceRefractionDirection * refractionTraceDistance);
+        projectedReferenceUV = ProjectOceanWorldPositionToUV(worldPos + referenceRefractionDirection * refractionTraceDistance);
     }
 
     // 굴절점이 화면 밖으로 나가면 가장 가까운 scene texture 의 texel 중심으로 제한한다.
@@ -137,7 +138,7 @@ float3 SampleOceanRefraction(float2 pixelPosition, float3 worldPosition, float v
 OceanMainPSOutput PSMain(PSInput input, bool isFrontFace : SV_IsFrontFace) {
 #if DEBUG_CASCADED_SHADOW_MAP == 2
     OceanMainPSOutput debugResult;
-    debugResult.color = float4(SampleDirectionalShadowVisibility((uint2)input.position.xy, input.worldPosition), 1.0f);
+    debugResult.color = float4(SampleDirectionalShadowVisibility((uint2)input.position.xy, input.worldPos), 1.0f);
 #ifdef OUTPUT_VELOCITY
     debugResult.velocity = CalcVelocity(input.currUnjitteredClipPos, input.prevUnjitteredClipPos);
     debugResult.taaReactiveMask = 0.0f;
@@ -169,7 +170,7 @@ OceanMainPSOutput PSMain(PSInput input, bool isFrontFace : SV_IsFrontFace) {
     }
 #endif
 #endif
-    // 직접광의 shadow 는 한 번만 평가하고 물 내부색, 파도 마루 산란, 정반사와 거품에 공유한다.
+    // 직접광의 대기 투과율과 shadow 는 한 번만 평가하고 물 내부색, 파도 마루 산란, 정반사와 거품에 공유한다.
     const bool directionalLightEnabled = (cameraConstants.flags & ShaderCameraFlagUseDirectionalLight) != 0u;
     float3 L = 0.0f;
     float NdotL = 0.0f;
@@ -177,8 +178,8 @@ OceanMainPSOutput PSMain(PSInput input, bool isFrontFace : SV_IsFrontFace) {
     if (directionalLightEnabled) {
         L = -frameConstants.directionalLight.direction;
         NdotL = saturate(dot(normal, L));
-        const ShadowVisibility shadowVisibility = SampleDirectionalShadowVisibility((uint2)input.position.xy, input.worldPosition);
-        lightIntensityRGB = frameConstants.directionalLight.intensityRGB * shadowVisibility;
+        const ShadowVisibility shadowVisibility = SampleDirectionalShadowVisibility((uint2)input.position.xy, input.worldPos);
+        lightIntensityRGB = frameConstants.directionalLight.intensityRGB * GetAtmosphericLightTransmittance(input.worldPos, L) * shadowVisibility;
     }
     const float3 diffuseLightIntensityRGB = lightIntensityRGB * Fd_Lambert();
 
@@ -194,7 +195,7 @@ OceanMainPSOutput PSMain(PSInput input, bool isFrontFace : SV_IsFrontFace) {
     if ((oceanSurfaceParams.surfaceOptions & OceanSurfaceOptionBitRefractionEnabled) != 0u) {
         const float eta = isFrontFace ? oceanSurfaceParams.airToWaterEta : oceanSurfaceParams.waterToAirEta;
         bool totalInternalReflection;
-        transmission = SampleOceanRefraction(input.position.xy, input.worldPosition, viewDistance, -V, normal, eta, waterBodyColor, totalInternalReflection, refractionContribution);
+        transmission = SampleOceanRefraction(input.position.xy, input.worldPos, viewDistance, -V, normal, eta, waterBodyColor, totalInternalReflection, refractionContribution);
         if (totalInternalReflection) {
             fresnel = 1.0f;
         }
@@ -203,7 +204,7 @@ OceanMainPSOutput PSMain(PSInput input, bool isFrontFace : SV_IsFrontFace) {
 
     if (directionalLightEnabled) {
         // 얇은 파도 마루를 통과한 직접광은 광원이 시선 반대편에 있을수록 강하게 보인다.
-        const float normalizedCrestHeight = saturate((input.worldPosition.z - oceanSurfaceParams.surfaceHeight) / oceanSurfaceParams.scatterHeight);
+        const float normalizedCrestHeight = saturate((input.worldPos.z - oceanSurfaceParams.surfaceHeight) / oceanSurfaceParams.scatterHeight);
         const float crestScatter = normalizedCrestHeight * normalizedCrestHeight;
         const float backLight = saturate(dot(V, -L));
         const float scatterPhase = backLight * backLight;

@@ -21,14 +21,38 @@
 #include "Render/Frontend/EnvironmentLight.h"
 #include "Render/Frontend/HeightFog.h"
 #include "Render/Frontend/RenderWorld.h"
+#include "Render/RenderContext.h"
 #include "Render/Material/MaterialManager.h"
 #include "Render/Mesh/MeshInstance.h"
 #include "Render/Mesh/MeshManager.h"
 #include "Scene/SceneOcean.h"
 
 #ifdef ENABLE_IMGUI
+#include "Render/RenderInternal.h"
 #include "imgui/imgui.h"
 #endif
+
+static SharedPtr<Material> CreateBuoyantMaterial(const char *name, const BE1::Color3 &color) {
+    // A previous render frame may still retain these materials when the scene is reopened.
+    SharedPtr<Material> material = materialManager.FindMaterial(name);
+    if (material) {
+        return material;
+    }
+
+    char text[512];
+    BE1::Str::snPrintf(text, sizeof(text),
+        "{ shaderTemplate \"Source/TestD3D12/Shaders/Lit/Lit\" properties { "
+        "_BASECOLOR \"0\" baseColorFactor \"%f %f %f 1\" "
+        "_ROUGHNESS \"0\" roughnessFactor \"0\" "
+        "_METALLIC \"0\" metallicFactor \"0\" _NORMAL \"0\" } }",
+        color.r, color.g, color.b);
+    material = materialManager.AllocMaterial(name);
+    if (!material->Create(text, nullptr)) {
+        BE_WARNLOG("SceneOcean::Init: failed to create material '%s'", name);
+        return materialManager.whiteLitMaterial;
+    }
+    return material;
+}
 
 void SceneOcean::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsWorld) {
     this->renderWorld = renderWorld;
@@ -51,6 +75,8 @@ void SceneOcean::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsWorld)
     UpdateDirectionalLightDirection();
     directionalLightEnabled = directionalLight.SetEnabled(renderWorld, directionalLightEnabled);
 
+    renderWorld->AddSkyAtmosphere(SkyAtmosphere::Desc());
+
     enum class BuoyantShape : uint32_t {
         Box,
         Sphere,
@@ -69,21 +95,21 @@ void SceneOcean::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsWorld)
     };
 
     static const BuoyantObjectInitDesc buoyantObjectInitDescs[BuoyantObjectCount] = {
-        { BuoyantShape::Box, BE1::Vec3(-18.0f, -10.0f, 12.0f), BE1::Mat3::identity, BE1::Vec3(6.0f, 6.0f, 6.0f), 100.0f, 0.6f, 1.0f },
-        { BuoyantShape::Box, BE1::Vec3(-18.0f,   0.0f, 12.0f), BE1::Angles(20.0f, 15.0f, 25.0f).ToMat3(), BE1::Vec3(9.0f, 4.0f, 3.0f), 100.0f, 0.6f, 1.0f },
-        { BuoyantShape::Box, BE1::Vec3(-18.0f,  10.0f, 12.0f), BE1::Angles(-15.0f, 30.0f, -35.0f).ToMat3(), BE1::Vec3(4.0f, 8.0f, 4.0f), 100.0f, 0.6f, 1.0f },
+        { BuoyantShape::Box, BE1::Vec3(-18.0f, -10.0f, 12.0f), BE1::Mat3::identity, BE1::Vec3(1.5f, 1.5f, 1.5f), 10.0f, 0.6f, 1.0f },
+        { BuoyantShape::Box, BE1::Vec3(-18.0f,   0.0f, 12.0f), BE1::Angles(20.0f, 15.0f, 25.0f).ToMat3(), BE1::Vec3(2.25f, 1.0f, 0.75f), 10.0f, 0.6f, 1.0f },
+        { BuoyantShape::Box, BE1::Vec3(-18.0f,  10.0f, 12.0f), BE1::Angles(-15.0f, 30.0f, -35.0f).ToMat3(), BE1::Vec3(1.0f, 2.0f, 1.0f), 10.0f, 0.6f, 1.0f },
 
-        { BuoyantShape::Sphere,  BE1::Vec3( -6.0f, -10.0f, 12.0f), BE1::Angles(15.0f, 0.0f, 20.0f).ToMat3(), BE1::Vec3(4.0f), 100.0f, 0.6f, 1.0f },
-        { BuoyantShape::Sphere,  BE1::Vec3( -6.0f,   0.0f, 12.0f), BE1::Angles(-20.0f, 35.0f, 10.0f).ToMat3(), BE1::Vec3(6.0f), 100.0f, 0.6f, 1.0f },
-        { BuoyantShape::Sphere,  BE1::Vec3( -6.0f,  10.0f, 12.0f), BE1::Angles(30.0f, -25.0f, 40.0f).ToMat3(), BE1::Vec3(8.0f), 100.0f, 0.6f, 1.0f },
+        { BuoyantShape::Sphere,  BE1::Vec3( -6.0f, -10.0f, 12.0f), BE1::Angles(15.0f, 0.0f, 20.0f).ToMat3(), BE1::Vec3(1.0f), 10.0f, 0.6f, 1.0f },
+        { BuoyantShape::Sphere,  BE1::Vec3( -6.0f,   0.0f, 12.0f), BE1::Angles(-20.0f, 35.0f, 10.0f).ToMat3(), BE1::Vec3(1.5f), 10.0f, 0.6f, 1.0f },
+        { BuoyantShape::Sphere,  BE1::Vec3( -6.0f,  10.0f, 12.0f), BE1::Angles(30.0f, -25.0f, 40.0f).ToMat3(), BE1::Vec3(2.0f), 10.0f, 0.6f, 1.0f },
 
-        { BuoyantShape::Cylinder, BE1::Vec3(6.0f, -10.0f, 12.0f), BE1::Mat3::identity, BE1::Vec3(5.0f, 5.0f, 2.0f), 100.0f, 0.6f, 1.0f },
-        { BuoyantShape::Cylinder, BE1::Vec3(6.0f,   0.0f, 12.0f), BE1::Angles(35.0f, 10.0f, 15.0f).ToMat3(), BE1::Vec3(4.0f, 4.0f, 4.0f), 100.0f, 0.6f, 1.0f },
-        { BuoyantShape::Cylinder, BE1::Vec3(6.0f,  10.0f, 12.0f), BE1::Angles(-20.0f, 55.0f, -30.0f).ToMat3(), BE1::Vec3(6.0f, 6.0f, 1.5f), 100.0f, 0.6f, 1.0f },
+        { BuoyantShape::Cylinder, BE1::Vec3(6.0f, -10.0f, 12.0f), BE1::Mat3::identity, BE1::Vec3(1.25f, 1.25f, 0.5f), 10.0f, 0.6f, 1.0f },
+        { BuoyantShape::Cylinder, BE1::Vec3(6.0f,   0.0f, 12.0f), BE1::Angles(35.0f, 10.0f, 15.0f).ToMat3(), BE1::Vec3(1.0f, 1.0f, 1.0f), 10.0f, 0.6f, 1.0f },
+        { BuoyantShape::Cylinder, BE1::Vec3(6.0f,  10.0f, 12.0f), BE1::Angles(-20.0f, 55.0f, -30.0f).ToMat3(), BE1::Vec3(1.5f, 1.5f, 0.375f), 10.0f, 0.6f, 1.0f },
 
-        { BuoyantShape::Capsule, BE1::Vec3(18.0f, -10.0f, 12.0f), BE1::Mat3::identity, BE1::Vec3(4.0f), 100.0f, 0.6f, 1.0f },
-        { BuoyantShape::Capsule, BE1::Vec3(18.0f,   0.0f, 12.0f), BE1::Angles(40.0f, 20.0f, -15.0f).ToMat3(), BE1::Vec3(5.0f), 100.0f, 0.6f, 1.0f },
-        { BuoyantShape::Capsule, BE1::Vec3(18.0f,  10.0f, 12.0f), BE1::Angles(-30.0f, 50.0f, 25.0f).ToMat3(), BE1::Vec3(6.0f), 100.0f, 0.6f, 1.0f }
+        { BuoyantShape::Capsule, BE1::Vec3(18.0f, -10.0f, 12.0f), BE1::Mat3::identity, BE1::Vec3(1.0f), 100.0f, 0.6f, 1.0f },
+        { BuoyantShape::Capsule, BE1::Vec3(18.0f,   0.0f, 12.0f), BE1::Angles(40.0f, 20.0f, -15.0f).ToMat3(), BE1::Vec3(1.25f), 10.0f, 0.6f, 1.0f },
+        { BuoyantShape::Capsule, BE1::Vec3(18.0f,  10.0f, 12.0f), BE1::Angles(-30.0f, 50.0f, 25.0f).ToMat3(), BE1::Vec3(1.5f), 10.0f, 0.6f, 1.0f }
     };
 
     buoyantMeshes[static_cast<uint32_t>(BuoyantShape::Box)] = meshManager.GetMesh("_defaultBoxMesh");
@@ -91,11 +117,19 @@ void SceneOcean::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsWorld)
     buoyantMeshes[static_cast<uint32_t>(BuoyantShape::Cylinder)] = meshManager.GetMesh("_defaultCylinderMesh");
     buoyantMeshes[static_cast<uint32_t>(BuoyantShape::Capsule)] = meshManager.GetMesh("_defaultCapsuleMesh");
 
-    buoyantMaterial = materialManager.GetSingleTextureMaterial("Data/Test/Roman_Stone_Floor.dds");
+    static const BE1::Color3 colors[BuoyantObjectCount] = {
+        { 0.95f, 0.03f, 0.06f }, { 0.95f, 0.3f, 0.03f }, { 0.95f, 0.8f, 0.03f },
+        { 0.02f, 0.65f, 0.2f }, { 0.03f, 0.75f, 0.5f }, { 0.03f, 0.65f, 0.85f },
+        { 0.04f, 0.15f, 0.95f }, { 0.2f, 0.07f, 0.85f }, { 0.55f, 0.06f, 0.8f },
+        { 0.9f, 0.04f, 0.5f }, { 0.95f, 0.3f, 0.3f }, { 0.8f, 0.8f, 0.8f }
+    };
 
     for (uint32_t objectIndex = 0; objectIndex < BuoyantObjectCount; ++objectIndex) {
         const BuoyantObjectInitDesc &initDesc = buoyantObjectInitDescs[objectIndex];
         const SharedPtr<Mesh> &mesh = buoyantMeshes[static_cast<uint32_t>(initDesc.shape)];
+        char materialName[64];
+        BE1::Str::snPrintf(materialName, sizeof(materialName), "_oceanBuoyantMaterial%u", objectIndex);
+        buoyantMaterials[objectIndex] = CreateBuoyantMaterial(materialName, colors[objectIndex]);
 
         BuoyantObject &object = buoyantObjects[objectIndex];
         object.scale = initDesc.scale;
@@ -107,7 +141,7 @@ void SceneOcean::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsWorld)
         renderObjectDesc.meshInstance = mesh->GetStaticInstance();
         renderObjectDesc.aabb = mesh->GetAABB();
         renderObjectDesc.materials.SetCount(1);
-        renderObjectDesc.materials[0] = buoyantMaterial;
+        renderObjectDesc.materials[0] = buoyantMaterials[objectIndex];
         object.gameObject.renderObjectHandle = renderWorld->AddRenderObject(renderObjectDesc);
 
         const BE1::AABB meshAABB = mesh->GetAABB();
@@ -168,14 +202,14 @@ void SceneOcean::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsWorld)
 
     envLightAdded = renderWorld->AddEnvironmentLight(envLightDesc);
     if (envLightAdded) {
-        renderWorld->RequestEnvironmentLightCubemapRegeneration(BE1::Vec3::origin);
+        renderWorld->RequestEnvironmentLightCubemapRegeneration();
     }
 
     HeightFog::Desc fogDesc;
     fogDesc.baseHeight = oceanDesc.surface.height;
     fogDesc.heightFalloff = 0.08f;
     fogDesc.medium.baseExtinction = 0.001f;
-    fogDesc.medium.scatteringAlbedo = float3(0.26f, 0.29f, 0.34f);
+    fogDesc.medium.scatteringAlbedo = float3(0.45f, 0.5f, 0.55f);
     renderWorld->AddHeightFog(fogDesc);
 }
 
@@ -201,7 +235,9 @@ void SceneOcean::Shutdown() {
         object.gameObject.renderObjectHandle = -1;
     }
 
-    buoyantMaterial.reset();
+    for (SharedPtr<Material> &material : buoyantMaterials) {
+        material.reset();
+    }
     for (SharedPtr<Mesh> &mesh : buoyantMeshes) {
         mesh.reset();
     }
@@ -255,6 +291,189 @@ void SceneOcean::UpdateDirectionalLightDirection() {
 }
 
 #ifdef ENABLE_IMGUI
+struct ImGuiAtmospherePreview {
+    const FrameAtmosphereSky *sky;
+    bool skyView;
+};
+
+static void ResolveImGuiAtmospherePreview(const ImDrawList *drawList, const ImDrawCmd *command) {
+    const auto &preview = *static_cast<const ImGuiAtmospherePreview *>(command->UserCallbackData);
+    ImDrawCmd *imageCommand = const_cast<ImDrawCmd *>(command + 1);
+    if (imageCommand >= drawList->CmdBuffer.Data + drawList->CmdBuffer.Size || imageCommand->UserCallback) {
+        return;
+    }
+
+    // LUT 는 렌더 스레드에서 생성/교체된다. 캡처된 UI 명령을 실행할 때 조회하여 메인 스레드와의 경쟁을 피한다.
+    // sky 는 이 UI 명령과 같은 RenderFrame 에 속하며, 프레임이 끝날 때까지 LUT 의 수명을 유지한다.
+    const RHI::Texture *texture = preview.skyView ? preview.sky->skyViewLut->GetTexture() : (preview.sky->transmittanceLut ? preview.sky->transmittanceLut->GetTexture() : nullptr);
+    const uint64_t textureID = texture ? RHI::renderer->GetImGuiTextureID(texture, RHI::ViewID::PrimaryID, 0, false) : 0;
+    if (textureID) {
+        imageCommand->TexRef = ImTextureRef(static_cast<ImTextureID>(textureID));
+    } else {
+        imageCommand->ElemCount = 0;
+    }
+}
+
+static void EndImGuiAtmospherePreview(const ImDrawList *, const ImDrawCmd *) {
+    // 이미지 뒤의 UI 명령과 병합되지 않도록 콜백 경계를 유지한다.
+}
+
+static void DrawImGuiAtmospherePreview(const FrameAtmosphereSky &sky, bool skyView) {
+    const uint32_t width = skyView ? sky.skyViewLUTSettings.width : sky.transmittanceLUTSettings.width;
+    const uint32_t height = skyView ? sky.skyViewLUTSettings.height : sky.transmittanceLUTSettings.height;
+    ImGui::Text("%s: %u x %u", skyView ? "SkyView (unit sunlight)" : "Transmittance", width, height);
+    const float previewWidth = BE1::Min(ImGui::GetFontSize() * 24.0f, ImGui::GetContentRegionAvail().x);
+    if (previewWidth <= 0.0f) {
+        return;
+    }
+    const ImVec2 size(previewWidth, previewWidth * height / width);
+    const ImVec2 position = ImGui::GetCursorScreenPos();
+    ImGui::Dummy(size);
+    if (ImGui::IsItemVisible()) {
+        ImDrawList *drawList = ImGui::GetWindowDrawList();
+        const ImVec2 end(position.x + size.x, position.y + size.y);
+        drawList->AddRectFilled(position, end, IM_COL32(0, 0, 0, 255));
+        ImGuiAtmospherePreview preview{&sky, skyView};
+        // 콜백 데이터는 ImGui 캡처 버퍼로 복사한다. GPU 복사나 렌더 스레드 대기 없이 기존 LUT 를 표시한다.
+        drawList->AddCallback(ResolveImGuiAtmospherePreview, &preview, sizeof(preview));
+        drawList->AddImage(ImTextureRef(static_cast<ImTextureID>(0)), position, end);
+        drawList->AddCallback(EndImGuiAtmospherePreview);
+    }
+}
+
+void SceneOcean::BuildImGuiSkyAtmosphere() {
+    const SkyAtmosphere *skyAtmosphere = renderWorld->GetSkyAtmosphere();
+    if (!skyAtmosphere || !ImGui::CollapsingHeader("Sky Atmosphere")) {
+        return;
+    }
+    ImGui::PushID("SkyAtmosphere");
+    const float fontSize = ImGui::GetFontSize();
+    const float toDegrees = 180.0f / BE1::Math::Pi;
+    static const AtmosphereSettings defaultAtmosphere;
+    SkyAtmosphere::Desc settings = skyAtmosphere->GetDesc();
+    AtmosphereSettings &atmosphere = settings.atmosphere;
+
+    const auto slider = [fontSize](const char *label, float &value, float minimum, float maximum,
+        const char *format, const char *tooltip, float displayScale = 1.0f) {
+        float displayed = value * displayScale;
+        ImGui::SetNextItemWidth(fontSize * 12.0f);
+        const bool changed = ImGui::SliderFloat(label, &displayed, minimum, maximum, format, ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoRoundToFormat);
+        ImGui::SetItemTooltip("%s", tooltip);
+        if (changed) {
+            value = displayed / displayScale;
+        }
+        return changed;
+    };
+    const auto strength = [&slider](const char *label, BE1::Vec3 &coefficient, const BE1::Vec3 &base, float maximum, const char *tooltip) {
+        float scale = coefficient.y / base.y;
+        if (!slider(label, scale, 0.0f, maximum, "%.2f x", tooltip)) {
+            return false;
+        }
+        // 항상 기본 RGB 계수에 배율을 적용하여 연속 조작 중 누적 오차나 0 배율 복원 문제를 피한다.
+        coefficient = base * scale;
+        return true;
+    };
+
+    bool changed = ImGui::Checkbox("Enabled", &settings.enabled);
+    changed |= ImGui::Checkbox("Apply to directional light", &settings.applyToDirectionalLight);
+    ImGui::SetItemTooltip("Applies atmospheric sunlight attenuation and color to ocean and mesh surfaces, height fog, and local fog volumes.");
+    changed |= ImGui::Checkbox("Sun disk", &settings.drawSunDisk);
+    changed |= slider("Sun angular radius", settings.sunAngularRadius, 0.05f, 2.0f, "%.3f deg",
+        "Apparent radius of the sun. A larger disk has lower surface brightness at the same illuminance.", toDegrees);
+
+    changed |= strength("Rayleigh strength", atmosphere.rayleighBaseScatteringCoeff, defaultAtmosphere.rayleighBaseScatteringCoeff, 4.0f,
+        "Scales the default RGB molecular scattering coefficients. 1x restores the Earth reference spectrum.");
+    changed |= strength("Mie strength", atmosphere.mieBaseScatteringCoeff, defaultAtmosphere.mieBaseScatteringCoeff, 10.0f,
+        "Scales the default aerosol scattering coefficients. Higher values increase haze and attenuation.");
+    changed |= slider("Mie phase g", atmosphere.miePhaseG, 0.0f, 0.95f, "%.3f",
+        "Higher values concentrate scattering toward the sun.");
+    changed |= strength("Ozone strength", atmosphere.ozoneBaseAbsorptionCoeff, defaultAtmosphere.ozoneBaseAbsorptionCoeff, 3.0f,
+        "Scales ozone absorption. 0 disables ozone; 1x is 300 DU with the default layer profile.");
+
+    ImGui::SeparatorText("Advanced atmosphere");
+    changed |= slider("Rayleigh scale height", atmosphere.rayleighScaleHeight, 0.1f, 20.0f, "%.2f km",
+        "Altitude increase that reduces molecular density to 1/e of its previous value.", 0.001f);
+    changed |= slider("Mie scale height", atmosphere.mieScaleHeight, 0.1f, 10.0f, "%.2f km",
+        "Altitude increase that reduces aerosol density to 1/e of its previous value.", 0.001f);
+    changed |= slider("Mie albedo", atmosphere.mieSingleScatteringAlbedo, 0.01f, 1.0f, "%.3f",
+        "Scattering / extinction. At fixed Mie strength, lower values add absorption.");
+    changed |= slider("Ozone center height", atmosphere.ozoneLayerCenterHeight, 0.0f, 60.0f, "%.2f km",
+        "Altitude of maximum ozone density.", 0.001f);
+    changed |= slider("Ozone half width", atmosphere.ozoneLayerHalfWidth, 0.1f, 40.0f, "%.2f km",
+        "Distance from the layer center to zero density. Changing width also changes the total ozone column.", 0.001f);
+    ImGui::TextWrapped("Ozone strength sets peak absorption; changing the layer width also changes the total ozone amount.");
+
+    ImGui::SeparatorText("LUT quality");
+    struct Resolution { uint32_t width, height; };
+    static const Resolution transmittanceSizes[] = {{256, 64}, {256, 128}, {512, 256}};
+    static const Resolution skyViewSizes[] = {{192, 108}, {384, 216}, {768, 432}};
+    const auto resolution = [fontSize](const char *label, uint32_t &width, uint32_t &height, const Resolution (&sizes)[3]) {
+        char current[32];
+        BE1::Str::snPrintf(current, sizeof(current), "%u x %u", width, height);
+        ImGui::SetNextItemWidth(fontSize * 12.0f);
+        bool changed = false;
+        if (ImGui::BeginCombo(label, current)) {
+            for (const auto &size : sizes) {
+                char name[32];
+                BE1::Str::snPrintf(name, sizeof(name), "%u x %u", size.width, size.height);
+                const bool selected = width == size.width && height == size.height;
+                if (ImGui::Selectable(name, selected)) {
+                    width = size.width;
+                    height = size.height;
+                    changed = true;
+                }
+                if (selected) { ImGui::SetItemDefaultFocus(); }
+            }
+            ImGui::EndCombo();
+        }
+        return changed;
+    };
+    const auto samples = [fontSize](const char *label, uint32_t &count) {
+        char current[16];
+        BE1::Str::snPrintf(current, sizeof(current), "%u", count);
+        ImGui::SetNextItemWidth(fontSize * 12.0f);
+        bool changed = false;
+        if (ImGui::BeginCombo(label, current)) {
+            for (uint32_t value : {32u, 64u, 128u, 256u, 512u}) {
+                char name[16];
+                BE1::Str::snPrintf(name, sizeof(name), "%u", value);
+                const bool selected = count == value;
+                if (ImGui::Selectable(name, selected)) { count = value; changed = true; }
+                if (selected) { ImGui::SetItemDefaultFocus(); }
+            }
+            ImGui::EndCombo();
+        }
+        return changed;
+    };
+    changed |= resolution("Transmittance resolution", settings.transmittanceLUT.width, settings.transmittanceLUT.height, transmittanceSizes);
+    changed |= samples("Transmittance samples", settings.transmittanceLUT.sampleCount);
+    changed |= resolution("SkyView resolution", settings.skyViewLUT.width, settings.skyViewLUT.height, skyViewSizes);
+    changed |= samples("SkyView samples", settings.skyViewLUT.sampleCount);
+
+    if (changed && !renderWorld->UpdateSkyAtmosphere(settings)) {
+        ImGui::TextColored(ImVec4(1.0f, 1.0f, 0.0f, 1.0f), "Atmosphere settings were rejected.");
+    }
+
+    if (ImGui::TreeNode("LUT previews")) {
+        const RenderFrame *frame = app.GetMainRenderContext()->GetCurrentFrontendFrame();
+        const FrameAtmosphereSky *sky = nullptr;
+        for (uint32_t i = 0; i < frame->NumFrameCameras(); ++i) {
+            const FrameCamera &camera = frame->GetFrameCameras()[i];
+            if (!camera.is2D && camera.atmosphereSky.skyViewLut && camera.atmosphereSky.transmittanceLut && camera.atmosphereSky.pso) {
+                sky = &camera.atmosphereSky;
+            }
+        }
+        if (sky) {
+            DrawImGuiAtmospherePreview(*sky, false);
+            DrawImGuiAtmospherePreview(*sky, true);
+        } else {
+            ImGui::TextDisabled("No active atmosphere sky for this frame.");
+        }
+        ImGui::TreePop();
+    }
+    ImGui::PopID();
+}
+
 void SceneOcean::BuildImGui() {
     const OceanSurface *oceanSurface = renderWorld->GetOceanSurface();
     if (!oceanSurface) {
@@ -684,6 +903,8 @@ void SceneOcean::BuildImGui() {
         assert(settingsApplied);
         (void)settingsApplied;
     }
+
+    BuildImGuiSkyAtmosphere();
 
     ImGui::Separator();
     ImGui::TextUnformatted("Directional Light");

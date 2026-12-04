@@ -17,69 +17,96 @@
 
 #include "../ShaderTypes.h"
 
-struct AtmosphereParams {
-    float groundRadius;             // 지표면 반지름
-    float topRadius;                // 대기를 포함한 반지름
-    float atmosphereHeightRcp;      // 대기 높이 (두께) 의 역수
-    float topHorizonDistance;       // 대기 경계끝에서 지표면 접점까지의 거리.
+struct AtmosphereCommonParams {
+    float groundRadius;                 // 지표면 반지름
+    float topRadius;                    // 대기를 포함한 반지름
+    float atmosphereHeightRcp;          // 대기 높이 (두께) 의 역수
+    float topHorizonDistance;           // 대기 경계끝에서 지표면 접점까지의 거리.
 
-    float rayleighScaleHeightRcp;   // 1 / Rayleigh scale height.
-    float3 rayleighExtinctionCoeff; // Rayleigh extinction coefficient == scattering coefficient.
+    float rayleighScaleHeightRcp;       // 1 / Rayleigh scale height.
+    float3 rayleighBaseExtinctionCoeff; // 대표 파장별 지표면(h = 0)에서의 Rayleigh 기준 소멸 계수
 
-    float mieScaleHeightRcp;        // 1 / Mie scale height.
-    float3 mieExtinctionCoeff;      // Mie scattering coefficient / single scattering albedo.
+    float mieScaleHeightRcp;            // 1 / Mie scale height.
+    float3 mieBaseExtinctionCoeff;      // 대표 파장별 지표면(h = 0)에서의 Mie 기준 소멸 계수
+
+    float ozoneLayerCenterHeight;       // 오존 최대 밀도 높이
+    float3 ozoneBaseAbsorptionCoeff;    // 대표 파장별 오존층 중심의 최대 상대 밀도(1)에서의 기준 흡수 계수
+
+    float ozoneLayerHalfWidthRcp;       // 오존 반두께 역수
+    float3 padding;
 };
 
 struct TransmittanceLUTParams {
     uint2 size;
     float2 sizeRcp;
-    float2 texelIndexScale;         // 1 / (size - 1), endpoints lie at texel centers.
+    float2 texelIndexScale;             // 1 / (size - 1), endpoints lie at texel centers.
     uint sampleCount;
     float sampleCountRcp;
 };
 
 struct AtmosphereTransmittanceParams {
-    AtmosphereParams atmosphere;
+    AtmosphereCommonParams atmosphere;
     TransmittanceLUTParams lut;
+};
+
+struct AtmosphereLightParams {
+    float3 planetCenter;                // 월드 좌표.
+    float metersPerUnit;
+    float groundRadius;                 // 대기 계산의 거리는 m 단위.
+    float topRadius;
+    float topHorizonDistance;
+    uint transmittanceLutTextureIndex;  // 0 이면 표면/fog 태양광 보정과 LUT 조회를 생략한다.
+    float2 transmittanceLutSizeRcp;
+    float2 padding;
 };
 
 struct SkyViewLUTParams {
     uint2 size;
     float2 sizeRcp;
-    float2 texelIndexScale;         // 1 / (width - 1), 1 / (height / 2 - 1).
+    float2 texelIndexScale;             // 1 / (width - 1), 1 / (height / 2 - 1).
     uint sampleCount;
     float sampleCountRcp;
 };
 
-struct SkyViewParams {
-    float radius;                   // 관측 위치에서 행성 중심까지의 거리.
-    float sunZenithCosine;          // mu_s
-    float sunZenithSine;            // sqrt(1 - mu_s^2)
-    float horizonCosine;            // 관측 위치에서 지평선의 천정각의 코사인: mu_h
-    float horizonAngle;             // 관측 위치에서 지평선의 천정각: acos(mu_h)
+struct AtmosphereSkyViewParams {
+    AtmosphereCommonParams atmosphere;
+    float3 mieBaseScatteringCoeff;      // 지표면 (h = 0) 에서의 Mie 기준 산란 계수. 소멸 계수와 구분한다.
+    float miePhaseG;
+
+    TransmittanceLUTParams transmittanceLut;
+    SkyViewLUTParams skyViewLut;
+
+    float viewRadius;                   // 관측 위치에서 행성 중심까지의 거리.
+    float sunZenithCosine;              // mu_s
+    float sunZenithSine;                // sqrt(1 - mu_s^2)
+    float horizonCosine;                // 관측 위치에서 지평선의 천정각의 코사인: mu_h
+    float horizonAngle;                 // 관측 위치에서 지평선의 천정각: acos(mu_h)
     float horizonAngleRcp;
-    float groundAngle;              // 관측 위치에서 지평선 방향부터 행성 중심까지의 각도: pi - horizonAngle
+    float groundAngle;                  // 관측 위치에서 지평선 방향부터 행성 중심까지의 각도: pi - horizonAngle
     float groundAngleRcp;
 };
 
-struct AtmosphereSkyViewParams {
-    AtmosphereTransmittanceParams transmittance;
-    SkyViewLUTParams lut;
-    SkyViewParams view;
-    float3 mieScatteringCoeff;      // 기준 지표면에서의 Mie 산란 계수. 소멸 계수와 구분한다.
-    float miePhaseG;
+struct AtmosphereSkyRenderParams {
+    AtmosphereSkyViewParams skyView;
+    float3 planetUp;                    // 관측 위치의 행성 바깥쪽 월드 공간 단위 방향.
+    float sunChordRadius;               // 태양의 각반경을 단위 구의 현 길이로 변환한 값: 2 * sin(sunAngularRadius / 2).
+    float3 sunDirection;                // 태양을 향하는 월드 공간 단위 방향.
+    float sunLuminanceScale;            // 조도를 균일한 태양 원반의 휘도로 변환하는 계수: 1 / (pi * sin(sunAngularRadius)^2). 원반을 그리지 않으면 0.
+    float3 sunIlluminance;              // luminance 로 정규화한 선형 RGB 색 * 대기 밖 법선 illuminance (lux).
+    float maxSceneLuminance;
 };
 
 static const uint AtmosphereTransmittanceBlockSize = 8;
 static const uint AtmosphereSkyViewBlockSize = 8;
 
 #ifdef __cplusplus
-static_assert(sizeof(AtmosphereParams) == 48, "Atmosphere constants must match HLSL");
+static_assert(sizeof(AtmosphereCommonParams) == 80, "Atmosphere constants must match HLSL");
 static_assert(sizeof(TransmittanceLUTParams) == 32, "LUT constants must match HLSL");
-static_assert(sizeof(AtmosphereTransmittanceParams) == 80, "Generation root constants must match HLSL");
+static_assert(sizeof(AtmosphereTransmittanceParams) == 112, "Generation uses 28 root constants");
+static_assert(sizeof(AtmosphereLightParams) == 48, "Atmosphere light constants must match HLSL");
 static_assert(sizeof(SkyViewLUTParams) == 32, "SkyView LUT constants must match HLSL");
-static_assert(sizeof(SkyViewParams) == 32, "SkyView observer constants must match HLSL");
-static_assert(sizeof(AtmosphereSkyViewParams) == 160, "SkyView generation uses 40 root constants");
+static_assert(sizeof(AtmosphereSkyViewParams) == 192, "SkyView generation uses 48 root constants");
+static_assert(sizeof(AtmosphereSkyRenderParams) == 240, "Sky drawing constants must match HLSL");
 #endif
 
 #endif

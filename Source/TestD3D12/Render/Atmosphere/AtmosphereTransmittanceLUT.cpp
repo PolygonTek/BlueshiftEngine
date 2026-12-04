@@ -13,12 +13,7 @@
 // limitations under the License.
 
 #include "Precompiled.h"
-#include "Profiler.h"
 #include "AtmosphereTransmittanceLUT.h"
-#include "Render/ShaderPipeline/ShaderPipelineBootstrap.h"
-#include "Render/ShaderPipeline/ShaderPipeline.h"
-#include "Render/ShaderPipeline/ShaderPipelineCache.h"
-#include "Render/ShaderPipeline/ShaderTemplateManager.h"
 
 bool AtmosphereTransmittanceLUT::LUTSettings::operator==(const LUTSettings &rhs) const {
     return width == rhs.width && height == rhs.height && sampleCount == rhs.sampleCount;
@@ -28,24 +23,8 @@ bool AtmosphereTransmittanceLUT::ValidateSettings(const AtmosphereSettings &atmo
     return atmosphere.IsValid() && lut.width >= 2 && lut.height >= 2 && lut.width <= 16384 && lut.height <= 16384 && lut.sampleCount > 0;
 }
 
-void AtmosphereTransmittanceLUT::Init() {
-    if (!hasSettings) {
-        SetSettings(atmosphereSettings, lutSettings);
-    }
-
-    shaderTemplate = shaderTemplateManager.CreateComputeShaderTemplate("_genAtmosphereTransmittanceLUTShader", RHI::Renderer::MinimumShaderModel(), "Atmosphere/GenTransmittanceLUT.hlsl", "Source/TestD3D12/Shaders");
-    pipeline = shaderPipelineCache.GetComputePipeline(shaderTemplate, {}, true);
-}
-
-void AtmosphereTransmittanceLUT::Shutdown() {
-    DestroyResources();
-
-    pipeline.reset();
-    shaderTemplate.reset();
-}
-
-void AtmosphereTransmittanceLUT::TrackBootstrapPipelines(ShaderPipelineBootstrap &bootstrap) const {
-    bootstrap.TrackPipeline("AtmosphereTransmittanceLUT", pipeline);
+AtmosphereTransmittanceLUT::~AtmosphereTransmittanceLUT() {
+    Destroy();
 }
 
 bool AtmosphereTransmittanceLUT::SetSettings(const AtmosphereSettings &atmosphere, const LUTSettings &lut) {
@@ -75,21 +54,21 @@ bool AtmosphereTransmittanceLUT::SetSettings(const AtmosphereSettings &atmospher
     shaderParams.atmosphere.atmosphereHeightRcp = 1.0f / atmosphereHeight;
     shaderParams.atmosphere.topHorizonDistance = BE1::Math::Sqrt(atmosphereHeight * (atmosphere.topRadius + atmosphere.groundRadius));
     shaderParams.atmosphere.rayleighScaleHeightRcp = 1.0f / atmosphere.rayleighScaleHeight;
-    shaderParams.atmosphere.rayleighExtinctionCoeff = float3(atmosphere.rayleighBaseScatteringCoeff);
+    shaderParams.atmosphere.rayleighBaseExtinctionCoeff = float3(atmosphere.rayleighBaseScatteringCoeff);
     shaderParams.atmosphere.mieScaleHeightRcp = 1.0f / atmosphere.mieScaleHeight;
-    shaderParams.atmosphere.mieExtinctionCoeff = float3(atmosphere.mieBaseScatteringCoeff / atmosphere.mieSingleScatteringAlbedo);
+    shaderParams.atmosphere.mieBaseExtinctionCoeff = float3(atmosphere.mieBaseScatteringCoeff / atmosphere.mieSingleScatteringAlbedo);
+    shaderParams.atmosphere.ozoneLayerCenterHeight = atmosphere.ozoneLayerCenterHeight;
+    shaderParams.atmosphere.ozoneBaseAbsorptionCoeff = float3(atmosphere.ozoneBaseAbsorptionCoeff);
+    shaderParams.atmosphere.ozoneLayerHalfWidthRcp = 1.0f / atmosphere.ozoneLayerHalfWidth;
     shaderParams.lut.size = uint2(lut.width, lut.height);
     shaderParams.lut.sizeRcp = float2(1.0f / lut.width, 1.0f / lut.height);
     shaderParams.lut.texelIndexScale = float2(1.0f / (lut.width - 1), 1.0f / (lut.height - 1));
     shaderParams.lut.sampleCount = lut.sampleCount;
     shaderParams.lut.sampleCountRcp = 1.0f / lut.sampleCount;
+
     hasSettings = true;
     dirty = true;
     return true;
-}
-
-bool AtmosphereTransmittanceLUT::IsPipelineReady() const {
-    return ShaderPipeline::GetReadyPSO(pipeline) != nullptr;
 }
 
 bool AtmosphereTransmittanceLUT::IsReady() const {
@@ -118,44 +97,18 @@ bool AtmosphereTransmittanceLUT::EnsureResources() {
     }
 
     // 앞서 제출한 읽기 명령이 끝날 때까지 이전 리소스를 유지하도록 지연 해제한다.
-    DestroyResources();
+    Destroy();
 
     texture = newTexture;
     RHI::renderer->SetName(texture, "AtmosphereTransmittanceLUT");
     return true;
 }
 
-void AtmosphereTransmittanceLUT::DestroyResources() {
+void AtmosphereTransmittanceLUT::Destroy() {
     if (texture) {
         RHI::renderer->DestroyTexture(texture);
         texture = nullptr;
     }
 
     dirty = true;
-}
-
-bool AtmosphereTransmittanceLUT::Generate(RHI::CommandList *commandList) {
-    PROFILER_CPU_SCOPED_EVENT("AtmosphereTransmittanceLUT::Generate");
-
-    if (IsReady()) {
-        return true;
-    }
-
-    RHI::PipelineState *pso = ShaderPipeline::GetReadyPSO(pipeline);
-    if (!hasSettings || !pso || !EnsureResources()) {
-        return false;
-    }
-
-    RHI::renderer->Barrier(commandList, RHI::Renderer::MakeTextureBarrier(texture, RHI::GPUResourceState::ShaderResource, RHI::GPUResourceState::UnorderedAccess));
-
-    RHI::renderer->SetPSO(commandList, pso);
-    RHI::renderer->SetTexture(commandList, 0, true, texture);
-    RHI::renderer->SetConstants(commandList, 0, &shaderParams, sizeof(shaderParams), 0);
-    RHI::renderer->Dispatch(commandList, BE1::DivCeil(lutSettings.width, AtmosphereTransmittanceBlockSize), BE1::DivCeil(lutSettings.height, AtmosphereTransmittanceBlockSize), 1);
-
-    RHI::renderer->Barrier(commandList, RHI::Renderer::MakeTextureBarrier(texture, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::ShaderResource));
-
-    ++generation; // 성공적으로 기록한 생성 명령의 버전 증가
-    dirty = false;
-    return true;
 }

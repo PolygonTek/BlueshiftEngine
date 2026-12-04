@@ -67,7 +67,7 @@ void SceneMaterialBall::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physic
 
     envLightAdded = renderWorld->AddEnvironmentLight(envLightDesc);
     if (envLightAdded) {
-        renderWorld->RequestEnvironmentLightCubemapRegeneration(BE1::Vec3::origin);
+        renderWorld->RequestEnvironmentLightCubemapRegeneration();
     }
 }
 

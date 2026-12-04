@@ -1,22 +1,8 @@
-// Copyright(c) 2017 POLYGONTEK
-//
-// Licensed under the Apache License, Version 2.0 (the "License");
-// you may not use this file except in compliance with the License.
-// You may obtain a copy of the License at
-//
-// http://www.apache.org/licenses/LICENSE-2.0
-//
-// Unless required by applicable law or agreed to in writing, software
-// distributed under the License is distributed on an "AS IS" BASIS,
-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-// See the License for the specific language governing permissions and
-// limitations under the License.
-
 #include "TransmittanceLUT.hlsli"
 
 #define COMMON_ROOT_SIGNATURE "RootFlags(0), " \
     "DescriptorTable(UAV(u0)), " \
-    "RootConstants(num32BitConstants=20, b0)"
+    "RootConstants(num32BitConstants=28, b0)"
 
 cbuffer AtmosphereTransmittanceCB : register(b0) {
     AtmosphereTransmittanceParams transmittanceParams;
@@ -32,30 +18,34 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
         return;
     }
 
-    const AtmosphereParams atmosphere = transmittanceParams.atmosphere;
+    const AtmosphereCommonParams atmosphere = transmittanceParams.atmosphere;
 
-    // texelCoord ·Î r = [R_g, R_a], mu = [mu_h, 1] ¸¦ ±¸ÇÑ´Ù.
-    const float2 rMu = TransmittanceLUTRMu(transmittanceParams, texelCoord);
+    // texelCoord ë¡œ r = [R_g, R_a], mu = [mu_h, 1] ë¥¼ êµ¬í•œë‹¤.
+    const float2 rMu = TransmittanceLUTRMu(atmosphere, transmittanceParams.lut, texelCoord);
 
-    // r, mu ·Î ´ë±â ¹Ù±ù °æ°è±îÁöÀÇ °Å¸®¸¦ ±¸ÇÑ´Ù.
+    // r, mu ë¡œ ëŒ€ê¸° ë°”ê¹¥ ê²½ê³„ê¹Œì§€ì˜ ê±°ë¦¬ë¥¼ êµ¬í•œë‹¤.
     const float distance = AtmosphereDistanceToTop(atmosphere, rMu.x, rMu.y);
 
-    // ÀûºĞÇÒ °£°İ
+    // ì ë¶„í•  ê°„ê²©
     const float stepLength = distance * transmittanceParams.lut.sampleCountRcp;
 
     // (Rayleigh 1/scaleHeight, Mie 1/scaleHeight)
     const float2 scaleHeightRcp = float2(atmosphere.rayleighScaleHeightRcp, atmosphere.mieScaleHeightRcp);
 
-    // °ø±â ºĞÀÚ (Rayleigh) ¿Í ¿¡¾î·ÎÁ¹ (Mie) ÀÇ »ó´ë ¹Ğµµ¸¦ °¢°¢ x, y ¿¡ ´©ÀûÇÑ´Ù.
-    float2 densitySum = 0.0f;
+    // ê³µê¸° ë¶„ì (Rayleigh), ì—ì–´ë¡œì¡¸ (Mie), ì˜¤ì¡´ì˜ ìƒëŒ€ ë°€ë„ë¥¼ ê°ê° x, y, z ì— ëˆ„ì í•œë‹¤.
+    float3 densitySum = 0.0f;
     [loop]
     for (uint i = 0; i < transmittanceParams.lut.sampleCount; ++i) {
         const float s = (float(i) + 0.5f) * stepLength;
         const float h = AtmosphereAltitudeAlongRay(atmosphere, rMu.x, rMu.y, s);
-        densitySum += exp(-h * scaleHeightRcp);
+
+        densitySum.xy += exp(-h * scaleHeightRcp);
+        densitySum.z += AtmosphereOzoneDensity(atmosphere, h);
     }
 
-    const float2 opticalLength = densitySum * stepLength;
-    const float3 opticalDepth = atmosphere.rayleighExtinctionCoeff * opticalLength.x + atmosphere.mieExtinctionCoeff * opticalLength.y;
+    const float3 opticalLength = densitySum * stepLength;
+    const float3 opticalDepth = atmosphere.rayleighBaseExtinctionCoeff * opticalLength.x + atmosphere.mieBaseExtinctionCoeff * opticalLength.y + atmosphere.ozoneBaseAbsorptionCoeff * opticalLength.z;
+
+    // ëŒ€í‘œ íŒŒì¥ë³„ íˆ¬ê³¼ìœ¨ì„ ê°ê° r, g, b ì±„ë„ì— ì €ì¥í•œë‹¤.
     outputTransmittance[texelCoord] = float4(exp(-opticalDepth), 1.0f);
 }

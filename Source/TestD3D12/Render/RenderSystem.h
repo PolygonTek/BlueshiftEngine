@@ -21,8 +21,9 @@
 #include "Ocean/GpuOcean.h"
 #include "Ocean/GpuOceanSurface.h"
 #include "GpuSphericalHarmonics.h"
-#include "Atmosphere/AtmosphereTransmittanceLUT.h"
+#include "Atmosphere/AtmosphereTransmittanceLUTGenerator.h"
 #include "Atmosphere/AtmosphereSkyViewLUTGenerator.h"
+#include "Atmosphere/AtmosphereSkyRenderer.h"
 #include "ScreenSpace/HiZ.h"
 #include "ScreenSpace/ScreenSpaceAO.h"
 #include "ScreenSpace/SSRHiZ.h"
@@ -140,14 +141,13 @@ public:
     void                            CompleteConvolutionBloomKernelGeneration(uint64_t requestSerial, bool succeeded);
     bool                            GetConvolutionBloomKernelGenerationResult(uint64_t requestSerial, bool &succeeded) const;
 
-    AtmosphereTransmittanceLUT &    GetAtmosphereTransmittanceLUT() { return atmosphereTransmittanceLUT; }
-    const AtmosphereTransmittanceLUT &GetAtmosphereTransmittanceLUT() const { return atmosphereTransmittanceLUT; }
-    uint64_t                        RequestAtmosphereTransmittanceGeneration(const AtmosphereSettings &atmosphere, const AtmosphereTransmittanceLUT::LUTSettings &lut);
-    void                            CompleteAtmosphereTransmittanceGeneration(uint64_t requestSerial, bool succeeded);
-    bool                            GetAtmosphereTransmittanceGenerationResult(uint64_t requestSerial, bool &succeeded) const;
+    AtmosphereTransmittanceLUTGenerator &GetAtmosphereTransmittanceLUTGenerator() { return atmosphereTransmittanceLUTGenerator; }
+    const AtmosphereTransmittanceLUTGenerator &GetAtmosphereTransmittanceLUTGenerator() const { return atmosphereTransmittanceLUTGenerator; }
 
     AtmosphereSkyViewLUTGenerator & GetAtmosphereSkyViewLUTGenerator() { return atmosphereSkyViewLUTGenerator; }
     const AtmosphereSkyViewLUTGenerator &GetAtmosphereSkyViewLUTGenerator() const { return atmosphereSkyViewLUTGenerator; }
+
+    AtmosphereSkyRenderer &         GetAtmosphereSkyRenderer() { return atmosphereSkyRenderer; }
 
     GpuFFT &                        GetGpuFFT() { return gpuFFT; }
     const GpuFFT &                  GetGpuFFT() const { return gpuFFT; }
@@ -262,11 +262,9 @@ private:
     uint64_t                        completedConvolutionBloomKernelGenerationSerial = 0;
     bool                            completedConvolutionBloomKernelGenerationSucceeded = false;
 
-    AtmosphereTransmittanceLUT      atmosphereTransmittanceLUT;
+    AtmosphereTransmittanceLUTGenerator atmosphereTransmittanceLUTGenerator;
     AtmosphereSkyViewLUTGenerator   atmosphereSkyViewLUTGenerator;
-    uint64_t                        nextAtmosphereTransmittanceSerial = 0;
-    uint64_t                        completedAtmosphereTransmittanceSerial = 0;
-    bool                            completedAtmosphereTransmittanceSucceeded = false;
+    AtmosphereSkyRenderer           atmosphereSkyRenderer;
 
     BE1::Image                      colorGradingLUTImage;
     SharedPtr<Texture>              colorGradingLUTTexture;

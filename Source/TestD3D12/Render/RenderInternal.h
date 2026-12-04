@@ -33,6 +33,8 @@
 #include "Frontend/RenderLight.h"
 #include "Frontend/LocalFogVolume.h"
 #include "RenderFrameSettings.h"
+#include "Atmosphere/AtmosphereSkyViewLUT.h"
+#include "Atmosphere/AtmosphereTransmittanceLUT.h"
 #include "Shadow/ShadowAtlas.h"
 #include "ScreenSpace/ScreenSpaceAOResources.h"
 #include "ScreenSpace/SSRHiZResources.h"
@@ -381,6 +383,25 @@ struct FrameFog {
     FrameVolumetricFog              volumetric;
 };
 
+struct FrameAtmosphereSky {
+    RHI::PipelineState *            pso = nullptr;
+    AtmosphereSettings              atmosphereSettings;
+    AtmosphereTransmittanceLUT::LUTSettings transmittanceLUTSettings;
+    AtmosphereSkyViewLUT::LUTSettings skyViewLUTSettings;
+    BE1::Vec3                       planetCenter = BE1::Vec3::zero; // 행성의 중심 위치.
+    float3                          planetUp = float3(0.0f, 0.0f, 0.0f); // 관측 위치의 행성 바깥쪽 월드 공간 단위 방향.
+    float                           viewRadius = 0.0f; // 관측 위치에서 행성 중심까지의 거리 (m).
+    float                           sunZenithCosine = 1.0f; // 관측 위치의 행성 바깥쪽 수직 방향과 태양 방향의 내적.
+    BE1::Vec3                       sunDirection = BE1::Vec3::zero; // 태양을 향하는 월드 공간 단위 방향. 평행광이므로 위치와 무관하다.
+    BE1::Color3                     sunIlluminance = BE1::Color3::black; // 태양 RGB 조도. LUT 조회 후 적용한다.
+    float                           sunChordRadius = 0.0f; // 태양 각반경에 대응하는 단위 구의 현 길이.
+    float                           sunLuminanceScale = 0.0f; // 태양광 조도를 원반 휘도로 변환하는 계수. 0 이면 원반을 그리지 않는다.
+    SharedPtr<AtmosphereTransmittanceLUT> transmittanceLut; // 대기가 제거되어도 제출된 프레임은 LUT 를 유지한다.
+    SharedPtr<AtmosphereSkyViewLUT> skyViewLut; // 카메라가 제거되어도 제출된 프레임은 LUT 를 유지한다.
+    float                           maxSceneLuminance = 65504.0f;
+    bool                            applyToDirectionalLight = false;
+};
+
 // 한 프레임 렌더링에서만 유효한 렌더링 카메라
 // 매 프레임 생성되고, 생성될 때 어떠한 힙 할당도 일어나지 않는다.
 struct FrameCamera {
@@ -511,6 +532,7 @@ struct FrameCamera {
     bool                            applyAO = false;
     FrameScreenSpaceAO              ao;
     FrameFog                        fog;
+    FrameAtmosphereSky              atmosphereSky;
 
     bool                            useSSR = false; // SSR 사용 설정. 현재 프레임의 trace 준비 여부와는 별개다.
     bool                            generateSSRHiZ = false;

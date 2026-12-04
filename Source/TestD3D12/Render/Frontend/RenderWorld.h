@@ -18,6 +18,7 @@
 #include "HeightFog.h"
 #include "LocalFogVolume.h"
 #include "OceanSurface.h"
+#include "SkyAtmosphere.h"
 #include "RenderLight.h"
 #include "RenderObject.h"
 #include "Physics/PhysicsWorld.h"
@@ -83,7 +84,8 @@ public:
         EnvironmentLight        = BIT(3),
         HeightFog               = BIT(4),
         LocalFogVolumes         = BIT(5),
-        All                     = BIT(0) | BIT(1) | BIT(2) | BIT(3) | BIT(4) | BIT(5)
+        SkyAtmosphere           = BIT(6),
+        All                     = BIT(0) | BIT(1) | BIT(2) | BIT(3) | BIT(4) | BIT(5) | BIT(6)
     };
 
     friend constexpr std::true_type EnableBitmaskEnum(ClearFlag) noexcept { return {}; }
@@ -132,13 +134,18 @@ public:
     bool                        AddEnvironmentLight(const EnvironmentLight::Desc &desc);
     void                        UpdateEnvironmentLight(const EnvironmentLight::Desc &desc);
     bool                        SetEnvironmentLightBakedCubeMaps(const SharedPtr<Texture> &diffuseIrradianceCubeMap, const SharedPtr<Texture> &specularPrefilteredCubeMap, const SharedPtr<RHI::Buffer> &radianceSHCoefficients = nullptr);
-    void                        RequestEnvironmentLightCubemapRegeneration(const BE1::Vec3 &captureOrigin = BE1::Vec3::origin);
+    void                        RequestEnvironmentLightCubemapRegeneration(bool force = true);
     void                        RemoveEnvironmentLight();
 
     const HeightFog *           GetHeightFog() const { return hasHeightFog ? &heightFog : nullptr; }
     bool                        AddHeightFog(const HeightFog::Desc &desc);
     bool                        UpdateHeightFog(const HeightFog::Desc &desc);
     void                        RemoveHeightFog();
+
+    const SkyAtmosphere *       GetSkyAtmosphere() const { return hasSkyAtmosphere ? &skyAtmosphere : nullptr; }
+    bool                        AddSkyAtmosphere(const SkyAtmosphere::Desc &desc);
+    bool                        UpdateSkyAtmosphere(const SkyAtmosphere::Desc &desc);
+    void                        RemoveSkyAtmosphere();
 
     const LocalFogVolume *      GetLocalFogVolume(int index) const;
     int                         AddLocalFogVolume(const LocalFogVolume::Desc &desc);
@@ -200,7 +207,7 @@ public:
     void                        DrawDebugArrow(const BE1::Vec3 &start, const BE1::Vec3 &end, float coneSize, float coneRadius, bool depthTest = false, int lifeTime = 0);
 
 private:
-    enum class SkyboxState : uint8_t {
+    enum class SkyState : uint8_t {
         None,
         Pending,
         Ready
@@ -241,8 +248,10 @@ private:
     void                        FindFrameObjects(RenderFrame *frame, const RenderCamera *renderCamera, FrameCamera *frameCamera);
     void                        AddMeshes(RenderFrame *frame, const RenderCamera *renderCamera, FrameCamera *frameCamera);
     void                        AddTextMeshes(RenderFrame *frame, const RenderCamera *renderCamera, FrameCamera *frameCamera);
-    SkyboxState                 GetSkyboxState() const;
+    bool                        IsSkyAtmosphereEnabled() const { return hasSkyAtmosphere && skyAtmosphere.GetDesc().enabled; }
+    SkyState                    GetSkyState() const;
     void                        AddSkyBoxMeshes(RenderFrame *frame, const RenderCamera *renderCamera, FrameCamera *frameCamera);
+    void                        SetupFrameAtmosphereSky(RenderFrame *frame, RenderCamera *renderCamera, FrameCamera *frameCamera);
     void                        FindFrameLights(RenderFrame *frame, RenderCamera *renderCamera, FrameCamera *frameCamera);
     void                        SetupFrameShadowAtlas(RenderFrame *frame, RenderCamera *renderCamera, FrameCamera *frameCamera);
     void                        SetupFrameCascadedShadow(RenderFrame *frame, const RenderCamera *renderCamera, FrameCamera *frameCamera);
@@ -261,8 +270,8 @@ private:
     void                        PrepareOceanSurfacePipeline(FrameCamera *frameCamera, bool indirectLighting);
 
     void                        FindFrameLocalFogVolumes(RenderFrame *frame, const RenderCamera *renderCamera, FrameCamera *frameCamera, bool collectVolumes);
-    void                        PrepareFog(FrameCamera *frameCamera, RenderCamera *renderCamera, const RenderFrameSettings &frameSettings, bool useHeightFog, bool useVolumetricFog, uint32_t frameCount);
-    void                        PrepareVolumetricFog(FrameCamera *frameCamera, RenderCamera *renderCamera, const RenderFrameSettings &frameSettings, uint32_t frameCount);
+    void                        PrepareFog(FrameCamera *frameCamera, RenderCamera *renderCamera, const RenderFrameSettings &frameSettings, bool useHeightFog, bool useVolumetricFog);
+    void                        PrepareVolumetricFog(FrameCamera *frameCamera, RenderCamera *renderCamera, const RenderFrameSettings &frameSettings);
     void                        PrepareLocalFogVolumeBounds(RenderFrame *frame, const RenderCamera *renderCamera, FrameCamera *frameCamera);
 
     void                        DrawCamera(RenderFrame *frame, RenderCamera *renderCamera, FrameCamera *frameCamera);
@@ -278,6 +287,8 @@ private:
     bool                        hasEnvironmentLight = false;
     HeightFog                   heightFog;
     bool                        hasHeightFog = false;
+    SkyAtmosphere               skyAtmosphere;
+    bool                        hasSkyAtmosphere = false;
     BE1::Array<LocalFogVolume *> localFogVolumes;
     OceanSurface                oceanSurface;
     bool                        hasOceanSurface = false;

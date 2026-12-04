@@ -27,13 +27,19 @@ RenderCamera::~RenderCamera() {
     DestroyTransparentSSRResources();
     screenSpaceAOResources.Destroy();
     volumetricFogResources.Destroy();
-    atmosphereSkyViewLUT.Destroy();
     ssrSceneColorHistoryResources.Destroy();
     ssrHiZResources.Destroy();
     hiZResources.Destroy();
 
     DestroyResolvedDepthTexture();
     DestroyRenderTextures();
+}
+
+const SharedPtr<AtmosphereSkyViewLUT> &RenderCamera::EnsureAtmosphereSkyViewLUT() {
+    if (!atmosphereSkyViewLUT) {
+        atmosphereSkyViewLUT = MakeShared<AtmosphereSkyViewLUT>();
+    }
+    return atmosphereSkyViewLUT;
 }
 
 void RenderCamera::Update(const Desc &desc) {

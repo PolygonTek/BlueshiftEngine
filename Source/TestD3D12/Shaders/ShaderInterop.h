@@ -28,6 +28,7 @@
 #endif // __cplusplus
 
 #include "Fog/FogInterop.h"
+#include "Atmosphere/AtmosphereInterop.h"
 
 static const uint IBLIntegrationBlockSizeX = 8;
 static const uint IBLIntegrationBlockSizeY = 8;
@@ -105,6 +106,7 @@ static const uint ShaderCameraFlagUseSSR = 1u << 6;
 static const uint ShaderCameraFlagUseTransparentSSR = 1u << 7;
 static const uint ShaderCameraFlagUseVFog = 1u << 8; // This camera's fog volume is ready for surface shading.
 static const uint ShaderCameraFlagUseHeightFog = 1u << 9; // This camera's analytic height fog is enabled for surface shading.
+static const uint ShaderCameraFlagSkyBackground = 1u << 10; // TAA reprojects atmosphere and skybox backgrounds at infinity (perspective only).
 
 struct GenLDSumGGXParams {
     uint radianceCubeMapSize;
@@ -291,7 +293,7 @@ struct CameraConstants {
     row_major float4x4 prevUnjitteredViewProjMatrix;
 
     row_major float4x4 hiZCullViewProjMatrix;
-    row_major float3x4 viewRotation; // World-to-view directions; fourth column is zero (16-byte row alignment).
+    row_major float3x4 viewRotation;    // World-to-view directions; fourth column is zero (16-byte row alignment).
 
     float3 cameraOrigin;
     float depthClearValue;
@@ -306,19 +308,19 @@ struct CameraConstants {
     float fogAnisotropy; // Shared Henyey-Greenstein g for height fog and local fog volumes.
 
     float4 projectionScaleBiasXY; // clip.xy = view.xy * projectionScaleBiasXY.xy + clip.w * projectionScaleBiasXY.zw (including jitter).
-    float4 uvToViewScaleBiasXY;   // view.xy = (uv * uvToViewScaleBiasXY.xy + uvToViewScaleBiasXY.zw) * clip.w (top-left UV in [0, 1], independent of pass resolution).
+    float4 uvToViewScaleBiasXY; // view.xy = (uv * uvToViewScaleBiasXY.xy + uvToViewScaleBiasXY.zw) * clip.w (top-left UV in [0, 1], independent of pass resolution).
 
-    float2 renderSize;           // Size of this camera's main render target in pixels.
-    float2 renderSizeRcp;        // Reciprocal size of this camera's main render target.
+    float2 renderSize; // Size of this camera's main render target in pixels.
+    float2 renderSizeRcp; // Reciprocal size of this camera's main render target.
 
-    float2 uvJitter;             // UV-space jitter offset; rasterUV - uvJitter gives unjittered UV.
+    float2 uvJitter; // UV-space jitter offset; rasterUV - uvJitter gives unjittered UV.
 
     // Use the remaining two scalars in this register for the camera's range in the shared local fog table.
     uint localFogVolumeTableOffset;
     uint numLocalFogVolumes;
 
     // Pack depth coefficients into one 16-byte constant-buffer register.
-    float2 projectionScaleBiasZ;  // clip.z = view.z * projectionScaleBiasZ.x + projectionScaleBiasZ.y
+    float2 projectionScaleBiasZ; // clip.z = view.z * projectionScaleBiasZ.x + projectionScaleBiasZ.y
     float lightCullingZBinScale;
     float lightCullingZBinBias;
 
@@ -351,10 +353,12 @@ struct CameraConstants {
 
     HeightFogParams heightFogParams;
     VFogParams vfogParams;
-    uint vfogSourceTextureIndex;     // Zero until this camera's fog dispatch succeeds.
+    uint vfogSourceTextureIndex; // Zero until this camera's fog dispatch succeeds.
     uint vfogIntegratedTextureIndex;
-    float fogNearDepth;            // Shared fog start depth (-view Z), independent of volume availability.
+    float fogNearDepth; // Shared fog start depth (-view Z), independent of volume availability.
     uint envLightRadianceSHBufferIndex; // Bindless Buffer<float4>, 9 RGB SH coefficients. Zero when environment lighting or SH is unavailable.
+
+    AtmosphereLightParams atmosphereLight;
 
 #ifndef __cplusplus
     inline bool IsOrthogonal() {
@@ -369,6 +373,16 @@ struct CameraConstants {
         return ReconstructViewPosition(uv, linearDepth, uvToViewScaleBiasXY, IsOrthogonal());
     }
 
+    // 화면의 raster UV 로 카메라에서 장면을 향하는 월드 공간 단위 방향을 구한다.
+    // 직교 투영에서는 UV 와 무관하게 모든 광선이 카메라 정면을 향한다.
+    inline float3 GetWorldRayDirection(float2 uv) {
+        if (IsOrthogonal()) {
+            return cameraForward;
+        }
+        const float3 viewDir = ReconstructPerspectiveViewPosition(uv, 1.0f, uvToViewScaleBiasXY);
+        return normalize(mul(viewDir, (float3x3)viewRotation));
+    }
+
     inline float4 GetClipPosition(float3 viewPosition) {
         return ProjectViewPosition(viewPosition, projectionScaleBiasXY, projectionScaleBiasZ, IsOrthogonal());
     }
@@ -380,8 +394,7 @@ struct CameraConstants {
 };
 
 #ifdef __cplusplus
-static_assert(sizeof(CameraConstants) == 1184, "CameraConstants must match the HLSL constant-buffer layout");
-static_assert(offsetof(CameraConstants, fogAnisotropy) == 556, "Shared fog anisotropy must match HLSL");
+static_assert(sizeof(CameraConstants) == 1232, "CameraConstants must match the HLSL constant-buffer layout");
 #endif
 
 struct SurfaceDrawParams {

@@ -36,6 +36,8 @@ public:
         Prepass,
         OpaquePass,
         SkyPass,
+        GenAtmosphereTransmittanceLUT,
+        GenAtmosphereSkyViewLUT,
         SceneSnapshot,
         OceanPass,
         TransparentPass,
@@ -81,6 +83,7 @@ public:
     class ScopedTimer {
     public:
         ScopedTimer(GpuTiming &owner, RHI::CommandList *commandList, Tag tag);
+        ScopedTimer(GpuTiming *owner, RHI::CommandList *commandList, Tag tag);
         ScopedTimer(const ScopedTimer &) = delete;
         ScopedTimer &operator=(const ScopedTimer &) = delete;
         ScopedTimer(ScopedTimer &&rhs) noexcept;
@@ -142,8 +145,12 @@ private:
 };
 
 BE_INLINE GpuTiming::ScopedTimer::ScopedTimer(GpuTiming &owner, RHI::CommandList *commandList, Tag tag)
-    : owner(&owner), commandList(commandList) {
-    active = owner.BeginScope(commandList, tag, tagSampleIndex);
+    : ScopedTimer(&owner, commandList, tag) {
+}
+
+BE_INLINE GpuTiming::ScopedTimer::ScopedTimer(GpuTiming *owner, RHI::CommandList *commandList, Tag tag)
+    : owner(owner), commandList(commandList) {
+    active = owner && owner->BeginScope(commandList, tag, tagSampleIndex);
 }
 
 BE_INLINE GpuTiming::ScopedTimer::ScopedTimer(ScopedTimer &&rhs) noexcept

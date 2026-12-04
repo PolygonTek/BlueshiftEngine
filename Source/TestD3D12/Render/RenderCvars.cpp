@@ -209,7 +209,7 @@ CVAR_MINMAX(r_pyramidBloomMipCount, "6", BE1::CVar::Flag::Integer, "pyramid bloo
 
 // Convolution Bloom
 CVAR_MINMAX(r_convolutionBloomFFTMaxSize, "1024", BE1::CVar::Flag::Integer | BE1::CVar::Flag::Archive, "maximum convolution bloom FFT texture axis size", 256, 1024);
-CVAR_MINMAX(r_convolutionBloomPrefilterRadius, "1.5", BE1::CVar::Flag::Float, "convolution bloom prefilter sample radius", 0.0f, 10.0f);
+CVAR_MINMAX(r_convolutionBloomPrefilterRadius, "5.0", BE1::CVar::Flag::Float, "convolution bloom prefilter sample radius", 0.0f, 10.0f);
 CVAR_MINMAX(r_convolutionBloomKernelScale, "1.0", BE1::CVar::Flag::Float, "convolution bloom kernel scale", 0.01f, 10.0f);
 CVAR_MINMAX(r_convolutionBloomKernelGain, "1.0", BE1::CVar::Flag::Float, "convolution bloom normalized kernel gain", 0.0f, 10.0f);
 CVAR(r_convolutionBloomKernelRotation, "0", BE1::CVar::Flag::Float, "convolution bloom kernel rotation in degrees");
@@ -219,16 +219,7 @@ CVAR_MINMAX(r_convolutionBloomDispersionAmount, "1.0", BE1::CVar::Flag::Float, "
 CVAR(r_convolutionBloomDebug, "0", BE1::CVar::Flag::Bool, "save convolution bloom kernel bounds debug image");
 
 static uint32_t NormalizeMainRTSampleCount(int sampleCount) {
-    if (sampleCount >= 8) {
-        return 8;
-    }
-    if (sampleCount >= 4) {
-        return 4;
-    }
-    if (sampleCount >= 2) {
-        return 2;
-    }
-    return 1;
+    return sampleCount >= 8 ? 8 : (sampleCount >= 4 ? 4 : (sampleCount >= 2 ? 2 : 1));
 }
 
 RenderFrameSettings CaptureRenderFrameSettings() {

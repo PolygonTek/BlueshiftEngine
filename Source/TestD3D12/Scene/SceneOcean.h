@@ -39,6 +39,9 @@ public:
 #endif
 
 private:
+#ifdef ENABLE_IMGUI
+    void                            BuildImGuiSkyAtmosphere();
+#endif
     static constexpr uint32_t   BuoyantShapeCount = 4;
     static constexpr uint32_t   BuoyantVariantsPerShape = 3;
     static constexpr uint32_t   BuoyantObjectCount = BuoyantShapeCount * BuoyantVariantsPerShape;
@@ -55,7 +58,7 @@ private:
 
     RenderWorld *               renderWorld = nullptr;
     SharedPtr<Mesh>             buoyantMeshes[BuoyantShapeCount];
-    SharedPtr<Material>         buoyantMaterial;
+    SharedPtr<Material>         buoyantMaterials[BuoyantObjectCount];
     BuoyantObject               buoyantObjects[BuoyantObjectCount];
     OceanSurface::Desc          oceanDesc;
     GameLight                   directionalLight;

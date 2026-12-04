@@ -155,22 +155,31 @@ static bool IsMaterialTextureReady(const Material *material, ShaderTemplate::Sta
     return texture && *texture && (*texture)->IsReadyForRendering();
 }
 
-RenderWorld::SkyboxState RenderWorld::GetSkyboxState() const {
+RenderWorld::SkyState RenderWorld::GetSkyState() const {
+    if (IsSkyAtmosphereEnabled()) {
+        for (const RenderLight *light : renderLights) {
+            if (light && light->desc.type == RenderLight::Type::Directional) {
+                return renderSystem->GetAtmosphereTransmittanceLUTGenerator().IsPipelineReady() && renderSystem->GetAtmosphereSkyViewLUTGenerator().IsPipelineReady() ? SkyState::Ready : SkyState::Pending;
+            }
+        }
+        return SkyState::None;
+    }
+
     if (!skyboxMaterial) {
-        return SkyboxState::None;
+        return SkyState::None;
     }
 
     if (!skyboxMaterial->GetShaderTemplate() || !meshManager.defaultBoxMesh || !meshManager.defaultBoxMesh->IsReady()) {
-        return SkyboxState::Pending;
+        return SkyState::Pending;
     }
 
     const Mesh::Surface *meshSurface = meshManager.defaultBoxMesh->GetSurface(0);
     if (!meshSurface || !meshSurface->subMesh) {
-        return SkyboxState::Pending;
+        return SkyState::Pending;
     }
 
     if (skyboxMaterial->FindPropertyIndex(ShaderTemplate::StandardProperty::SkyCubeMap) >= 0) {
-        return IsMaterialTextureReady(skyboxMaterial.get(), ShaderTemplate::StandardProperty::SkyCubeMap) ? SkyboxState::Ready : SkyboxState::Pending;
+        return IsMaterialTextureReady(skyboxMaterial.get(), ShaderTemplate::StandardProperty::SkyCubeMap) ? SkyState::Ready : SkyState::Pending;
     }
 
     if (skyboxMaterial->FindPropertyIndex(ShaderTemplate::StandardProperty::SkyBackMap) >= 0) {
@@ -185,12 +194,12 @@ RenderWorld::SkyboxState RenderWorld::GetSkyboxState() const {
 
         for (ShaderTemplate::StandardProperty property : SkyboxTextureProperties) {
             if (!IsMaterialTextureReady(skyboxMaterial.get(), property)) {
-                return SkyboxState::Pending;
+                return SkyState::Pending;
             }
         }
     }
 
-    return SkyboxState::Ready;
+    return SkyState::Ready;
 }
 
 static RHI::PipelineState *GetOutputBlitPSO(const RHI::Texture *outputTexture, RHI::ViewID outputViewID) {
@@ -588,7 +597,7 @@ void RenderWorld::RenderScene(RenderCamera *renderCamera) {
     }
     frameCamera->hiZCullViewProjMatrix = renderCamera->hiZCullViewProjMatrix;
 
-    PrepareFog(frameCamera, renderCamera, frameSettings, useHeightFog, useVFog, frame->GetFrameCount());
+    PrepareFog(frameCamera, renderCamera, frameSettings, useHeightFog, useVFog);
 
     if (frameSettings.vfogLocalVolumeFroxelCulling && frameCamera->fog.volumetric.enabled) {
         PrepareLocalFogVolumeBounds(frame, renderCamera, frameCamera);
@@ -729,7 +738,7 @@ void RenderWorld::FindFrameLocalFogVolumes(RenderFrame *frame, const RenderCamer
     }
 }
 
-void RenderWorld::PrepareFog(FrameCamera *frameCamera, RenderCamera *renderCamera, const RenderFrameSettings &frameSettings, bool useHeightFog, bool useVolumetricFog, uint32_t frameCount) {
+void RenderWorld::PrepareFog(FrameCamera *frameCamera, RenderCamera *renderCamera, const RenderFrameSettings &frameSettings, bool useHeightFog, bool useVolumetricFog) {
     FrameFog &fog = frameCamera->fog;
     fog = {};
 
@@ -787,11 +796,11 @@ void RenderWorld::PrepareFog(FrameCamera *frameCamera, RenderCamera *renderCamer
     }
 
     if (prepareVolume) {
-        PrepareVolumetricFog(frameCamera, renderCamera, frameSettings, frameCount);
+        PrepareVolumetricFog(frameCamera, renderCamera, frameSettings);
     }
 }
 
-void RenderWorld::PrepareVolumetricFog(FrameCamera *frameCamera, RenderCamera *renderCamera, const RenderFrameSettings &frameSettings, uint32_t frameCount) {
+void RenderWorld::PrepareVolumetricFog(FrameCamera *frameCamera, RenderCamera *renderCamera, const RenderFrameSettings &frameSettings) {
     const RenderCamera::Desc &cameraDesc = renderCamera->GetDesc();
     const HeightFogParams &hfogParams = frameCamera->fog.heightFogParams;
     FrameVolumetricFog &volumetric = frameCamera->fog.volumetric;
@@ -895,9 +904,11 @@ void RenderWorld::PrepareVolumetricFog(FrameCamera *frameCamera, RenderCamera *r
     volumetric.historyRenderState = history.renderState;
 
     vfogTemporalParams.historyWeight = frameSettings.vfogTemporalHistoryWeight;
-    vfogTemporalParams.historyValid = history.valid && history.previousFrameCount + 1u == frameCount ? 1u : 0u;
 
-    history.previousFrameCount = frameCount;
+    // 직전 카메라 렌더링의 history 생성 여부는 Backend 에서 viewSerial 로 검사한다.
+    // 환경 캡처 등 다른 카메라의 프레임이 끼어들어도 이 카메라의 history 는 유지한다.
+    vfogTemporalParams.historyValid = history.valid ? 1u : 0u;
+
     history.valid = true;
 
     vfogResources.SwapSourceTextures();
@@ -1031,6 +1042,9 @@ void RenderWorld::DrawCamera(RenderFrame *frame, RenderCamera *renderCamera, Fra
 
     // frameObjects 중에서 text mesh 를 frameCamera->frameSurfs 에 추가한다.
     AddTextMeshes(frame, renderCamera, frameCamera);
+
+    // 프레임의 atmosphere 설정과 sky 렌더링 데이터를 준비한다.
+    SetupFrameAtmosphereSky(frame, renderCamera, frameCamera);
 
     // Add drawing surface of skybox.
     AddSkyBoxMeshes(frame, renderCamera, frameCamera);
@@ -2059,11 +2073,106 @@ void RenderWorld::AddTextMeshes(RenderFrame *frame, const RenderCamera *renderCa
     }
 }
 
+void RenderWorld::SetupFrameAtmosphereSky(RenderFrame *frame, RenderCamera *renderCamera, FrameCamera *frameCamera) {
+    const bool atmosphereEnabled = IsSkyAtmosphereEnabled();
+    const uint64_t atmosphereRevision = hasSkyAtmosphere ? skyAtmosphere.GetRevision() : 0;
+    const SkyAtmosphere::Desc &desc = skyAtmosphere.GetDesc();
+
+    FrameAtmosphereSky &frameSky = frameCamera->atmosphereSky;
+    frameSky.applyToDirectionalLight = atmosphereEnabled && desc.applyToDirectionalLight && frameCamera->directionalLightVisible;
+
+    bool enabled = atmosphereEnabled && frameCamera->clearMethod == RenderCamera::ClearMethod::Sky && !frameCamera->projectionOrthogonal;
+    if (enabled) {
+        // 이 카메라에 유효한 directional light 가 없다면 LUT 준비와 하늘 렌더링을 생략한다.
+        enabled = false;
+
+        // layerMask 에 따라 directional light 가 제외되어도 atmosphere 에 영향을 줄 수 있으므로, renderLights 를 순회하며 directional light 를 찾는다.
+        if (!frameCamera->directionalLightVisible) {
+            for (const RenderLight *light : renderLights) {
+                if (light && light->desc.type == RenderLight::Type::Directional) {
+                    frameSky.sunDirection = -light->desc.axis[0].Normalized();
+                    frameSky.sunIlluminance = light->intensityRGB;
+                    enabled = true;
+                    break;
+                }
+            }
+        } else {
+            if (const FrameLight *light = frame->GetPrimaryDirectionalLight()) {
+                frameSky.sunDirection = -light->axis[0].Normalized();
+                frameSky.sunIlluminance = light->intensityRGB;
+                enabled = true;
+            }
+        }
+
+        if (enabled) {
+            enabled = skyAtmosphere.GetView(frameCamera->origin, frameSky.sunDirection, frameSky.viewRadius, frameSky.planetUp, frameSky.sunZenithCosine);
+        }
+    }
+
+    if (enabled) {
+        frameSky.skyViewLut = renderCamera->EnsureAtmosphereSkyViewLUT();
+
+        RHI::TextureViewInfo colorView, depthView;
+        if (frameCamera->colorTexture->GetViewInfo(RHI::ViewType::RTV, RHI::ViewID::PrimaryID, colorView) &&
+            frameCamera->depthTexture->GetViewInfo(RHI::ViewType::DSV, RHI::ViewID::PrimaryID, depthView)) {
+            RHI::RenderDest dest;
+            dest.renderTargetCount = 1;
+            dest.renderTargetFormats[0] = colorView.format;
+            dest.depthStencilFormat = depthView.format;
+            dest.sampleCount = frameCamera->colorTexture->GetSampleCount();
+
+            frameSky.pso = renderSystem->GetAtmosphereSkyRenderer().GetPipeline(dest, !BE1::HasFlag(frameCamera->flags, RenderCamera::Flag::DisableAsyncPSOBuild));
+            frameSky.maxSceneLuminance = colorView.format == RHI::Format::R32G32B32A32_FLOAT ? FLT_MAX : 65504.0f;
+        }
+
+        // 비동기 PSO 가 준비된 첫 프레임에는 이전 배경의 history 를 사용하지 않는다.
+        enabled = frameSky.pso != nullptr;
+    }
+
+    // 표면과 fog 직사광의 투과율은 하늘 배경의 clear mode, 투영 방식, PSO 준비 여부와 무관하다.
+    if (enabled || frameSky.applyToDirectionalLight) {
+        frameSky.transmittanceLut = skyAtmosphere.GetTransmittanceLUT();
+        frameSky.atmosphereSettings = desc.atmosphere;
+        frameSky.transmittanceLUTSettings = desc.transmittanceLUT;
+        frameSky.planetCenter = desc.planetCenter;
+    }
+
+    if (enabled) {
+        frameSky.skyViewLUTSettings = desc.skyViewLUT;
+
+        if (desc.drawSunDisk && !BE1::HasFlag(frameCamera->flags, RenderCamera::Flag::SkipAtmosphereSunDisk)) {
+            // 관측 위치의 단위 구에서 태양 중심 방향과 원반 가장자리 방향의 구면위의 점을 잇는 현 (chord) 의 길이
+            frameSky.sunChordRadius = 2.0f * BE1::Math::Sin(desc.sunAngularRadius * 0.5f);
+
+            // 균일한 휘도 (L) 태양 원반을 적분하면,
+            // E = \int_{disk} L cos(theta) dOmega = L * pi * sin(radius)^2
+            // L = E / (pi * sin(radius)^2) = E * sunLuminanceScale
+            const float sinRadius = BE1::Math::Sin(desc.sunAngularRadius);
+            frameSky.sunLuminanceScale = 1.0f / (BE1::Math::Pi * sinRadius * sinRadius);
+        }
+    }
+
+    // 배경 모드나 대기 설정이 바뀌면 이전 하늘의 TAA history 를 사용하지 않는다.
+    // 태양 방향/조도 변화는 TAA 의 color clamping 으로 따라가도록 history 를 유지한다.
+    const bool changed = enabled != renderCamera->atmosphereWasEnabled || (enabled && renderCamera->atmosphereSkyRevision != atmosphereRevision);
+    if (changed) {
+        frameCamera->historyValid = false;
+    }
+
+    // 이번 프레임에 대기 하늘을 렌더링할지 여부와 하늘 설정의 revision 을 기록한다.
+    renderCamera->atmosphereWasEnabled = enabled;
+    renderCamera->atmosphereSkyRevision = atmosphereRevision;
+}
+
 void RenderWorld::AddSkyBoxMeshes(RenderFrame *frame, const RenderCamera *renderCamera, FrameCamera *frameCamera) {
     PROFILER_CPU_SCOPED_EVENT("RenderWorld::AddSkyBoxMeshes");
 
     const RenderCamera::Desc &cameraDesc = renderCamera->GetDesc();
-    if (cameraDesc.clearMethod != RenderCamera::ClearMethod::Skybox) {
+    if (cameraDesc.clearMethod != RenderCamera::ClearMethod::Sky) {
+        return;
+    }
+
+    if (IsSkyAtmosphereEnabled() || GetSkyState() != SkyState::Ready) {
         return;
     }
 

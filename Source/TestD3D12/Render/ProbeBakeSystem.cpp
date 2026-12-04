@@ -38,20 +38,26 @@ void ProbeBakeSystem::Shutdown() {
     activeBakeSerial = 0;
 }
 
-void ProbeBakeSystem::ScheduleEnvironmentLightProbeBake(RenderWorld *renderWorld, const BE1::Vec3 &captureOrigin) {
+void ProbeBakeSystem::ScheduleEnvironmentLightProbeBake(RenderWorld *renderWorld) {
     assert(BE1::Engine::IsInMainThread());
 
-    // 이미 같은 renderWorld 에 요청했었다면 리턴
-    for (EnvironmentLightBakeRequest &request : envLightRequests) {
+    // 동일한 입력의 요청이라면, 이미 진행 중인 베이크를 중복 예약하지 않는다.
+    if (activeBakeSerial != 0 && activeEnvironmentLightRequest.renderWorld == renderWorld) {
+        const EnvironmentLight *envLight = renderWorld ? renderWorld->GetEnvironmentLight() : nullptr;
+        if (envLight && activeEnvironmentLightRequest.bakeInputRevision == envLight->GetBakeInputRevision()) {
+            return;
+        }
+    }
+
+    // 같은 renderWorld 의 대기 요청은 하나만 유지한다. 최신 입력은 베이크 시작 시 읽는다.
+    for (const EnvironmentLightBakeRequest &request : envLightRequests) {
         if (request.renderWorld == renderWorld) {
-            request.captureOrigin = captureOrigin;
             return;
         }
     }
 
     EnvironmentLightBakeRequest request;
     request.renderWorld = renderWorld;
-    request.captureOrigin = captureOrigin;
     envLightRequests.Append(request);
 }
 
@@ -117,8 +123,8 @@ void ProbeBakeSystem::Prepare(RenderContext *renderContext) {
                 ++index;
                 continue;
             }
-        } else if (candidate.renderWorld->GetSkyboxState() == RenderWorld::SkyboxState::Pending) {
-            // RenderWorld sky 를 캡처할 때는 skybox resource 가 모두 준비될 때까지 요청을 큐에 유지한다.
+        } else if (candidate.renderWorld->GetSkyState() == RenderWorld::SkyState::Pending) {
+            // RenderWorld sky 를 캡처할 때는 하늘 resource 가 모두 준비될 때까지 요청을 큐에 유지한다.
             ++index;
             continue;
         }
@@ -133,19 +139,20 @@ void ProbeBakeSystem::Prepare(RenderContext *renderContext) {
     }
 
     const EnvironmentLight *envLight = request.renderWorld->GetEnvironmentLight();
+    request.bakeInputRevision = envLight->GetBakeInputRevision();
     SharedPtr<Texture> radianceCubeMap = envLight->GetDesc().radianceCubeMap;
     bool radiancePrepared = true;
     bool generateRadianceMipChain = false;
 
-    // 준비된 radianceCubemap 이 없다면 새로 캡쳐한다.
+    // 준비된 radianceCubemap 이 없다면 새로 캡처한다.
     if (!radianceCubeMap) {
         static constexpr int32_t radianceCubemapSize = 256;
-        const bool colorClear = request.renderWorld->GetSkyboxState() == RenderWorld::SkyboxState::None;
+        const bool colorClear = request.renderWorld->GetSkyState() == RenderWorld::SkyState::None;
 
         radiancePrepared = CreateRadianceCubemap(radianceCubemapSize, true, radianceCubeMap);
         if (radiancePrepared) {
             // 환경광 색, 밝기와 회전은 셰이딩에서 적용하므로, sky 표시용 보정은 베이크에서 제외한다.
-            radiancePrepared = RenderCapture::RenderEnvCubeToTexture(renderContext, request.renderWorld, 0, true, false, colorClear, BE1::Color4::black, request.captureOrigin, BE1::CmToUnit(5.0f), BE1::MeterToUnit(100.0f), radianceCubeMap, true);
+            radiancePrepared = RenderCapture::RenderEnvCubeToTexture(renderContext, request.renderWorld, 0, true, false, false, colorClear, BE1::Color4::black, BE1::Vec3::origin, BE1::CmToUnit(5.0f), BE1::MeterToUnit(100.0f), radianceCubeMap, true);
         }
         generateRadianceMipChain = radiancePrepared;
     }
@@ -153,7 +160,7 @@ void ProbeBakeSystem::Prepare(RenderContext *renderContext) {
     envLightRequests.RemoveIndex(requestIndex);
 
     if (!radiancePrepared) {
-        ApplyEnvironmentLightBakeResult(request.renderWorld, false, nullptr, nullptr, nullptr);
+        ApplyEnvironmentLightBakeResult(request, false, nullptr, nullptr, nullptr);
         BE_WARNLOG("ProbeBakeSystem::Prepare: environment light radiance capture failed\n");
         return;
     }
@@ -175,32 +182,26 @@ void ProbeBakeSystem::Prepare(RenderContext *renderContext) {
 void ProbeBakeSystem::CompleteBake(uint64_t bakeSerial, bool succeeded, const SharedPtr<Texture> &diffuseCubeMap, const SharedPtr<Texture> &specularCubeMap, const SharedPtr<RHI::Buffer> &radianceSHCoefficients) {
     assert(BE1::Engine::IsInMainThread());
 
-    // 이미 새로운 bake 요청이 있었다면 bake 결과를 폐기한다.
+    // 취소되었거나 새로운 bake 가 시작되었다면 완료 결과를 무시한다.
     if (activeBakeSerial != bakeSerial) {
         return;
     }
 
-    RenderWorld *renderWorld = activeEnvironmentLightRequest.renderWorld;
+    const EnvironmentLightBakeRequest request = activeEnvironmentLightRequest;
     activeEnvironmentLightRequest = {};
     activeBakeSerial = 0;
 
-    // 더 최신 요청이 쌓여있으면 bake 결과를 폐기한다.
-    for (const EnvironmentLightBakeRequest &request : envLightRequests) {
-        if (request.renderWorld == renderWorld) {
-            return;
-        }
-    }
-
-    ApplyEnvironmentLightBakeResult(renderWorld, succeeded, diffuseCubeMap, specularCubeMap, radianceSHCoefficients);
+    ApplyEnvironmentLightBakeResult(request, succeeded, diffuseCubeMap, specularCubeMap, radianceSHCoefficients);
     if (!succeeded) {
         BE_WARNLOG("ProbeBakeSystem::CompleteBake: environment light cubemap regeneration failed\n");
     }
 }
 
-void ProbeBakeSystem::ApplyEnvironmentLightBakeResult(RenderWorld *renderWorld, bool succeeded, const SharedPtr<Texture> &diffuseCubeMap, const SharedPtr<Texture> &specularCubeMap, const SharedPtr<RHI::Buffer> &radianceSHCoefficients) {
+void ProbeBakeSystem::ApplyEnvironmentLightBakeResult(const EnvironmentLightBakeRequest &request, bool succeeded, const SharedPtr<Texture> &diffuseCubeMap, const SharedPtr<Texture> &specularCubeMap, const SharedPtr<RHI::Buffer> &radianceSHCoefficients) {
+    RenderWorld *renderWorld = request.renderWorld;
     if (!renderWorld || !renderWorld->hasEnvironmentLight) {
         return;
     }
 
-    renderWorld->envLight.ApplyBakeResult(succeeded, diffuseCubeMap, specularCubeMap, radianceSHCoefficients);
+    renderWorld->envLight.ApplyBakeResult(request.bakeInputRevision, succeeded, diffuseCubeMap, specularCubeMap, radianceSHCoefficients);
 }

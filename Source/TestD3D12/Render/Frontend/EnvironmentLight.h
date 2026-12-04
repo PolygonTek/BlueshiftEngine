@@ -32,7 +32,7 @@ public:
         BE1::Color3                 linearColor = BE1::Color3::white;   ///< Linear RGB environment tint in [0, 1]
         float                       intensity = 1.0f;
         bool                        enabled = true;                     ///< Disabling preserves lighting settings and baked lighting resources.
-        SharedPtr<Texture>          radianceCubeMap;                    ///< Optional source radiance cubemap. When null, the RenderWorld sky is captured.
+        SharedPtr<Texture>          radianceCubeMap;                    ///< Optional source radiance cubemap. When null, the RenderWorld sky is captured at the world origin.
     };
 
     EnvironmentLight() = default;
@@ -44,19 +44,24 @@ public:
     const SharedPtr<Texture> &      GetSpecularPrefilteredCubeMap() const { return specularPrefilteredCubeMap; }
     const SharedPtr<RHI::Buffer> &  GetRadianceSHCoefficients() const { return radianceSHCoefficients; }
 
+    uint64_t                        GetBakeInputRevision() const { return bakeInputRevision; }
     bool                            NeedsRegeneration() const { return needsRegeneration; }
 
 private:
     void                            Reset();
     void                            Update(const Desc &desc);
+
                                     // SH 를 전달하지 않고 cubemap 만 교체하면 이전 베이크의 SH 참조도 비운다.
     void                            SetBakedCubeMaps(const SharedPtr<Texture> &diffuseIrradianceCubeMap, const SharedPtr<Texture> &specularPrefilteredCubeMap, const SharedPtr<RHI::Buffer> &radianceSHCoefficients = nullptr);
-    void                            ApplyBakeResult(bool succeeded, const SharedPtr<Texture> &diffuseCubeMap, const SharedPtr<Texture> &specularCubeMap, const SharedPtr<RHI::Buffer> &radianceSHCoefficients);
-    void                            MarkRegenerationNeeded() { needsRegeneration = true; }
+    void                            ApplyBakeResult(uint64_t bakedInputRevision, bool succeeded, const SharedPtr<Texture> &diffuseCubeMap, const SharedPtr<Texture> &specularCubeMap, const SharedPtr<RHI::Buffer> &radianceSHCoefficients);
+
+                                    // MarkRegenerationNeeded 이 호출되면 revision 을 증가시킨다.
+    void                            MarkRegenerationNeeded() { ++bakeInputRevision; needsRegeneration = true; }
 
     Desc                            desc;
     SharedPtr<Texture>              diffuseIrradianceCubeMap;
     SharedPtr<Texture>              specularPrefilteredCubeMap;
     SharedPtr<RHI::Buffer>          radianceSHCoefficients;
+    uint64_t                        bakeInputRevision = 1;      // 베이크 입력이 변경될 때마다 증가한다.
     bool                            needsRegeneration = true;
 };

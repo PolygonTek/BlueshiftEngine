@@ -229,6 +229,17 @@ void ComputeNeighborhoodColorBounds(uint2 pixelCoord, float3 centerColor, out fl
 }
 #endif
 
+// 카메라 회전과 투영 변화에 따른 무한 거리 하늘의 UV 변위 (현재 - 이전) 를 계산한다.
+float2 CalcSkyVelocity(CameraConstants camera, float2 uv) {
+    const float3 worldDir = camera.GetWorldRayDirection(uv);
+    const float4 currClipDir = mul(camera.unjitteredViewProjMatrix, float4(worldDir, 0.0f));
+    const float4 prevClipDir = mul(camera.prevUnjitteredViewProjMatrix, float4(worldDir, 0.0f));
+    if (prevClipDir.w <= 0.0f) {
+        return float2(2.0f, 2.0f); // 이전 시야 밖이면 history UV 를 화면 밖으로 보낸다.
+    }
+    return (currClipDir.xy / currClipDir.w - prevClipDir.xy / prevClipDir.w) * float2(0.5f, -0.5f);
+}
+
 float LoadDepth(int2 pixelCoord, int2 maxPixelCoord) {
     return depthTexture.Load(int3(clamp(pixelCoord, int2(0, 0), maxPixelCoord), 0));
 }
@@ -291,13 +302,23 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
     const int2 velocityCoord = FindClosestDepthPixelCoord(pixelCoord, currDepth);
 #else
     const int2 maxPixelCoord = int2(taaResolveParams.outputSize.x, taaResolveParams.outputSize.y) - 1;
-    const float currDepth = LoadDepth(int2(pixelCoord), maxPixelCoord);
+    float currDepth = LoadDepth(int2(pixelCoord), maxPixelCoord);
     const int2 velocityCoord = int2(pixelCoord);
 #endif
 
+    bool skyBackground = false;
+    if ((cameraConstants.flags & ShaderCameraFlagSkyBackground) != 0u) {
+        // 하늘 여부는 이웃의 nearest depth 가 아니라 현재 픽셀의 깊이로 판별한다.
+        skyBackground = LoadDepth(int2(pixelCoord), int2(taaResolveParams.outputSize) - 1) == cameraConstants.depthClearValue;
+    }
+
+    if (skyBackground) {
+        currDepth = cameraConstants.depthClearValue;
+    }
+
     if (taaResolveParams.historyValid != 0 && currDepth >= 0.0 && currDepth <= 1.0) {
         const float2 uv = (float2(pixelCoord) + 0.5) * taaResolveParams.outputTexelSize;
-        const float2 velocity = velocityTexture.Load(int3(velocityCoord, 0));
+        const float2 velocity = skyBackground ? CalcSkyVelocity(cameraConstants, uv) : velocityTexture.Load(int3(velocityCoord, 0));
         const float2 prevUV = uv - velocity;
 
         if (all(prevUV >= 0.0) && all(prevUV <= 1.0)) {

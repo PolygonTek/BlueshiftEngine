@@ -22,7 +22,7 @@ struct ShaderLocalFogVolume {
     uint shape;
     float3 halfExtents;             // Box half extents, or sphere radius in all components (m).
     float heightFogFalloff;         // exp2 height falloff above the reference plane along world Z (1/m); zero disables it.
-    float3 axisX;                   // World-space local axes for both shapes; dot(worldPosition - origin, axis) gives local meters.
+    float3 axisX;                   // World-space local axes for both shapes; dot(worldPos - origin, axis) gives local meters.
     uint maskAddressMode;           // Common U/V/W addressing for the volume mask.
     float3 axisY;
     float boundaryFadeDistanceRcp;  // CPU converts the fade ratio to reciprocal world distance (1/m). Zero means no fade.

@@ -4,16 +4,17 @@
 #include "../ShaderInterop.h"
 #include "LightCullingCommon.hlsli"
 #include "LightAttenuation.hlsli"
+#include "AtmosphericLight.hlsli"
 #include "ShadowLibrary.hlsli"
 #include "../PBR/StandardBRDF.hlsli"
 
-float2 CalcPointLightProjectionUV(ShaderPointLight pointLight, float3 worldPosition) {
-    const float4 position = float4(worldPosition, 1.0f);
+float2 CalcPointLightProjectionUV(ShaderPointLight pointLight, float3 worldPos) {
+    const float4 position = float4(worldPos, 1.0f);
     return float2(dot(pointLight.worldToProjectionU, position), dot(pointLight.worldToProjectionV, position));
 }
 
-float3 EvaluatePointLight(ShaderPointLight pointLight, inout ShadowSamplingContext shadowSampling, float3 worldPosition, in ShadingParams shading) {
-    const float3 lightVector = pointLight.origin - worldPosition;
+float3 EvaluatePointLight(ShaderPointLight pointLight, inout ShadowSamplingContext shadowSampling, float3 worldPos, in ShadingParams shading) {
+    const float3 lightVector = pointLight.origin - worldPos;
     const float lightDistanceSquared = dot(lightVector, lightVector);
     if (lightDistanceSquared <= FLT_MIN) {
         return 0.0f;
@@ -31,11 +32,11 @@ float3 EvaluatePointLight(ShaderPointLight pointLight, inout ShadowSamplingConte
     if (!any(lighting > 0.0f)) {
         return lighting;
     }
-    return lighting * SamplePointShadowVisibility(pointLight.shadowIndexAndFlags & ShaderLocalShadowIndexMask, shadowSampling, worldPosition);
+    return lighting * SamplePointShadowVisibility(pointLight.shadowIndexAndFlags & ShaderLocalShadowIndexMask, shadowSampling, worldPos);
 }
 
-float3 EvaluateSpotLight(ShaderSpotLight spotLight, inout ShadowSamplingContext shadowSampling, float3 worldPosition, in ShadingParams shading) {
-    const float3 lightVector = spotLight.origin - worldPosition;
+float3 EvaluateSpotLight(ShaderSpotLight spotLight, inout ShadowSamplingContext shadowSampling, float3 worldPos, in ShadingParams shading) {
+    const float3 lightVector = spotLight.origin - worldPos;
     const float lightDistanceSquared = dot(lightVector, lightVector);
     if (lightDistanceSquared <= FLT_MIN) {
         return 0.0f;
@@ -59,26 +60,27 @@ float3 EvaluateSpotLight(ShaderSpotLight spotLight, inout ShadowSamplingContext 
     if (!any(lighting > 0.0f)) {
         return lighting;
     }
-    return lighting * SampleSpotShadowVisibility(spotLight.shadowIndexAndFlags & ShaderLocalShadowIndexMask, shadowSampling, worldPosition);
+    return lighting * SampleSpotShadowVisibility(spotLight.shadowIndexAndFlags & ShaderLocalShadowIndexMask, shadowSampling, worldPos);
 }
 
-float3 EvaluateDirectionalLight(ShaderDirectionalLight directionalLight, in ShadingParams shading) {
+float3 EvaluateDirectionalLight(ShaderDirectionalLight directionalLight, float3 worldPos, in ShadingParams shading) {
     const float3 lightDir = -directionalLight.direction;
-    return directionalLight.intensityRGB * EvaluateStandardDirectBRDF(shading, lightDir);
+    const float3 intensityRGB = directionalLight.intensityRGB * GetAtmosphericLightTransmittance(worldPos, lightDir);
+    return intensityRGB * EvaluateStandardDirectBRDF(shading, lightDir);
 }
 
-float3 EvaluateShaderLight(uint packedLightRef, inout ShadowSamplingContext shadowSampling, float3 worldPosition, in ShadingParams shading) {
+float3 EvaluateShaderLight(uint packedLightRef, inout ShadowSamplingContext shadowSampling, float3 worldPos, in ShadingParams shading) {
     const uint lightType = packedLightRef & ShaderLightTypeMask;
     const uint lightTypeIndex = packedLightRef >> ShaderLightTypeBitCount;
 
     if (lightType == ShaderLightTypePoint) {
         const ShaderPointLight pointLight = GetShaderPointLightTable(frameConstants.shaderPointLightTableIndex)[lightTypeIndex];
-        return EvaluatePointLight(pointLight, shadowSampling, worldPosition, shading);
+        return EvaluatePointLight(pointLight, shadowSampling, worldPos, shading);
     }
 
     if (lightType == ShaderLightTypeSpot) {
         const ShaderSpotLight spotLight = GetShaderSpotLightTable(frameConstants.shaderSpotLightTableIndex)[lightTypeIndex];
-        return EvaluateSpotLight(spotLight, shadowSampling, worldPosition, shading);
+        return EvaluateSpotLight(spotLight, shadowSampling, worldPos, shading);
     }
 
     return 0.0f;
@@ -95,7 +97,7 @@ uint LoadWaveShaderLightRef(uint lightIndex) {
 }
 #endif
 
-float3 EvaluateDirectLighting(uint2 pixelCoord, float depth, float3 worldPosition, in ShadingParams shading) {
+float3 EvaluateDirectLighting(uint2 pixelCoord, float depth, float3 worldPos, in ShadingParams shading) {
 #if SHADER_LIGHT_USE_WAVE_OPS
     // Helper lane 은 wave 연산에 참여하지 않으므로 wave 결과에 의존하는 반복문에서 제외한다.
     if (IsHelperLane()) {
@@ -106,8 +108,8 @@ float3 EvaluateDirectLighting(uint2 pixelCoord, float depth, float3 worldPositio
     ShadowSamplingContext shadowSampling = InitShadowSamplingContext(pixelCoord);
     float3 directLighting = 0.0f;
     if ((cameraConstants.flags & ShaderCameraFlagUseDirectionalLight) != 0) {
-        const ShadowVisibility shadowVisibility = SampleDirectionalShadowVisibility(shadowSampling, worldPosition);
-        directLighting = shadowVisibility * EvaluateDirectionalLight(frameConstants.directionalLight, shading);
+        const ShadowVisibility shadowVisibility = SampleDirectionalShadowVisibility(shadowSampling, worldPos);
+        directLighting = shadowVisibility * EvaluateDirectionalLight(frameConstants.directionalLight, worldPos, shading);
     }
 
 #if SHADER_LIGHT_USE_WAVE_OPS
@@ -137,7 +139,7 @@ float3 EvaluateDirectLighting(uint2 pixelCoord, float depth, float3 worldPositio
 
             // 현재 lane 의 tile 및 Z-bin 에 포함된 light 만 실제로 계산한다.
             if ((laneLightMask & lightBit) != 0) {
-                directLighting += EvaluateShaderLight(packedLightRef, shadowSampling, worldPosition, shading);
+                directLighting += EvaluateShaderLight(packedLightRef, shadowSampling, worldPos, shading);
             }
 
             waveLightMask &= ~lightBit;
@@ -152,7 +154,7 @@ float3 EvaluateDirectLighting(uint2 pixelCoord, float depth, float3 worldPositio
 
     [loop]
     while (NextShaderLight(lightIterator, shaderLightRef)) {
-        directLighting += EvaluateShaderLight(shaderLightRef.packedLightRef, shadowSampling, worldPosition, shading);
+        directLighting += EvaluateShaderLight(shaderLightRef.packedLightRef, shadowSampling, worldPos, shading);
     }
 
     return directLighting;

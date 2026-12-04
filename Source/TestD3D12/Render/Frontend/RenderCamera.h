@@ -38,17 +38,18 @@ class RenderCamera {
 public:
     enum class Flag : uint16_t {
         None                        = 0,
-        WireframeMode               = BIT(0),               ///< Surface 를 와이어프레임으로 렌더링한다.
-        SkipDebugDraw               = BIT(1),               ///< Debug primitive 렌더링을 생략한다.
-        SkipPostProcess             = BIT(2),               ///< Post-process 렌더링을 생략한다.
-        DisableTemporalHistory      = BIT(3),               ///< Temporal history 사용과 갱신을 비활성화한다.
-        DisableHiZCulling           = BIT(4),               ///< Hi-Z 기반 occlusion culling 을 비활성화한다.
-        DisableAsyncPSOBuild        = BIT(5),               ///< PSO 의 비동기 빌드를 비활성화하고 동기적으로 준비한다.
-        FlipOutputTextureY          = BIT(6),               ///< output texture 에 최종 렌더링할 때 Y축을 뒤집는다.
-        StaticOnly                  = BIT(7),               ///< Static render object 만 렌더링한다.
-        SkipSkyboxLighting          = BIT(8),               ///< 환경광 베이크를 위해 sky 표시용 색, 밝기와 회전을 제외한 원본 radiance 를 렌더링한다.
-        DisableVolumetricFog        = BIT(9),               ///< Froxel 을 이용한 Volumetric fog 렌더링을 비활성화한다.
-        DisableHeightFog            = BIT(10)               ///< 해석적 적분과 froxel 주입에서 Height fog 매질을 제외한다.
+        WireframeMode               = BIT(0),   ///< Surface 를 와이어프레임으로 렌더링한다.
+        SkipDebugDraw               = BIT(1),   ///< Debug primitive 렌더링을 생략한다.
+        SkipPostProcess             = BIT(2),   ///< Post-process 렌더링을 생략한다.
+        DisableTemporalHistory      = BIT(3),   ///< Temporal history 사용과 갱신을 비활성화한다.
+        DisableHiZCulling           = BIT(4),   ///< Hi-Z 기반 occlusion culling 을 비활성화한다.
+        DisableAsyncPSOBuild        = BIT(5),   ///< PSO 의 비동기 빌드를 비활성화하고 동기적으로 준비한다.
+        FlipOutputTextureY          = BIT(6),   ///< output texture 에 최종 렌더링할 때 Y축을 뒤집는다.
+        StaticOnly                  = BIT(7),   ///< Static render object 만 렌더링한다.
+        SkipSkyboxLighting          = BIT(8),   ///< 환경광 베이크를 위해 sky 표시용 색, 밝기와 회전을 제외한 원본 radiance 를 렌더링한다.
+        DisableVolumetricFog        = BIT(9),   ///< Froxel 을 이용한 Volumetric fog 렌더링을 비활성화한다.
+        DisableHeightFog            = BIT(10),  ///< 해석적 적분과 froxel 주입에서 Height fog 매질을 제외한다.
+        SkipAtmosphereSunDisk       = BIT(11)   ///< 대기 산란광은 유지하고 Sky Atmosphere 의 태양 원반 렌더링을 생략한다.
     };
 
     friend constexpr std::true_type EnableBitmaskEnum(Flag) noexcept { return {}; }
@@ -57,7 +58,7 @@ public:
         NoClear,
         DepthOnly,
         Color,
-        Skybox
+        Sky
     };
 
     enum class ClearColorMode : uint8_t {
@@ -207,8 +208,8 @@ public:
     HiZResources &                  GetHiZResources() { return hiZResources; }
     const HiZResources &            GetHiZResources() const { return hiZResources; }
 
-    AtmosphereSkyViewLUT &          GetAtmosphereSkyViewLUT() { return atmosphereSkyViewLUT; }
-    const AtmosphereSkyViewLUT &    GetAtmosphereSkyViewLUT() const { return atmosphereSkyViewLUT; }
+    const SharedPtr<AtmosphereSkyViewLUT> &EnsureAtmosphereSkyViewLUT();
+    const SharedPtr<AtmosphereSkyViewLUT> &GetAtmosphereSkyViewLUT() const { return atmosphereSkyViewLUT; }
 
     ShadowAtlas &                   GetShadowAtlas() { return shadowAtlas; }
     const ShadowAtlas &             GetShadowAtlas() const { return shadowAtlas; }
@@ -254,7 +255,6 @@ private:
         }
 
         bool                        valid = false;
-        uint32_t                    previousFrameCount = 0;
         uint64_t                    resourceGenerationNumber = 0;
         SharedPtr<VFogHistoryRenderState> renderState;
     };
@@ -384,9 +384,14 @@ private:
     SSRHiZResources                 ssrHiZResources;
     SSRSceneColorHistoryResources   ssrSceneColorHistoryResources;
     ScreenSpaceAOResources          screenSpaceAOResources;
+
     VolumetricFogResources          volumetricFogResources;
     VFogHistoryState                volumetricFogHistory;
-    AtmosphereSkyViewLUT            atmosphereSkyViewLUT;
+
+    SharedPtr<AtmosphereSkyViewLUT> atmosphereSkyViewLUT;
+    uint64_t                        atmosphereSkyRevision = 0;
+    bool                            atmosphereWasEnabled = false;
+
     HiZResources                    hiZResources;
     BloomResources                  bloomResources;
     RHI::Buffer *                   luminanceBuffer = nullptr;

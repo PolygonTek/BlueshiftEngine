@@ -18,6 +18,15 @@
 #include "Render/Mesh/MeshInstance.h"
 #include "Shaders/Ocean/OceanInterop.h"
 
+static bool HasDirectionalLight(const BE1::Array<RenderLight *> &renderLights, const RenderLight *excludedLight = nullptr) {
+    for (const RenderLight *renderLight : renderLights) {
+        if (renderLight && renderLight != excludedLight && renderLight->GetType() == RenderLight::Type::Directional) {
+            return true;
+        }
+    }
+    return false;
+}
+
 RenderWorld::RenderWorld() {
     renderObjects.Reserve(65536);
     renderObjects.SetGranularity(4096);
@@ -64,6 +73,9 @@ void RenderWorld::ClearScene(ClearFlag clearFlags) {
         }
     }
 
+    const bool skyChanged = hasEnvironmentLight && !envLight.GetDesc().radianceCubeMap && IsSkyAtmosphereEnabled() &&
+        (BE1::HasFlag(clearFlags, ClearFlag::SkyAtmosphere) || (BE1::HasFlag(clearFlags, ClearFlag::RenderLights) && HasDirectionalLight(renderLights)));
+
     if (BE1::HasFlag(clearFlags, ClearFlag::RenderObjects)) {
         renderObjects.DeleteContents(true);
     }
@@ -84,6 +96,74 @@ void RenderWorld::ClearScene(ClearFlag clearFlags) {
 
     if (BE1::HasFlag(clearFlags, ClearFlag::LocalFogVolumes)) {
         localFogVolumes.DeleteContents(true);
+    }
+
+    if (BE1::HasFlag(clearFlags, ClearFlag::SkyAtmosphere)) {
+        skyAtmosphere = SkyAtmosphere();
+        hasSkyAtmosphere = false;
+    }
+
+    if (skyChanged) {
+        RequestEnvironmentLightCubemapRegeneration(false);
+    }
+}
+
+bool RenderWorld::AddSkyAtmosphere(const SkyAtmosphere::Desc &desc) {
+    assert(BE1::Engine::IsInMainThread());
+    assert(!frameActive);
+
+    if (hasSkyAtmosphere) {
+        BE_WARNLOG("RenderWorld::AddSkyAtmosphere: only one sky atmosphere is supported\n");
+        return false;
+    }
+
+    if (!desc.IsValid()) {
+        BE_WARNLOG("RenderWorld::AddSkyAtmosphere: invalid description\n");
+        return false;
+    }
+
+    skyAtmosphere.Update(desc);
+    hasSkyAtmosphere = true;
+
+    if (desc.enabled) {
+        RequestEnvironmentLightCubemapRegeneration(false);
+    }
+    return true;
+}
+
+bool RenderWorld::UpdateSkyAtmosphere(const SkyAtmosphere::Desc &desc) {
+    assert(BE1::Engine::IsInMainThread());
+    assert(!frameActive);
+
+    if (!hasSkyAtmosphere || !desc.IsValid()) {
+        BE_WARNLOG("RenderWorld::UpdateSkyAtmosphere: missing atmosphere or invalid description\n");
+        return false;
+    }
+
+    const SkyAtmosphere::Desc &previousDesc = skyAtmosphere.GetDesc();
+    const bool skyChanged = (previousDesc.enabled || desc.enabled) && !previousDesc.HasSameScatteringSettings(desc);
+    skyAtmosphere.Update(desc);
+
+    if (skyChanged) {
+        RequestEnvironmentLightCubemapRegeneration(false);
+    }
+    return true;
+}
+
+void RenderWorld::RemoveSkyAtmosphere() {
+    assert(BE1::Engine::IsInMainThread());
+    assert(!frameActive);
+
+    if (!hasSkyAtmosphere) {
+        return;
+    }
+
+    const bool wasEnabled = skyAtmosphere.GetDesc().enabled;
+    skyAtmosphere = SkyAtmosphere();
+    hasSkyAtmosphere = false;
+
+    if (wasEnabled) {
+        RequestEnvironmentLightCubemapRegeneration(false);
     }
 }
 
@@ -272,15 +352,6 @@ RenderLight *RenderWorld::GetRenderLight(int index) const {
     return renderLight;
 }
 
-static bool HasDirectionalLight(const BE1::Array<RenderLight *> &renderLights, const RenderLight *excludedLight = nullptr) {
-    for (const RenderLight *renderLight : renderLights) {
-        if (renderLight && renderLight != excludedLight && renderLight->GetType() == RenderLight::Type::Directional) {
-            return true;
-        }
-    }
-    return false;
-}
-
 int RenderWorld::AddRenderLight(const RenderLight::Desc &desc) {
     assert(BE1::Engine::IsInMainThread());
     assert(!frameActive);
@@ -302,6 +373,10 @@ int RenderWorld::AddRenderLight(const RenderLight::Desc &desc) {
     renderLights[index] = renderLight;
 
     renderLight->Update(desc, RenderLight::Desc::UpdateFlag::All);
+
+    if (IsSkyAtmosphereEnabled() && renderLight->GetType() == RenderLight::Type::Directional) {
+        RequestEnvironmentLightCubemapRegeneration(false);
+    }
     return index;
 }
 
@@ -329,16 +404,32 @@ void RenderWorld::UpdateRenderLight(int index, const RenderLight::Desc &desc, Re
         return;
     }
 
+    const bool wasDirectional = renderLight->GetType() == RenderLight::Type::Directional;
+    const bool willBeDirectional = BE1::HasFlag(updateFlags, RenderLight::Desc::UpdateFlag::Shape) ? desc.type == RenderLight::Type::Directional : wasDirectional;
+
     // 이미 Directional Light 가 존재하는데 다른 Light 를 Directional 로 바꿀 수는 없다.
-    if (BE1::HasFlag(updateFlags, RenderLight::Desc::UpdateFlag::Shape) &&
-        desc.type == RenderLight::Type::Directional &&
-        renderLight->GetType() != RenderLight::Type::Directional &&
-        HasDirectionalLight(renderLights, renderLight)) {
+    if (!wasDirectional && willBeDirectional && HasDirectionalLight(renderLights, renderLight)) {
         BE_WARNLOG("RenderWorld::UpdateRenderLight: only one directional light is supported\n");
         return;
     }
 
+    constexpr RenderLight::Desc::UpdateFlag sunUpdateFlags = RenderLight::Desc::UpdateFlag::Transform | RenderLight::Desc::UpdateFlag::Shape | RenderLight::Desc::UpdateFlag::Lighting;
+    const bool checkSun = IsSkyAtmosphereEnabled() && (wasDirectional || willBeDirectional) && BE1::HasAnyFlag(updateFlags, sunUpdateFlags);
+    if (!checkSun) {
+        renderLight->Update(desc, updateFlags);
+        return;
+    }
+
+    // 하늘 캡처에는 태양의 유무, 방향과 intensityRGB 만 영향을 준다.
+    const BE1::Vec3 previousDirection = renderLight->desc.axis[0];
+    const BE1::Color3 previousIntensityRGB = renderLight->intensityRGB;
+
     renderLight->Update(desc, updateFlags);
+
+    const bool sunChanged = wasDirectional != willBeDirectional || previousDirection != renderLight->desc.axis[0] || previousIntensityRGB != renderLight->intensityRGB;
+    if (sunChanged) {
+        RequestEnvironmentLightCubemapRegeneration(false);
+    }
 }
 
 void RenderWorld::UpdateRenderLightFlags(int index, RenderLight::Flag flags) {
@@ -358,7 +449,13 @@ void RenderWorld::UpdateRenderLightLayer(int index, uint8_t layer) {
 void RenderWorld::UpdateRenderLightTransform(int index, const BE1::Vec3 &origin, const BE1::Mat3 &axis) {
     RenderLight *renderLight = GetRenderLightForUpdate(index, "RenderWorld::UpdateRenderLightTransform");
     if (renderLight) {
+        const bool sunDirectionChanged = IsSkyAtmosphereEnabled() && renderLight->GetType() == RenderLight::Type::Directional && renderLight->desc.axis[0] != axis[0];
+
         renderLight->UpdateTransform(origin, axis);
+
+        if (sunDirectionChanged) {
+            RequestEnvironmentLightCubemapRegeneration(false);
+        }
     }
 }
 
@@ -369,20 +466,39 @@ void RenderWorld::UpdateRenderLightShape(int index, RenderLight::Type type, floa
     }
 
     // 이미 Directional Light 가 존재하는데 다른 Light 를 Directional 로 바꿀 수는 없다.
-    if (type == RenderLight::Type::Directional &&
-        renderLight->GetType() != RenderLight::Type::Directional &&
-        HasDirectionalLight(renderLights, renderLight)) {
+    if (type == RenderLight::Type::Directional && renderLight->GetType() != RenderLight::Type::Directional && HasDirectionalLight(renderLights, renderLight)) {
         BE_WARNLOG("RenderWorld::UpdateRenderLightShape: only one directional light is supported\n");
         return;
     }
 
+    const bool sunChanged = IsSkyAtmosphereEnabled() && ((renderLight->GetType() == RenderLight::Type::Directional) != (type == RenderLight::Type::Directional));
+
     renderLight->UpdateShape(type, range, zNear, innerConeAngle, outerConeAngle);
+
+    if (sunChanged) {
+        RequestEnvironmentLightCubemapRegeneration(false);
+    }
 }
 
 void RenderWorld::UpdateRenderLightLighting(int index, const BE1::Color3 &linearColor, float intensity) {
     RenderLight *renderLight = GetRenderLightForUpdate(index, "RenderWorld::UpdateRenderLightLighting");
-    if (renderLight) {
+    if (!renderLight) {
+        return;
+    }
+
+    if (!IsSkyAtmosphereEnabled() || renderLight->GetType() != RenderLight::Type::Directional) {
         renderLight->UpdateLighting(linearColor, intensity);
+        return;
+    }
+
+    const BE1::Color3 previousIntensityRGB = renderLight->intensityRGB;
+
+    renderLight->UpdateLighting(linearColor, intensity);
+
+    const bool sunChanged = previousIntensityRGB != renderLight->intensityRGB;
+
+    if (sunChanged) {
+        RequestEnvironmentLightCubemapRegeneration(false);
     }
 }
 
@@ -408,8 +524,13 @@ void RenderWorld::RemoveRenderLight(int index) {
         return;
     }
 
+    const bool wasSun = IsSkyAtmosphereEnabled() && renderLight->GetType() == RenderLight::Type::Directional;
     delete renderLights[index];
     renderLights[index] = nullptr;
+
+    if (wasSun) {
+        RequestEnvironmentLightCubemapRegeneration(false);
+    }
 }
 
 bool RenderWorld::AddEnvironmentLight(const EnvironmentLight::Desc &desc) {
@@ -423,6 +544,10 @@ bool RenderWorld::AddEnvironmentLight(const EnvironmentLight::Desc &desc) {
 
     envLight.Update(desc);
     hasEnvironmentLight = true;
+
+    if (desc.enabled && !desc.radianceCubeMap) {
+        renderSystem->GetProbeBakeSystem().ScheduleEnvironmentLightProbeBake(this);
+    }
     return true;
 }
 
@@ -435,11 +560,19 @@ void RenderWorld::UpdateEnvironmentLight(const EnvironmentLight::Desc &desc) {
         return;
     }
 
+    const bool wasEnabled = envLight.GetDesc().enabled;
     const bool radianceCubeMapChanged = envLight.GetDesc().radianceCubeMap != desc.radianceCubeMap;
+
     envLight.Update(desc);
 
-    if (radianceCubeMapChanged) {
+    // 외부 큐브맵이 변경되었거나, 환경광이 비활성화되었다면 진행 중인 베이크를 취소한다.
+    if (radianceCubeMapChanged || (wasEnabled && !desc.enabled)) {
         renderSystem->GetProbeBakeSystem().CancelEnvironmentLightProbeBake(this);
+    }
+
+    // 환경광이 활성화되었고, 외부 큐브맵이 없으며, 입력이 변경되어 베이크가 필요하다면 예약한다.
+    if (desc.enabled && !desc.radianceCubeMap && (radianceCubeMapChanged || !wasEnabled) && envLight.NeedsRegeneration()) {
+        renderSystem->GetProbeBakeSystem().ScheduleEnvironmentLightProbeBake(this);
     }
 }
 
@@ -460,17 +593,29 @@ bool RenderWorld::SetEnvironmentLightBakedCubeMaps(const SharedPtr<Texture> &dif
     return true;
 }
 
-void RenderWorld::RequestEnvironmentLightCubemapRegeneration(const BE1::Vec3 &captureOrigin) {
+void RenderWorld::RequestEnvironmentLightCubemapRegeneration(bool force) {
     assert(BE1::Engine::IsInMainThread());
     assert(!frameActive);
 
     if (!hasEnvironmentLight) {
-        BE_WARNLOG("RenderWorld::RequestEnvironmentLightCubemapRegeneration: no environment light has been added\n");
+        if (force) {
+            BE_WARNLOG("RenderWorld::RequestEnvironmentLightCubemapRegeneration: no environment light has been added\n");
+        }
         return;
     }
 
+    const EnvironmentLight::Desc &desc = envLight.GetDesc();
+    if (!force && desc.radianceCubeMap) {
+        return;
+    }
+
+    // 환경광이 비활성화되어도 입력 변경은 기록하고, 자동 베이크는 활성화 상태에서만 예약한다.
     envLight.MarkRegenerationNeeded();
-    renderSystem->GetProbeBakeSystem().ScheduleEnvironmentLightProbeBake(this, captureOrigin);
+    if (!force && !desc.enabled) {
+        return;
+    }
+
+    renderSystem->GetProbeBakeSystem().ScheduleEnvironmentLightProbeBake(this);
 }
 
 void RenderWorld::RemoveEnvironmentLight() {
