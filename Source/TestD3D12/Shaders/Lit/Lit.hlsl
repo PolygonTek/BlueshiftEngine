@@ -64,10 +64,10 @@ MainPSOutput PSMain(PSInput input) {
     const ImageBasedLightingDFG dfg = SampleImageBasedLightingDFG(shading);
 
     #if USE_MULTIPLE_SCATTERING_COMPENSATION
-    shading.energyCompensation = GetMultipleScatteringEnergyCompensation(dfg.baseLayer.x, shading.specularF0);
+    shading.energyCompensation = GetMultipleScatteringEnergyCompensation(dfg.baseLayer.x + dfg.baseLayer.y, shading.specularF0);
 
         #if _CLEARCOAT != 0
-        shading.clearCoatEnergyCompensation = GetMultipleScatteringEnergyCompensation(dfg.clearCoat.x, 0.04f);
+        shading.clearCoatEnergyCompensation = GetMultipleScatteringEnergyCompensation(dfg.clearCoat.x + dfg.clearCoat.y, 0.04f);
         #endif
     #endif
 #endif

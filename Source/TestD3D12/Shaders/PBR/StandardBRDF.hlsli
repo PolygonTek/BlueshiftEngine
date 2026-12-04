@@ -130,14 +130,15 @@ float ClearCoatBRDF(float NdotH, float VdotH, float clearCoatReflectivity, float
 
 #if USE_MULTIPLE_SCATTERING_COMPENSATION
 // Compensates for energy lost by single-scattering microfacet BRDFs.
+// Our split-sum LUT stores (A, B); the single-scattering energy without Fresnel is A + B.
 // Use a scalar F0 for achromatic lobes such as clear coat.
-float GetMultipleScatteringEnergyCompensation(float dfgFirstSum, float F0) {
-    return 1.0f + F0 * (rcp(dfgFirstSum) - 1.0f);
+float GetMultipleScatteringEnergyCompensation(float singleScatteringEnergy, float F0) {
+    return 1.0f + F0 * (rcp(singleScatteringEnergy) - 1.0f);
 }
 
 // Use an RGB F0 for colored lobes such as the standard material base layer.
-float3 GetMultipleScatteringEnergyCompensation(float dfgFirstSum, float3 F0) {
-    return 1.0f + F0 * (rcp(dfgFirstSum) - 1.0f);
+float3 GetMultipleScatteringEnergyCompensation(float singleScatteringEnergy, float3 F0) {
+    return 1.0f + F0 * (rcp(singleScatteringEnergy) - 1.0f);
 }
 #endif
 
