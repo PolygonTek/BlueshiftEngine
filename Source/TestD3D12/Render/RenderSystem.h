@@ -22,6 +22,7 @@
 #include "Ocean/GpuOceanSurface.h"
 #include "GpuSphericalHarmonics.h"
 #include "Atmosphere/AtmosphereTransmittanceLUTGenerator.h"
+#include "Atmosphere/AtmosphereMultipleScatteringLUTGenerator.h"
 #include "Atmosphere/AtmosphereSkyViewLUTGenerator.h"
 #include "Atmosphere/AtmosphereSkyRenderer.h"
 #include "ScreenSpace/HiZ.h"
@@ -144,6 +145,9 @@ public:
     AtmosphereTransmittanceLUTGenerator &GetAtmosphereTransmittanceLUTGenerator() { return atmosphereTransmittanceLUTGenerator; }
     const AtmosphereTransmittanceLUTGenerator &GetAtmosphereTransmittanceLUTGenerator() const { return atmosphereTransmittanceLUTGenerator; }
 
+    AtmosphereMultipleScatteringLUTGenerator &GetAtmosphereMultipleScatteringLUTGenerator() { return atmosphereMultipleScatteringLUTGenerator; }
+    const AtmosphereMultipleScatteringLUTGenerator &GetAtmosphereMultipleScatteringLUTGenerator() const { return atmosphereMultipleScatteringLUTGenerator; }
+
     AtmosphereSkyViewLUTGenerator & GetAtmosphereSkyViewLUTGenerator() { return atmosphereSkyViewLUTGenerator; }
     const AtmosphereSkyViewLUTGenerator &GetAtmosphereSkyViewLUTGenerator() const { return atmosphereSkyViewLUTGenerator; }
 
@@ -263,6 +267,7 @@ private:
     bool                            completedConvolutionBloomKernelGenerationSucceeded = false;
 
     AtmosphereTransmittanceLUTGenerator atmosphereTransmittanceLUTGenerator;
+    AtmosphereMultipleScatteringLUTGenerator atmosphereMultipleScatteringLUTGenerator;
     AtmosphereSkyViewLUTGenerator   atmosphereSkyViewLUTGenerator;
     AtmosphereSkyRenderer           atmosphereSkyRenderer;
 

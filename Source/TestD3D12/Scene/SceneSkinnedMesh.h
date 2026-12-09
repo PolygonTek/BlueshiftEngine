@@ -45,7 +45,7 @@ private:
 #endif
     static constexpr int            MeshCount = 2;
     static constexpr int            AnimCount = 3;
-    static constexpr int            MaxObjectCountPerAxis = 64;
+    static constexpr int            MaxObjectCountPerAxis = 100;
     static constexpr int            AnimationUpdateDistanceThresholdCount = 3;
     static constexpr float          ObjectSpacing = 2.5f;
     static constexpr float          GroundTextureTileSize = BE1::MeterToUnit(10.0f);

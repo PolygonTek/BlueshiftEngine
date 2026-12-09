@@ -17,6 +17,7 @@
 #include "AtmosphereSkyViewLUTGenerator.h"
 #include "AtmosphereSkyViewLUT.h"
 #include "AtmosphereTransmittanceLUT.h"
+#include "AtmosphereMultipleScatteringLUT.h"
 #include "Render/Backend/RenderBackend.h"
 #include "Render/GpuTiming.h"
 #include "Render/ShaderPipeline/ShaderPipelineBootstrap.h"
@@ -42,15 +43,15 @@ bool AtmosphereSkyViewLUTGenerator::IsPipelineReady() const {
     return ShaderPipeline::GetReadyPSO(pipeline) != nullptr;
 }
 
-bool AtmosphereSkyViewLUTGenerator::Generate(RenderBackend &backend, const AtmosphereTransmittanceLUT &transmittanceLut, AtmosphereSkyViewLUT &skyViewLut) const {
+bool AtmosphereSkyViewLUTGenerator::Generate(RenderBackend &backend, const AtmosphereTransmittanceLUT &transmittanceLut, const AtmosphereMultipleScatteringLUT &multipleScatteringLut, AtmosphereSkyViewLUT &skyViewLut) const {
     PROFILER_CPU_SCOPED_EVENT("AtmosphereSkyViewLUTGenerator::Generate");
 
-    if (!transmittanceLut.IsReady()) {
+    if (!transmittanceLut.IsReady() || !multipleScatteringLut.IsReady() || multipleScatteringLut.GetTransmittanceGeneration() != transmittanceLut.GetGeneration()) {
         skyViewLut.dirty = true;
         return false;
     }
 
-    if (skyViewLut.IsReady() && skyViewLut.transmittanceGeneration == transmittanceLut.GetGeneration()) {
+    if (skyViewLut.IsReady() && skyViewLut.transmittanceGeneration == transmittanceLut.GetGeneration() && skyViewLut.multipleScatteringGeneration == multipleScatteringLut.GetGeneration()) {
         return true;
     }
 
@@ -63,6 +64,7 @@ bool AtmosphereSkyViewLUTGenerator::Generate(RenderBackend &backend, const Atmos
 
     if (!AtmosphereSkyViewLUT::ValidateView(skyViewLut.atmosphereSettings, skyViewLut.viewRadius, skyViewLut.sunZenithCosine) ||
         !skyViewLut.atmosphereSettings.HasSameTransmittanceSettings(transmittanceLut.GetAtmosphereSettings()) ||
+        !skyViewLut.atmosphereSettings.HasSameMultipleScatteringSettings(multipleScatteringLut.GetAtmosphereSettings()) ||
         !skyViewLut.EnsureResources()) {
         return false;
     }
@@ -70,6 +72,7 @@ bool AtmosphereSkyViewLUTGenerator::Generate(RenderBackend &backend, const Atmos
     const AtmosphereTransmittanceParams &params = *transmittanceLut.GetShaderParams();
     skyViewLut.shaderParams.atmosphere = params.atmosphere;
     skyViewLut.shaderParams.transmittanceLut = params.lut;
+    skyViewLut.shaderParams.multipleScatteringLutSizeRcp = multipleScatteringLut.GetShaderParams()->lut.sizeRcp;
 
     RHI::ConstantBuffer *constantBuffer = backend.GetFrameThreadData()->AllocConstant(sizeof(skyViewLut.shaderParams), &skyViewLut.shaderParams);
     if (!constantBuffer) {
@@ -83,6 +86,7 @@ bool AtmosphereSkyViewLUTGenerator::Generate(RenderBackend &backend, const Atmos
 
     RHI::renderer->SetPSO(commandList, pso);
     RHI::renderer->SetTexture(commandList, 0, false, transmittanceLut.GetTexture());
+    RHI::renderer->SetTexture(commandList, 1, false, multipleScatteringLut.GetTexture());
     RHI::renderer->SetTexture(commandList, 0, true, skyViewLut.texture);
     RHI::renderer->SetConstantBuffer(commandList, 0, constantBuffer);
     RHI::renderer->Dispatch(commandList, BE1::DivCeil(skyViewLut.lutSettings.width, AtmosphereSkyViewBlockSize), BE1::DivCeil(skyViewLut.lutSettings.height, AtmosphereSkyViewBlockSize), 1);
@@ -90,6 +94,7 @@ bool AtmosphereSkyViewLUTGenerator::Generate(RenderBackend &backend, const Atmos
     RHI::renderer->Barrier(commandList, RHI::Renderer::MakeTextureBarrier(skyViewLut.texture, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::ShaderResource));
 
     skyViewLut.transmittanceGeneration = transmittanceLut.GetGeneration();
+    skyViewLut.multipleScatteringGeneration = multipleScatteringLut.GetGeneration();
     skyViewLut.dirty = false;
     return true;
 }

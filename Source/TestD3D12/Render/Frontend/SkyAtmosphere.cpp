@@ -19,11 +19,12 @@
 static uint64_t skyAtmosphereRevision = 0;
 
 SkyAtmosphere::Desc::Desc() :
-    planetCenter(0.0f, 0.0f, -BE1::MeterToUnit(atmosphere.groundRadius)) {
+    planetCenter(0.0f, 0.0f, -BE1::KmToUnit(atmosphere.groundRadius)) {
 }
 
 bool SkyAtmosphere::Desc::IsValid() const {
     return AtmosphereTransmittanceLUT::ValidateSettings(atmosphere, transmittanceLUT) &&
+        AtmosphereMultipleScatteringLUT::ValidateSettings(atmosphere, multipleScatteringLUT) &&
         AtmosphereSkyViewLUT::ValidateSettings(atmosphere, skyViewLUT) &&
         sunAngularRadius > 0.0f && sunAngularRadius < BE1::Math::Pi * 0.5f;
 }
@@ -36,16 +37,17 @@ bool SkyAtmosphere::Desc::HasSameScatteringSettings(const Desc &rhs) const {
     return enabled == rhs.enabled &&
         atmosphere == rhs.atmosphere &&
         transmittanceLUT == rhs.transmittanceLUT &&
+        multipleScatteringLUT == rhs.multipleScatteringLUT &&
         skyViewLUT == rhs.skyViewLUT &&
         planetCenter == rhs.planetCenter;
 }
 
 bool SkyAtmosphere::GetView(const BE1::Vec3 &cameraPos, const BE1::Vec3 &sunDir, float &outViewRadius, float3 &outPlanetUp, float & outSunZenithCosine) const {
     // 큰 행성 중심 좌표와 카메라 좌표를 먼저 float 로 빼면 낮은 고도의 정밀도가 손실되므로 double 을 사용한다.
-    constexpr double metersPerUnit = BE1::UnitToMeter(1.0);
-    const double x = (double(cameraPos.x) - desc.planetCenter.x) * metersPerUnit;
-    const double y = (double(cameraPos.y) - desc.planetCenter.y) * metersPerUnit;
-    const double z = (double(cameraPos.z) - desc.planetCenter.z) * metersPerUnit;
+    constexpr double kmPerUnit = BE1::UnitToKm(1.0);
+    const double x = (double(cameraPos.x) - desc.planetCenter.x) * kmPerUnit;
+    const double y = (double(cameraPos.y) - desc.planetCenter.y) * kmPerUnit;
+    const double z = (double(cameraPos.z) - desc.planetCenter.z) * kmPerUnit;
     const double r = std::sqrt(x * x + y * y + z * z);
     if (r <= 0.0 || r >= desc.atmosphere.topRadius) {
         return false;
@@ -53,9 +55,9 @@ bool SkyAtmosphere::GetView(const BE1::Vec3 &cameraPos, const BE1::Vec3 &sunDir,
 
     const double invR = 1.0 / r;
 
-    // groundRadius 아래에서도 하늘이 유지되도록 대기 계산용 반지름을 최소 고도 10 m 로 보정한다.
+    // groundRadius 아래에서도 하늘이 유지되도록 대기 계산용 반지름을 최소 고도 0.01 km 로 보정한다.
     // 행성 중심에서의 방향을 보존하고 LUT 와 하늘 셰이더에 같은 보정 반지름을 전달한다.
-    const double viewR = BE1::Max(r, double(desc.atmosphere.groundRadius) + 10.0);
+    const double viewR = BE1::Max(r, double(desc.atmosphere.groundRadius) + 0.01);
 
     outViewRadius = float(viewR);
     outPlanetUp = float3(float(x * invR), float(y * invR), float(z * invR));
@@ -77,5 +79,9 @@ void SkyAtmosphere::Update(const Desc &src) {
 
     if (!transmittanceLUT) {
         transmittanceLUT = MakeShared<AtmosphereTransmittanceLUT>();
+    }
+
+    if (!multipleScatteringLUT) {
+        multipleScatteringLUT = MakeShared<AtmosphereMultipleScatteringLUT>();
     }
 }

@@ -159,7 +159,9 @@ RenderWorld::SkyState RenderWorld::GetSkyState() const {
     if (IsSkyAtmosphereEnabled()) {
         for (const RenderLight *light : renderLights) {
             if (light && light->desc.type == RenderLight::Type::Directional) {
-                return renderSystem->GetAtmosphereTransmittanceLUTGenerator().IsPipelineReady() && renderSystem->GetAtmosphereSkyViewLUTGenerator().IsPipelineReady() ? SkyState::Ready : SkyState::Pending;
+                return renderSystem->GetAtmosphereTransmittanceLUTGenerator().IsPipelineReady() &&
+                    renderSystem->GetAtmosphereMultipleScatteringLUTGenerator().IsPipelineReady() &&
+                    renderSystem->GetAtmosphereSkyViewLUTGenerator().IsPipelineReady() ? SkyState::Ready : SkyState::Pending;
             }
         }
         return SkyState::None;
@@ -2125,20 +2127,28 @@ void RenderWorld::SetupFrameAtmosphereSky(RenderFrame *frame, RenderCamera *rend
             frameSky.maxSceneLuminance = colorView.format == RHI::Format::R32G32B32A32_FLOAT ? FLT_MAX : 65504.0f;
         }
 
-        // 비동기 PSO 가 준비된 첫 프레임에는 이전 배경의 history 를 사용하지 않는다.
-        enabled = frameSky.pso != nullptr;
+        // 생성과 그리기의 비동기 PSO 가 모두 준비된 첫 프레임에는 이전 배경의 history 를 사용하지 않는다.
+        enabled = frameSky.pso != nullptr &&
+            renderSystem->GetAtmosphereTransmittanceLUTGenerator().IsPipelineReady() &&
+            renderSystem->GetAtmosphereMultipleScatteringLUTGenerator().IsPipelineReady() &&
+            renderSystem->GetAtmosphereSkyViewLUTGenerator().IsPipelineReady();
+        if (!enabled) {
+            frameSky.pso = nullptr;
+        }
     }
 
-    // 표면과 fog 직사광의 투과율은 하늘 배경의 clear mode, 투영 방식, PSO 준비 여부와 무관하다.
+    // surface/fog 직사광의 투과율은 하늘 배경의 clear mode, 투영 방식, PSO 준비 여부와 무관하다.
     if (enabled || frameSky.applyToDirectionalLight) {
-        frameSky.transmittanceLut = skyAtmosphere.GetTransmittanceLUT();
         frameSky.atmosphereSettings = desc.atmosphere;
         frameSky.transmittanceLUTSettings = desc.transmittanceLUT;
         frameSky.planetCenter = desc.planetCenter;
+        frameSky.transmittanceLut = skyAtmosphere.GetTransmittanceLUT();
     }
 
     if (enabled) {
+        frameSky.multipleScatteringLUTSettings = desc.multipleScatteringLUT;
         frameSky.skyViewLUTSettings = desc.skyViewLUT;
+        frameSky.multipleScatteringLut = skyAtmosphere.GetMultipleScatteringLUT();
 
         if (desc.drawSunDisk && !BE1::HasFlag(frameCamera->flags, RenderCamera::Flag::SkipAtmosphereSunDisk)) {
             // 관측 위치의 단위 구에서 태양 중심 방향과 원반 가장자리 방향의 구면위의 점을 잇는 현 (chord) 의 길이

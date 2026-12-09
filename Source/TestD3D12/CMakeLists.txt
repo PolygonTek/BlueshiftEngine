@@ -98,6 +98,10 @@ set(SRC_FILES
     Render/Animation/SkeletonManager.cpp
     Render/Atmosphere/AtmosphereSettings.h
     Render/Atmosphere/AtmosphereSettings.cpp
+    Render/Atmosphere/AtmosphereMultipleScatteringLUT.h
+    Render/Atmosphere/AtmosphereMultipleScatteringLUT.cpp
+    Render/Atmosphere/AtmosphereMultipleScatteringLUTGenerator.h
+    Render/Atmosphere/AtmosphereMultipleScatteringLUTGenerator.cpp
     Render/Atmosphere/AtmosphereSkyViewLUT.h
     Render/Atmosphere/AtmosphereSkyViewLUT.cpp
     Render/Atmosphere/AtmosphereSkyViewLUTGenerator.h

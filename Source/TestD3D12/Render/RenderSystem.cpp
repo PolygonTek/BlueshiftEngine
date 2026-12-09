@@ -83,6 +83,9 @@ void RenderSystem::Init(void *mainWindowHandle) {
     atmosphereTransmittanceLUTGenerator.Init();
     atmosphereTransmittanceLUTGenerator.TrackBootstrapPipelines(shaderPipelineBootstrap);
 
+    atmosphereMultipleScatteringLUTGenerator.Init();
+    atmosphereMultipleScatteringLUTGenerator.TrackBootstrapPipelines(shaderPipelineBootstrap);
+
     atmosphereSkyViewLUTGenerator.Init();
     atmosphereSkyViewLUTGenerator.TrackBootstrapPipelines(shaderPipelineBootstrap);
 
@@ -196,6 +199,7 @@ void RenderSystem::Shutdown() {
 
     atmosphereSkyRenderer.Shutdown();
     atmosphereSkyViewLUTGenerator.Shutdown();
+    atmosphereMultipleScatteringLUTGenerator.Shutdown();
     atmosphereTransmittanceLUTGenerator.Shutdown();
 
     gpuOceanSurface.Shutdown();

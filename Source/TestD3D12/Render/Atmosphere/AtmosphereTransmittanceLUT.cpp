@@ -23,10 +23,6 @@ bool AtmosphereTransmittanceLUT::ValidateSettings(const AtmosphereSettings &atmo
     return atmosphere.IsValid() && lut.width >= 2 && lut.height >= 2 && lut.width <= 16384 && lut.height <= 16384 && lut.sampleCount > 0;
 }
 
-AtmosphereTransmittanceLUT::~AtmosphereTransmittanceLUT() {
-    Destroy();
-}
-
 bool AtmosphereTransmittanceLUT::SetSettings(const AtmosphereSettings &atmosphere, const LUTSettings &lut) {
     // 이미 검증한 설정과 같으면 재검증과 셰이더 상수 갱신을 생략한다.
     if (hasSettings && atmosphereSettings == atmosphere && lutSettings == lut) {

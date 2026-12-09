@@ -196,5 +196,5 @@ extern BE1::CVar    r_convolutionBloomApertureScale;
 extern BE1::CVar    r_convolutionBloomDispersionAmount;
 extern BE1::CVar    r_convolutionBloomDebug;
 
-// 메인 스레드에서 현재 CVar 값을 한 프레임의 불변 렌더 설정으로 캡처한다.
+// 메인 스레드에서 현재 CVar 값을 한 프레임의 immutable 렌더 설정으로 캡처한다.
 RenderFrameSettings CaptureRenderFrameSettings();

@@ -58,7 +58,7 @@ float4 PSMain(float4 position : SV_POSITION) : SV_TARGET {
         if (coverage > 0.0f) {
             // 태양의 illuminance 와 viewDir 에서 태양 방향으로 광선이 대기를 통과할 때의 대기 투과율을 곱하여 태양 원반의 색을 계산한다.
             const float mu = dot(skyRenderParams.planetUp, viewDir);
-            const float3 transmittance = SampleTransmittanceToSun(transmittanceLUT, linearClamp, skyRenderParams.skyView.atmosphere, skyRenderParams.skyView.transmittanceLut, skyRenderParams.skyView.viewRadius, mu);
+            const float3 transmittance = SampleTransmittanceToTop(transmittanceLUT, linearClamp, skyRenderParams.skyView.atmosphere, skyRenderParams.skyView.transmittanceLut, skyRenderParams.skyView.viewRadius, mu);
             const float3 sunColor = skyRenderParams.sunIlluminance * skyRenderParams.sunLuminanceScale * transmittance;
 
             color += LimitSkyLuminance(sunColor) * coverage;

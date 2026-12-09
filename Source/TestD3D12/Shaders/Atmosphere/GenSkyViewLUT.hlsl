@@ -2,7 +2,7 @@
 #include "AtmosphereScattering.hlsli"
 
 #define SKY_VIEW_ROOT_SIGNATURE "RootFlags(0), " \
-    "DescriptorTable(SRV(t0), UAV(u0)), " \
+    "DescriptorTable(SRV(t0, numDescriptors=2), UAV(u0)), " \
     "CBV(b0), " \
     "StaticSampler(s0, addressU=TEXTURE_ADDRESS_CLAMP, addressV=TEXTURE_ADDRESS_CLAMP, addressW=TEXTURE_ADDRESS_CLAMP, filter=FILTER_MIN_MAG_MIP_LINEAR)"
 
@@ -11,6 +11,7 @@ cbuffer AtmosphereSkyViewCB : register(b0) {
 }
 
 Texture2D<float4> transmittanceLUT : register(t0);
+Texture2D<float4> multipleScatteringLUT : register(t1);
 RWTexture2D<float4> outputSkyView : register(u0);
 SamplerState linearClamp : register(s0);
 
@@ -32,7 +33,7 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
     const float sinAlpha = sqrt(max(1.0f - mu * mu, 0.0f));
     const float nu = clamp(mu * skyViewParams.sunZenithCosine + sinAlpha * skyViewParams.sunZenithSine * cosPhi, -1.0f, 1.0f);
 
-    // single scattering response (L_sky / E_sun) 를 계산한다.
-    const float3 response = IntegrateAtmosphereSingleScattering(transmittanceLUT, linearClamp, skyViewParams, mu, nu, hitsGround);
+    // scattering response (L_sky / E_sun) 를 계산한다.
+    const float3 response = IntegrateAtmosphereScattering(transmittanceLUT, multipleScatteringLUT, linearClamp, skyViewParams, mu, nu, hitsGround);
     outputSkyView[texelCoord] = float4(response, 1.0f);
 }

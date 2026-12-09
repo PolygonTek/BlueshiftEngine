@@ -44,7 +44,7 @@ public:
     };
 
     AtmosphereTransmittanceLUT() = default;
-    ~AtmosphereTransmittanceLUT();
+    ~AtmosphereTransmittanceLUT() { Destroy(); }
     AtmosphereTransmittanceLUT(const AtmosphereTransmittanceLUT &) = delete;
     AtmosphereTransmittanceLUT &operator=(const AtmosphereTransmittanceLUT &) = delete;
 

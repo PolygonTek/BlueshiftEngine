@@ -15,12 +15,8 @@
 #include "Precompiled.h"
 #include "AtmosphereSkyViewLUT.h"
 
-AtmosphereSkyViewLUT::~AtmosphereSkyViewLUT() {
-    Destroy();
-}
-
 bool AtmosphereSkyViewLUT::LUTSettings::operator==(const LUTSettings &rhs) const {
-    return width == rhs.width && height == rhs.height && sampleCount == rhs.sampleCount;
+    return width == rhs.width && height == rhs.height && sampleCount == rhs.sampleCount && multipleScattering == rhs.multipleScattering;
 }
 
 bool AtmosphereSkyViewLUT::ValidateSettings(const AtmosphereSettings &atmosphere, const LUTSettings &lut) {
@@ -48,6 +44,7 @@ bool AtmosphereSkyViewLUT::SetSettings(const AtmosphereSettings &atmosphere, con
     shaderParams.skyViewLut.texelIndexScale = float2(1.0f / (lut.width - 1), 1.0f / (lut.height / 2 - 1));
     shaderParams.skyViewLut.sampleCount = lut.sampleCount;
     shaderParams.skyViewLut.sampleCountRcp = 1.0f / lut.sampleCount;
+    shaderParams.multipleScatteringEnabled = lut.multipleScattering ? 1u : 0u;
     shaderParams.mieBaseScatteringCoeff = float3(atmosphere.mieBaseScatteringCoeff);
     shaderParams.miePhaseG = atmosphere.miePhaseG;
 
@@ -132,5 +129,6 @@ void AtmosphereSkyViewLUT::Destroy() {
         texture = nullptr;
     }
     transmittanceGeneration = 0;
+    multipleScatteringGeneration = 0;
     dirty = true;
 }

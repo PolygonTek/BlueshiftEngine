@@ -25,14 +25,22 @@ float2 TransmittanceLUTRMuLinear(AtmosphereCommonParams atmosphere, Transmittanc
 
 // Bruneton (2017) 의 거리 기반 비선형 매핑.
 // https://ebruneton.github.io/precomputed_atmospheric_scattering/atmosphere/functions.glsl.html
-// r = [R_g, R_a], mu = [mu_h(r), 1]. 
-// U 는 행성 바깥방향에서 지평선 방향으로 갈수록 증가한다.
-// V 는 관측 위치에서 지표면 접점까지의 접선 거리에 비례해 증가한다.
+// r = [R_g, R_a], mu = [mu_h(r), 1].
+// U 는 행성 바깥방향에서 지평선 방향으로 갈수록 증가한다. 지평선 방향으로 갈수록 촘촘하게 매핑된다.
+// V 는 관측 위치에서 지표면 접점까지의 접선 거리에 비례해 증가한다. 지표면과 가까울 수록 촘촘하게 매핑된다.
 float2 TransmittanceLUTUV(AtmosphereCommonParams atmosphere, TransmittanceLUTParams lut, float r, float mu) {
-    const float horizonDistance = sqrt(max((r - atmosphere.groundRadius) * (r + atmosphere.groundRadius), 0.0f)); // 관측 위치에서 지표면 접점까지의 거리
-    const float distance = AtmosphereDistanceToTop(atmosphere, r, mu); // 관측 위치에서 mu 방향으로 대기 상단까지의 거리
-    const float minDistance = atmosphere.topRadius - r; // 관측 위치에서 대기 상단까지의 거리
-    const float maxDistance = horizonDistance + atmosphere.topHorizonDistance; // 관측 위치에서 지표면 접점까지의 거리 + 지표면 접점에서 대기 상단까지의 거리
+    // 관측 위치에서 지표면 접점까지의 거리
+    const float horizonDistance = sqrt(max((r - atmosphere.groundRadius) * (r + atmosphere.groundRadius), 0.0f));
+
+    // 관측 위치에서 mu 방향으로 대기 상단까지의 거리
+    const float distance = AtmosphereDistanceToTop(atmosphere, r, mu);
+
+    // 관측 위치에서 대기 상단까지의 거리
+    const float minDistance = atmosphere.topRadius - r;
+
+    // 관측 위치에서 지표면 접점까지의 거리 + 지표면 접점에서 대기 상단까지의 거리
+    const float maxDistance = horizonDistance + atmosphere.topHorizonDistance;
+
     const float2 uv = saturate(float2((distance - minDistance) / (maxDistance - minDistance), horizonDistance / atmosphere.topHorizonDistance));
 
     // 양 끝값이 첫 번째와 마지막 texel 의 중심에 대응하도록 좌표를 조정한다.
@@ -46,8 +54,8 @@ float2 TransmittanceLUTRMu(AtmosphereCommonParams atmosphere, TransmittanceLUTPa
     const float groundDelta = mappedHorizonDistance * mappedHorizonDistance;
 
     // 고도를 먼저 복원해 행성 반지름 규모의 제곱근에서 발생하는 오차를 줄인다.
-    const float height = groundDelta / (sqrt(atmosphere.groundRadius * atmosphere.groundRadius + groundDelta) + atmosphere.groundRadius);
-    float r = min(atmosphere.groundRadius + height, atmosphere.topRadius);
+    const float h = groundDelta / (sqrt(atmosphere.groundRadius * atmosphere.groundRadius + groundDelta) + atmosphere.groundRadius);
+    float r = min(atmosphere.groundRadius + h, atmosphere.topRadius);
 
     // 제곱근의 반올림과 무관하게 마지막 행은 정확히 대기 상단을 나타낸다.
     if (texelCoord.y == lut.size.y - 1) {
@@ -75,8 +83,13 @@ float2 TransmittanceLUTRMu(AtmosphereCommonParams atmosphere, TransmittanceLUTPa
 }
 
 // r, mu 로 대기 바깥 경계까지의 각 대표 파장별 투과율을 LUT 에서 조회한다.
-// r = [R_g, R_a], mu = [mu_h, 1]
+// r = [R_g, R_a], mu = [-1, 1]
+// 광선이 지표면에 차폐되면 0 을 리턴한다.
 float3 SampleTransmittanceToTop(Texture2D<float4> transmittanceLUT, SamplerState linearClamp, AtmosphereCommonParams atmosphere, TransmittanceLUTParams lut, float r, float mu) {
+    if (AtmosphereRayIntersectsGround(atmosphere, r, mu)) {
+        return 0.0f;
+    }
+
     // 대기 바깥 경계 이상의 위치에서 그 접선 방향 또는 바깥쪽을 향한다면, 대기 내 경로 길이가 0 이므로 투과율은 1 이다.
     // LUT 보간 오차를 피하기 위해 이 경계값은 직접 리턴한다.
     if (r >= atmosphere.topRadius && mu >= 0.0f) {
@@ -86,21 +99,12 @@ float3 SampleTransmittanceToTop(Texture2D<float4> transmittanceLUT, SamplerState
     return transmittanceLUT.SampleLevel(linearClamp, uv, 0.0f).rgb;
 }
 
-// r, mu 로 각 대표 파장별 태양광 투과율을 LUT 에서 조회한다.
+// pos 에서 정규화된 dir 방향으로 대기 바깥 경계까지의 각 대표 파장별 투과율을 LUT 에서 조회한다.
 // 광선이 지표면에 차폐된다면 0 을 리턴한다.
-float3 SampleTransmittanceToSun(Texture2D<float4> transmittanceLUT, SamplerState linearClamp, AtmosphereCommonParams atmosphere, TransmittanceLUTParams lut, float r, float mu) {
-    if (AtmosphereRayIntersectsGround(atmosphere, r, mu)) {
-        return 0.0f;
-    }
-    return SampleTransmittanceToTop(transmittanceLUT, linearClamp, atmosphere, lut, r, mu);
-}
-
-// pos 에서 sunDir 방향의 각 대표 파장별 투과율을 LUT 에서 조회한다.
-// 광선이 지표면에 차폐된다면 0 을 리턴한다.
-float3 SampleTransmittanceToSun(Texture2D<float4> transmittanceLUT, SamplerState linearClamp, AtmosphereCommonParams atmosphere, TransmittanceLUTParams lut, float3 pos, float3 sunDir) {
+float3 SampleTransmittanceToTop(Texture2D<float4> transmittanceLUT, SamplerState linearClamp, AtmosphereCommonParams atmosphere, TransmittanceLUTParams lut, float3 pos, float3 dir) {
     const float r = length(pos);
-    const float mu = clamp(dot(pos, sunDir) / r, -1.0f, 1.0f);
-    return SampleTransmittanceToSun(transmittanceLUT, linearClamp, atmosphere, lut, r, mu);
+    const float mu = clamp(dot(pos, dir) / r, -1.0f, 1.0f);
+    return SampleTransmittanceToTop(transmittanceLUT, linearClamp, atmosphere, lut, r, mu);
 }
 
 #endif

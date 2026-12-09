@@ -8,6 +8,51 @@ float AtmosphereOzoneDensity(AtmosphereCommonParams atmosphere, float height) {
     return saturate(1.0f - abs(height - atmosphere.ozoneLayerCenterHeight) * atmosphere.ozoneLayerHalfWidthRcp);
 }
 
+// 특정 고도에서의 대표 파장별 매질 계수 (단위: 1/km).
+struct AtmosphereMedium {
+    float3 rayleighScattering;
+    float3 mieScattering;
+    float3 extinction;
+};
+
+// height 높이에서의 산란 계수 (Rayleigh, Mie) 와 소멸 계수 (Rayleigh + Mie + Ozone) 를 구한다.
+AtmosphereMedium AtmosphereSampleMedium(AtmosphereCommonParams atmosphere, float3 mieBaseScatteringCoeff, float height) {
+    const float2 density = exp(-height * float2(atmosphere.rayleighScaleHeightRcp, atmosphere.mieScaleHeightRcp));
+    const float ozoneDensity = AtmosphereOzoneDensity(atmosphere, height);
+
+    AtmosphereMedium medium;
+    medium.rayleighScattering = atmosphere.rayleighBaseExtinctionCoeff * density.x;
+    medium.mieScattering = mieBaseScatteringCoeff * density.y;
+    medium.extinction = medium.rayleighScattering + atmosphere.mieBaseExtinctionCoeff * density.y + atmosphere.ozoneBaseAbsorptionCoeff * ozoneDensity;
+    return medium;
+}
+
+struct AtmosphereSegmentFactors {
+    float3 transmittance;       // 구간 전체의 투과율.
+    float3 weight;              // 구간내의 평균 투과율 * 구간 길이.
+};
+
+// 구간 (segment) 에 대한 투과율과 구간내의 평균 투과율 * 구간 길이를 계산한다.
+AtmosphereSegmentFactors AtmosphereComputeSegmentFactors(float3 extinction, float stepLength) {
+    const float3 tau = extinction * stepLength;
+    AtmosphereSegmentFactors segment;
+    segment.transmittance = exp(-tau);
+
+    // 작은 tau 에서는 (1 - exp(-tau)) / tau 를 테일러 전개하여 상쇄 오차를 줄인다.
+    // 사용하지 않는 전개식도 큰 tau 에서 overflow 하지 않도록 입력을 제한한다.
+    const float smallTauThreshold = 1.0e-3f;
+    const bool3 smallTau = tau < smallTauThreshold;
+    const float3 taylorTau = min(tau, smallTauThreshold);
+    const float3 taylorWeight = stepLength * (1.0f - taylorTau * (0.5f - taylorTau * (1.0f / 6.0f)));
+
+    // 파장별로 분모를 보호하여 진공/길이 0 인 구간에서도 0/0 을 계산하지 않는다.
+    // 나머지 성분은 이미 계산한 투과율을 재사용하여 (1 - T) / extinction 을 구한다.
+    const float3 safeExtinction = float3(smallTau.x ? 1.0f : extinction.x, smallTau.y ? 1.0f : extinction.y, smallTau.z ? 1.0f : extinction.z);
+    const float3 analyticWeight = (1.0f - segment.transmittance) / safeExtinction;
+    segment.weight = float3(smallTau.x ? taylorWeight.x : analyticWeight.x, smallTau.y ? taylorWeight.y : analyticWeight.y, smallTau.z ? taylorWeight.z : analyticWeight.z);
+    return segment;
+}
+
 // r 지점에서 행성 바깥쪽 수직 방향과 지표면 방향 사이 각도의 코사인.
 float AtmosphereHorizonCosine(AtmosphereCommonParams atmosphere, float r) {
     const float groundDelta = (r - atmosphere.groundRadius) * (r + atmosphere.groundRadius);
@@ -49,7 +94,7 @@ float AtmosphereAltitudeAlongRay(AtmosphereCommonParams atmosphere, float r, flo
     const float groundDelta = (r - groundRadius) * (r + groundRadius);
     const float sampleDelta = max(mad(distance, 2.0f * r * mu + distance, groundDelta), 0.0f);
 
-    // Rationalized length(x) - groundRadius preserves low altitudes at planetary scales.
+    // |x| - R_g 를 (|x|^2 - R_g^2) / (|x| + R_g) 로 유리화한다.
     return sampleDelta / (sqrt(groundRadius * groundRadius + sampleDelta) + groundRadius);
 }
 

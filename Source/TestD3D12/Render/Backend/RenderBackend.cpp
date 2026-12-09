@@ -984,7 +984,7 @@ bool RenderBackend::PrepareAtmosphere() {
 
         AtmosphereLightParams &lightParams = reinterpret_cast<CameraConstants *>(cameraConstantBuffer->mappedPtr)->atmosphereLight;
         lightParams.planetCenter = float3(frameSky.planetCenter);
-        lightParams.metersPerUnit = BE1::UnitToMeter(1.0f);
+        lightParams.kmPerUnit = BE1::UnitToKm(1.0f);
         lightParams.groundRadius = params.atmosphere.groundRadius;
         lightParams.topRadius = params.atmosphere.topRadius;
         lightParams.topHorizonDistance = params.atmosphere.topHorizonDistance;
@@ -993,7 +993,18 @@ bool RenderBackend::PrepareAtmosphere() {
     }
 
     AtmosphereSkyViewLUT *skyViewLut = frameSky.skyViewLut.get();
-    if (!skyViewLut || !frameSky.pso) {
+    AtmosphereMultipleScatteringLUT *multipleScatteringLut = frameSky.multipleScatteringLut.get();
+    if (!skyViewLut || !multipleScatteringLut || !frameSky.pso) {
+        return false;
+    }
+
+    // multiple-scattering LUT 를 생성하기 위한 설정을 한다.
+    if (!multipleScatteringLut->SetSettings(frameSky.atmosphereSettings, frameSky.multipleScatteringLUTSettings)) {
+        return false;
+    }
+
+    // multiple-scattering LUT 를 생성한다.
+    if (!renderSystem->GetAtmosphereMultipleScatteringLUTGenerator().Generate(*this, *transmittanceLut, *multipleScatteringLut)) {
         return false;
     }
 
@@ -1003,7 +1014,7 @@ bool RenderBackend::PrepareAtmosphere() {
     }
 
     // sky view LUT 를 생성한다.
-    if (!renderSystem->GetAtmosphereSkyViewLUTGenerator().Generate(*this, *transmittanceLut, *skyViewLut)) {
+    if (!renderSystem->GetAtmosphereSkyViewLUTGenerator().Generate(*this, *transmittanceLut, *multipleScatteringLut, *skyViewLut)) {
         return false;
     }
 

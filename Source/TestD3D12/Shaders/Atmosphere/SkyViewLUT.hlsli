@@ -63,7 +63,7 @@ float3 SampleSkyViewResponse(Texture2D<float4> skyViewLUT, SamplerState linearCl
     return skyViewLUT.SampleLevel(linearClamp, uv, 0.0f).rgb;
 }
 
-// planetUp, viewDir, sunDir 조건에서 single scattering RGB luminance 를 계산한다.
+// planetUp, viewDir, sunDir 조건에서 scattering RGB luminance 를 계산한다.
 // sunIlluminance 는 RGB illuminance (lux), 리턴값은 RGB luminance (cd/m^2) 이다.
 float3 SampleSkyViewLuminance(Texture2D<float4> skyViewLUT, SamplerState linearClamp, AtmosphereSkyViewParams params, float3 planetUp, float3 viewDir, float3 sunDir, float3 sunIlluminance) {
     const float mu = clamp(dot(planetUp, viewDir), -1.0f, 1.0f);

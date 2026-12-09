@@ -19,6 +19,7 @@ class ShaderTemplate;
 class ShaderPipeline;
 class ShaderPipelineBootstrap;
 class AtmosphereTransmittanceLUT;
+class AtmosphereMultipleScatteringLUT;
 class AtmosphereSkyViewLUT;
 
 /*
@@ -40,7 +41,7 @@ public:
     void                            TrackBootstrapPipelines(ShaderPipelineBootstrap &bootstrap) const;
     bool                            IsPipelineReady() const;
 
-    bool                            Generate(RenderBackend &backend, const AtmosphereTransmittanceLUT &transmittanceLut, AtmosphereSkyViewLUT &skyViewLut) const;
+    bool                            Generate(RenderBackend &backend, const AtmosphereTransmittanceLUT &transmittanceLut, const AtmosphereMultipleScatteringLUT &multipleScatteringLut, AtmosphereSkyViewLUT &skyViewLut) const;
 
 private:
     SharedPtr<ShaderTemplate>       shaderTemplate;

@@ -37,6 +37,7 @@ public:
         OpaquePass,
         SkyPass,
         GenAtmosphereTransmittanceLUT,
+        GenAtmosphereMultipleScatteringLUT,
         GenAtmosphereSkyViewLUT,
         SceneSnapshot,
         OceanPass,

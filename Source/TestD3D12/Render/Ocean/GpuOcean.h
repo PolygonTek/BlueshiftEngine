@@ -106,8 +106,8 @@ public:
         BE1::Vec2                   windDirection = BE1::Vec2(1.0f, 0.0f); ///< 바람이 불어오는 방향
         float                       windSpeed = 8.0f;               ///< 해수면 위 10m 풍속 U10 (m/s). Phillips 와 TMA 의 fetch 기반 스펙트럼 및 방향 분포 계산에 사용한다.
         float                       gravity = 9.81f;                ///< 스펙트럼과 분산 관계 계산에 사용하는 중력 가속도 (m/s^2)
-        float                       depth = 20.0f;                  ///< 유한 수심 분산 관계와 TMA 수심 보정에 사용하는 수심 (m)
-        float                       smallWaveDamping = 0.02f;       ///< 짧은 파장을 exp(-k^2 * damping^2) 로 감쇠하는 길이 척도
+        float                       depth = 50.0f;                  ///< 유한 수심 분산 관계와 TMA 수심 보정에 사용하는 수심 (m)
+        float                       smallWaveDamping = 0.03f;       ///< 짧은 파장을 exp(-k^2 * damping^2) 로 감쇠하는 길이 척도
 
         uint32_t                    cascadeCount = 3;               ///< 활성 cascade 개수 [1, MaxCascadeCount]
         CascadeDesc                 cascades[MaxCascadeCount];

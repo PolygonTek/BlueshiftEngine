@@ -35,6 +35,7 @@
 #include "RenderFrameSettings.h"
 #include "Atmosphere/AtmosphereSkyViewLUT.h"
 #include "Atmosphere/AtmosphereTransmittanceLUT.h"
+#include "Atmosphere/AtmosphereMultipleScatteringLUT.h"
 #include "Shadow/ShadowAtlas.h"
 #include "ScreenSpace/ScreenSpaceAOResources.h"
 #include "ScreenSpace/SSRHiZResources.h"
@@ -387,6 +388,7 @@ struct FrameAtmosphereSky {
     RHI::PipelineState *            pso = nullptr;
     AtmosphereSettings              atmosphereSettings;
     AtmosphereTransmittanceLUT::LUTSettings transmittanceLUTSettings;
+    AtmosphereMultipleScatteringLUT::LUTSettings multipleScatteringLUTSettings;
     AtmosphereSkyViewLUT::LUTSettings skyViewLUTSettings;
     BE1::Vec3                       planetCenter = BE1::Vec3::zero; // 행성의 중심 위치.
     float3                          planetUp = float3(0.0f, 0.0f, 0.0f); // 관측 위치의 행성 바깥쪽 월드 공간 단위 방향.
@@ -396,8 +398,9 @@ struct FrameAtmosphereSky {
     BE1::Color3                     sunIlluminance = BE1::Color3::black; // 태양 RGB 조도. LUT 조회 후 적용한다.
     float                           sunChordRadius = 0.0f; // 태양 각반경에 대응하는 단위 구의 현 길이.
     float                           sunLuminanceScale = 0.0f; // 태양광 조도를 원반 휘도로 변환하는 계수. 0 이면 원반을 그리지 않는다.
-    SharedPtr<AtmosphereTransmittanceLUT> transmittanceLut; // 대기가 제거되어도 제출된 프레임은 LUT 를 유지한다.
-    SharedPtr<AtmosphereSkyViewLUT> skyViewLut; // 카메라가 제거되어도 제출된 프레임은 LUT 를 유지한다.
+    SharedPtr<AtmosphereTransmittanceLUT> transmittanceLut;
+    SharedPtr<AtmosphereMultipleScatteringLUT> multipleScatteringLut;
+    SharedPtr<AtmosphereSkyViewLUT> skyViewLut;
     float                           maxSceneLuminance = 65504.0f;
     bool                            applyToDirectionalLight = false;
 };

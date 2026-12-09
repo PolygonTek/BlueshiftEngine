@@ -43,7 +43,7 @@ static SharedPtr<Material> CreateBuoyantMaterial(const char *name, const BE1::Co
     BE1::Str::snPrintf(text, sizeof(text),
         "{ shaderTemplate \"Source/TestD3D12/Shaders/Lit/Lit\" properties { "
         "_BASECOLOR \"0\" baseColorFactor \"%f %f %f 1\" "
-        "_ROUGHNESS \"0\" roughnessFactor \"0\" "
+        "_ROUGHNESS \"0\" roughnessFactor \"0.1\" "
         "_METALLIC \"0\" metallicFactor \"0\" _NORMAL \"0\" } }",
         color.r, color.g, color.b);
     material = materialManager.AllocMaterial(name);
@@ -209,7 +209,7 @@ void SceneOcean::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsWorld)
     fogDesc.baseHeight = oceanDesc.surface.height;
     fogDesc.heightFalloff = 0.08f;
     fogDesc.medium.baseExtinction = 0.001f;
-    fogDesc.medium.scatteringAlbedo = float3(0.45f, 0.5f, 0.55f);
+    fogDesc.medium.scatteringAlbedo = float3(0.76f, 0.88f, 1.0f);
     renderWorld->AddHeightFog(fogDesc);
 }
 
@@ -291,9 +291,11 @@ void SceneOcean::UpdateDirectionalLightDirection() {
 }
 
 #ifdef ENABLE_IMGUI
+enum class ImGuiAtmosphereLUT { Transmittance, MultipleScattering, SkyView };
+
 struct ImGuiAtmospherePreview {
     const FrameAtmosphereSky *sky;
-    bool skyView;
+    ImGuiAtmosphereLUT type;
 };
 
 static void ResolveImGuiAtmospherePreview(const ImDrawList *drawList, const ImDrawCmd *command) {
@@ -305,7 +307,19 @@ static void ResolveImGuiAtmospherePreview(const ImDrawList *drawList, const ImDr
 
     // LUT 는 렌더 스레드에서 생성/교체된다. 캡처된 UI 명령을 실행할 때 조회하여 메인 스레드와의 경쟁을 피한다.
     // sky 는 이 UI 명령과 같은 RenderFrame 에 속하며, 프레임이 끝날 때까지 LUT 의 수명을 유지한다.
-    const RHI::Texture *texture = preview.skyView ? preview.sky->skyViewLut->GetTexture() : (preview.sky->transmittanceLut ? preview.sky->transmittanceLut->GetTexture() : nullptr);
+    const RHI::Texture *texture = nullptr;
+    switch (preview.type) {
+    case ImGuiAtmosphereLUT::Transmittance:
+        texture = preview.sky->transmittanceLut ? preview.sky->transmittanceLut->GetTexture() : nullptr;
+        break;
+    case ImGuiAtmosphereLUT::MultipleScattering:
+        texture = preview.sky->multipleScatteringLut ? preview.sky->multipleScatteringLut->GetTexture() : nullptr;
+        break;
+    case ImGuiAtmosphereLUT::SkyView:
+        texture = preview.sky->skyViewLut ? preview.sky->skyViewLut->GetTexture() : nullptr;
+        break;
+    }
+    // MS 의 A 는 진단용 f_ms 이므로 기존 미리보기처럼 alpha blending 없이 RGB 를 표시한다.
     const uint64_t textureID = texture ? RHI::renderer->GetImGuiTextureID(texture, RHI::ViewID::PrimaryID, 0, false) : 0;
     if (textureID) {
         imageCommand->TexRef = ImTextureRef(static_cast<ImTextureID>(textureID));
@@ -318,10 +332,27 @@ static void EndImGuiAtmospherePreview(const ImDrawList *, const ImDrawCmd *) {
     // 이미지 뒤의 UI 명령과 병합되지 않도록 콜백 경계를 유지한다.
 }
 
-static void DrawImGuiAtmospherePreview(const FrameAtmosphereSky &sky, bool skyView) {
-    const uint32_t width = skyView ? sky.skyViewLUTSettings.width : sky.transmittanceLUTSettings.width;
-    const uint32_t height = skyView ? sky.skyViewLUTSettings.height : sky.transmittanceLUTSettings.height;
-    ImGui::Text("%s: %u x %u", skyView ? "SkyView (unit sunlight)" : "Transmittance", width, height);
+static void DrawImGuiAtmospherePreview(const FrameAtmosphereSky &sky, ImGuiAtmosphereLUT type) {
+    uint32_t width, height;
+    const char *label;
+    switch (type) {
+    case ImGuiAtmosphereLUT::Transmittance:
+        width = sky.transmittanceLUTSettings.width;
+        height = sky.transmittanceLUTSettings.height;
+        label = "Transmittance";
+        break;
+    case ImGuiAtmosphereLUT::MultipleScattering:
+        width = sky.multipleScatteringLUTSettings.width;
+        height = sky.multipleScatteringLUTSettings.height;
+        label = "Multiple scattering (unit sunlight)";
+        break;
+    default:
+        width = sky.skyViewLUTSettings.width;
+        height = sky.skyViewLUTSettings.height;
+        label = "SkyView (unit sunlight)";
+        break;
+    }
+    ImGui::Text("%s: %u x %u", label, width, height);
     const float previewWidth = BE1::Min(ImGui::GetFontSize() * 24.0f, ImGui::GetContentRegionAvail().x);
     if (previewWidth <= 0.0f) {
         return;
@@ -333,7 +364,7 @@ static void DrawImGuiAtmospherePreview(const FrameAtmosphereSky &sky, bool skyVi
         ImDrawList *drawList = ImGui::GetWindowDrawList();
         const ImVec2 end(position.x + size.x, position.y + size.y);
         drawList->AddRectFilled(position, end, IM_COL32(0, 0, 0, 255));
-        ImGuiAtmospherePreview preview{&sky, skyView};
+        ImGuiAtmospherePreview preview{&sky, type};
         // 콜백 데이터는 ImGui 캡처 버퍼로 복사한다. GPU 복사나 렌더 스레드 대기 없이 기존 LUT 를 표시한다.
         drawList->AddCallback(ResolveImGuiAtmospherePreview, &preview, sizeof(preview));
         drawList->AddImage(ImTextureRef(static_cast<ImTextureID>(0)), position, end);
@@ -375,6 +406,11 @@ void SceneOcean::BuildImGuiSkyAtmosphere() {
     };
 
     bool changed = ImGui::Checkbox("Enabled", &settings.enabled);
+    changed |= ImGui::Checkbox("Multiple scattering", &settings.skyViewLUT.multipleScattering);
+    ImGui::SetItemTooltip("Includes light scattered more than once. Turn off to compare with single scattering.");
+    ImGui::SetNextItemWidth(fontSize * 12.0f);
+    changed |= ImGui::ColorEdit3("Ground albedo", atmosphere.groundAlbedo.Ptr(), ImGuiColorEditFlags_Float);
+    ImGui::SetItemTooltip("Linear RGB reflectance of the planet's Lambertian ground, from 0 to 1. Adds reflected sunlight to atmospheric multiple scattering.");
     changed |= ImGui::Checkbox("Apply to directional light", &settings.applyToDirectionalLight);
     ImGui::SetItemTooltip("Applies atmospheric sunlight attenuation and color to ocean and mesh surfaces, height fog, and local fog volumes.");
     changed |= ImGui::Checkbox("Sun disk", &settings.drawSunDisk);
@@ -392,20 +428,20 @@ void SceneOcean::BuildImGuiSkyAtmosphere() {
 
     ImGui::SeparatorText("Advanced atmosphere");
     changed |= slider("Rayleigh scale height", atmosphere.rayleighScaleHeight, 0.1f, 20.0f, "%.2f km",
-        "Altitude increase that reduces molecular density to 1/e of its previous value.", 0.001f);
+        "Altitude increase that reduces molecular density to 1/e of its previous value.");
     changed |= slider("Mie scale height", atmosphere.mieScaleHeight, 0.1f, 10.0f, "%.2f km",
-        "Altitude increase that reduces aerosol density to 1/e of its previous value.", 0.001f);
+        "Altitude increase that reduces aerosol density to 1/e of its previous value.");
     changed |= slider("Mie albedo", atmosphere.mieSingleScatteringAlbedo, 0.01f, 1.0f, "%.3f",
         "Scattering / extinction. At fixed Mie strength, lower values add absorption.");
     changed |= slider("Ozone center height", atmosphere.ozoneLayerCenterHeight, 0.0f, 60.0f, "%.2f km",
-        "Altitude of maximum ozone density.", 0.001f);
+        "Altitude of maximum ozone density.");
     changed |= slider("Ozone half width", atmosphere.ozoneLayerHalfWidth, 0.1f, 40.0f, "%.2f km",
-        "Distance from the layer center to zero density. Changing width also changes the total ozone column.", 0.001f);
-    ImGui::TextWrapped("Ozone strength sets peak absorption; changing the layer width also changes the total ozone amount.");
+        "Distance from the layer center to zero density. Changing width also changes the total ozone column.");
 
     ImGui::SeparatorText("LUT quality");
     struct Resolution { uint32_t width, height; };
     static const Resolution transmittanceSizes[] = {{256, 64}, {256, 128}, {512, 256}};
+    static const Resolution multipleScatteringSizes[] = {{16, 16}, {32, 32}, {64, 64}};
     static const Resolution skyViewSizes[] = {{192, 108}, {384, 216}, {768, 432}};
     const auto resolution = [fontSize](const char *label, uint32_t &width, uint32_t &height, const Resolution (&sizes)[3]) {
         char current[32];
@@ -447,6 +483,10 @@ void SceneOcean::BuildImGuiSkyAtmosphere() {
     };
     changed |= resolution("Transmittance resolution", settings.transmittanceLUT.width, settings.transmittanceLUT.height, transmittanceSizes);
     changed |= samples("Transmittance samples", settings.transmittanceLUT.sampleCount);
+    changed |= resolution("MS resolution", settings.multipleScatteringLUT.width, settings.multipleScatteringLUT.height, multipleScatteringSizes);
+    changed |= samples("MS path samples", settings.multipleScatteringLUT.sampleCount);
+    ImGui::SetItemTooltip("Integration segments along each direction. More samples improve accuracy and increase LUT generation cost.");
+    ImGui::TextDisabled("MS directions: %u", AtmosphereMultipleScatteringDirectionCount);
     changed |= resolution("SkyView resolution", settings.skyViewLUT.width, settings.skyViewLUT.height, skyViewSizes);
     changed |= samples("SkyView samples", settings.skyViewLUT.sampleCount);
 
@@ -464,8 +504,9 @@ void SceneOcean::BuildImGuiSkyAtmosphere() {
             }
         }
         if (sky) {
-            DrawImGuiAtmospherePreview(*sky, false);
-            DrawImGuiAtmospherePreview(*sky, true);
+            DrawImGuiAtmospherePreview(*sky, ImGuiAtmosphereLUT::Transmittance);
+            DrawImGuiAtmospherePreview(*sky, ImGuiAtmosphereLUT::MultipleScattering);
+            DrawImGuiAtmospherePreview(*sky, ImGuiAtmosphereLUT::SkyView);
         } else {
             ImGui::TextDisabled("No active atmosphere sky for this frame.");
         }
