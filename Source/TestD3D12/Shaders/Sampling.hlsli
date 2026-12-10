@@ -6,7 +6,6 @@
 #endif
 
 // Equal-weight 4-tap box sampling pattern.
-// Accumulate HDR samples in float; the unnormalized sum can exceed the FP16 range.
 float3 SampleBox4Tap(Texture2D<float4> texture, float2 uv, float2 offset) {
     float4 d = offset.xyxy * float4(-0.5, -0.5, 0.5, 0.5);
 
@@ -18,8 +17,8 @@ float3 SampleBox4Tap(Texture2D<float4> texture, float2 uv, float2 offset) {
     return color * float(0.25);
 }
 
-// Equal-weight Kawase 4-tap diagonal filter.
-float3 SampleKawase4Tap(Texture2D<float4> texture, float2 uv, float2 offset) {
+// Equal-weight 4-tap diagonal filter.
+float3 SampleDiagonal4Tap(Texture2D<float4> texture, float2 uv, float2 offset) {
     return SampleBox4Tap(texture, uv, offset * 2.0);
 }
 
@@ -75,7 +74,6 @@ half3 SampleJimenez13Tap(Texture2D<float4> texture, float2 uv, float2 offset) {
 
 // 3x3 tent filter.
 // Uses weights [1 2 1; 2 4 2; 1 2 1] normalized by 16.
-// Accumulate HDR samples in float; the unnormalized sum can exceed the FP16 range.
 float3 SampleTent9Tap(Texture2D<float4> texture, float2 uv, float2 offset) {
     float4 d = offset.xyxy * float4(1.0, 1.0, -1.0, 0.0);
 

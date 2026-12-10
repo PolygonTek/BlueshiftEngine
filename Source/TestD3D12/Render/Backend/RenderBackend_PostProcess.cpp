@@ -306,7 +306,8 @@ bool RenderBackend::DispatchFinalPostProcess(bool useToneMapping, bool useBloom)
     const bool useColorGrading = frameSettings.colorGrading;
 
     RHI::Texture *bloomDirtMaskTexture = currentFrameCamera->bloom.bloomDirtMaskTexture;
-    const float bloomIntensity = useBloom ? frameSettings.bloomIntensity : 0.0f;
+    const bool usePyramidBloom = useBloom && frameSettings.bloomMode == RenderBloomMode::Pyramid;
+    const float bloomIntensity = useBloom ? BE1::Math::Pow(2.0f, frameSettings.bloomIntensity) - 1.0f : 0.0f;
     const float bloomDirtIntensity = frameSettings.bloomDirtIntensity;
     const bool useBloomDirtMask = bloomIntensity > 0.0f && bloomDirtMaskTexture && bloomDirtIntensity > 0.0f;
     if (useBloomDirtMask) {
@@ -340,6 +341,11 @@ bool RenderBackend::DispatchFinalPostProcess(bool useToneMapping, bool useBloom)
     }
 
     finalPostProcessParams.bloomIntensity = bloomIntensity;
+    if (usePyramidBloom) {
+        finalPostProcessParams.flags |= FinalPostProcessFlagPyramidBloom;
+        finalPostProcessParams.bloomThreshold = frameSettings.bloomThreshold;
+        finalPostProcessParams.bloomSoftThreshold = frameSettings.bloomSoftThreshold;
+    }
     finalPostProcessParams.bloomDirtIntensity = useBloomDirtMask ? bloomDirtIntensity : 0.0f;
     finalPostProcessParams.bloomDirtUvScale = float2(1.0f, 1.0f);
     if (useBloomDirtMask) {

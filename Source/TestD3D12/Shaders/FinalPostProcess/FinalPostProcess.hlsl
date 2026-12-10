@@ -1,6 +1,7 @@
 #include "../Common.hlsli"
 #include "FinalPostProcessInterop.h"
 #include "ColorGradingInterop.h"
+#include "../Bloom/BloomCommon.hlsli"
 #include "../ToneMapping/ToneMappingInterop.h"
 #include "../ToneMapping/LuminanceInterop.h"
 #include "../ToneMapping/ToneMapOperators.hlsli"
@@ -62,12 +63,19 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
     // 블룸 효과 적용
     if (finalPostProcessParams.bloomIntensity > 0.0) {
         float3 bloomColor = bloomTexture.SampleLevel(linearClampSampler, inputUv, 0).rgb * finalPostProcessParams.bloomIntensity;
+        if ((finalPostProcessParams.flags & FinalPostProcessFlagPyramidBloom) != 0) {
+            // 원본에서 bloom color 성분을 뺀다.
+            float3 extractedColor = ExtractBloomColor(max(hdrColor.rgb, float3(0.0, 0.0, 0.0)), finalPostProcessParams.bloomThreshold, finalPostProcessParams.bloomSoftThreshold);
+            hdrColor.rgb -= extractedColor * finalPostProcessParams.bloomIntensity;
+        }
+        hdrColor.rgb += bloomColor;
+
+        // Dirt 는 별개의 가산 효과로 유지한다.
         if (finalPostProcessParams.bloomDirtIntensity > 0.0) {
             float2 dirtUv = centerOffset * finalPostProcessParams.bloomDirtUvScale + 0.5;
             float3 dirtMask = bloomDirtMaskTexture.SampleLevel(linearClampSampler, dirtUv, 0).rgb;
-            bloomColor += bloomColor * dirtMask * finalPostProcessParams.bloomDirtIntensity;
+            hdrColor.rgb += bloomColor * dirtMask * finalPostProcessParams.bloomDirtIntensity;
         }
-        hdrColor.rgb += bloomColor;
     }
 
     // 화이트 밸런스 적용

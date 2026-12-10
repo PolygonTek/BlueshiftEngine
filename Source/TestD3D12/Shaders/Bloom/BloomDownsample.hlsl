@@ -26,7 +26,7 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
 
     float2 uv = (float2(pixelCoord) + 0.5) * bloomParams.outputTexelSize;
     float2 offset = bloomParams.inputTexelSize * max(bloomParams.radius, 0.0);
-    float3 color = SampleKawase4Tap(inputTexture, uv, offset);
+    float3 color = SampleDiagonal4Tap(inputTexture, uv, offset);
 
     outputTexture[pixelCoord] = float4(float3(max(color, float3(0.0, 0.0, 0.0))), 1.0);
 }

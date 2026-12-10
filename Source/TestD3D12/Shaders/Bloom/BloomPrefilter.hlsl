@@ -1,5 +1,5 @@
 #include "BloomInterop.h"
-#include "../Colors.hlsli"
+#include "BloomCommon.hlsli"
 
 #define COMMON_ROOT_SIGNATURE "RootFlags(0), " \
     "DescriptorTable(SRV(t0), UAV(u0)), " \
@@ -15,30 +15,12 @@ cbuffer BloomCB : register(b0) {
 Texture2D<float4> inputTexture : register(t0);
 RWTexture2D<float4> outputTexture : register(u0);
 
-// Keep HDR thresholding and Karis weights in full precision.
-float3 ApplyBloomThreshold(float3 color) {
-    float threshold = float(bloomParams.threshold);
-    if (threshold <= float(0.0)) {
-        return color;
-    }
-
-    float luminance = GetLuma(color);
-    float contribution = max(luminance - threshold, float(0.0));
-    float softThreshold = float(bloomParams.softThreshold);
-    if (softThreshold > float(0.0)) {
-        float soft = clamp(luminance - threshold + softThreshold, float(0.0), float(2.0) * softThreshold);
-        contribution = max(contribution, soft * soft / max(float(4.0) * softThreshold, float(0.0001)));
-    }
-
-    return color * (contribution / max(luminance, float(0.0001)));
-}
-
-// 컬러 샘플링 후 threshold 를 적용하여 리턴한다, Karis weight 를 함께 얻는다.
+// 컬러 샘플링 후 threshold 를 적용하여 bloom color 를 리턴한다, bloom color 의 Karis weight 도 함께 계산한다.
 float3 SampleBloomPrefilterTap(float2 uv, out float w) {
     float3 color = float3(inputTexture.SampleLevel(linearClampSampler, uv, 0).rgb);
-    color = ApplyBloomThreshold(max(color, float3(0.0, 0.0, 0.0)));
+    color = ExtractBloomColor(max(color, float3(0.0, 0.0, 0.0)), float(bloomParams.threshold), float(bloomParams.softThreshold));
 
-    // Karis average weight reduces firefly-like highlights before the bloom pyramid amplifies them.
+    // Karis weight 를 계산한다.
     float luminance = GetLuma(color);
     w = rcp(luminance + float(1.0));
     return color;

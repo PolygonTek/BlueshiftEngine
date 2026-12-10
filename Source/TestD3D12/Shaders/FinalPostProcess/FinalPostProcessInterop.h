@@ -25,6 +25,7 @@ static const uint FinalPostProcessFlagToneMapping = 1u << 0;
 static const uint FinalPostProcessFlagDithering = 1u << 1;
 static const uint FinalPostProcessFlagColorGrading = 1u << 2;
 static const uint FinalPostProcessFlagHDROutput = 1u << 3;
+static const uint FinalPostProcessFlagPyramidBloom = 1u << 4;
 
 struct FinalPostProcessParams {
     uint2 outputSize;
@@ -43,10 +44,13 @@ struct FinalPostProcessParams {
     float paperWhiteNits;           // Absolute luminance represented by linear 1.0.
     float maxDisplayLinearValue;    // Peak luminance in paper-white-relative linear units.
     GT7ToneMappingParams gt7;
+    float bloomThreshold;
+    float bloomSoftThreshold;
+    float2 padding;
 };
 
 #ifdef __cplusplus
-static_assert(sizeof(FinalPostProcessParams) == 112, "FinalPostProcessParams must match the HLSL constant-buffer layout");
+static_assert(sizeof(FinalPostProcessParams) == 128, "FinalPostProcessParams must match the HLSL constant-buffer layout");
 #endif
 
 #endif // __FINAL_POST_PROCESS_INTEROP_H__

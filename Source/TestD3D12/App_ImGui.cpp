@@ -1580,12 +1580,6 @@ void App::BuildImGuiOverlay() {
                                 r_bloomThreshold.SetFloat(bloomThreshold);
                             }
 
-                            float bloomSoftThreshold = r_bloomSoftThreshold.GetFloat();
-                            ImGui::SetNextItemWidth(fontSize * 12.0f);
-                            if (ImGui::SliderFloat("Bloom soft threshold", &bloomSoftThreshold, r_bloomSoftThreshold.GetMinValue(), r_bloomSoftThreshold.GetMaxValue(), "%.2f")) {
-                                r_bloomSoftThreshold.SetFloat(bloomSoftThreshold);
-                            }
-
                             float bloomIntensity = r_bloomIntensity.GetFloat();
                             ImGui::SetNextItemWidth(fontSize * 12.0f);
                             if (ImGui::SliderFloat("Bloom intensity", &bloomIntensity, r_bloomIntensity.GetMinValue(), r_bloomIntensity.GetMaxValue(), "%.3f")) {
@@ -1607,6 +1601,13 @@ void App::BuildImGuiOverlay() {
                                 "Rotated Grid 5 Tap\0"
                                 "Jimenez 13 Tap\0")) {
                                 r_pyramidBloomPrefilterQuality.SetInteger(pyramidBloomPrefilterQuality);
+                            }
+
+                            int pyramidBloomMipCount = r_pyramidBloomMipCount.GetInteger();
+                            ImGui::SetNextItemWidth(fontSize * 12.0f);
+                            if (ImGui::SliderInt("Bloom mip count", &pyramidBloomMipCount,
+                                static_cast<int>(r_pyramidBloomMipCount.GetMinValue()), static_cast<int>(r_pyramidBloomMipCount.GetMaxValue()), "%d", ImGuiSliderFlags_AlwaysClamp)) {
+                                r_pyramidBloomMipCount.SetInteger(pyramidBloomMipCount);
                             }
 
                             float pyramidBloomScatter = r_pyramidBloomScatter.GetFloat();

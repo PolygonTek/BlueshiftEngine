@@ -34,6 +34,10 @@ public:
 
 private:
     bool                            DispatchPyramidBloom(RenderBackend &backend) const;
+    bool                            DispatchPyramidBloomPrefilterPass(RenderBackend &backend) const;
+    bool                            DispatchPyramidBloomDownsamplePass(RenderBackend &backend, uint32_t outputMipLevel) const;
+    bool                            DispatchPyramidBloomUpsamplePass(RenderBackend &backend, uint32_t outputMipLevel) const;
+
     bool                            DispatchConvolutionBloom(RenderBackend &backend) const;
     bool                            DispatchConvolutionBloomKernelPrepare(RenderBackend &backend) const;
     bool                            DispatchConvolutionBloomScreenPrefilter(RenderBackend &backend) const;
