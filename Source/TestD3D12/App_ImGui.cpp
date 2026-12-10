@@ -1711,11 +1711,15 @@ void App::BuildImGuiOverlay() {
                                     "Square\0"
                                     "Horz Rectangle\0"
                                     "Vert Rectangle\0"
+                                    "Double Slit\0"
                                     "Pentagon\0"
                                     "Hexagon\0"
                                     "Heptagon\0"
                                     "Octagon\0"
-                                    "Circle\0")) {
+                                    "Circle 1\0"
+                                    "Circle 2\0"
+                                    "Pupil\0"
+                                    "Pupil 2\0")) {
                                     app_convolutionBloomAperturePreset.SetInteger(convolutionBloomAperturePreset);
                                 }
 

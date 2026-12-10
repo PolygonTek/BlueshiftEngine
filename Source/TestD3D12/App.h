@@ -60,11 +60,15 @@ public:
         Square,
         HorzRectangle,
         VertRectangle,
+        DoubleSlit,
         Pentagon,
         Hexagon,
         Heptagon,
         Octagon,
-        Circle
+        Circle1,
+        Circle2,
+        Pupil,
+        Pupil2,
     };
 
     static constexpr int            ConvolutionBloomKernelPresetCount = 43;

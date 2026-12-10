@@ -36,7 +36,7 @@ BE1::CVar       app_showFps("app_showFps", "1", BE1::CVar::Flag::Bool, "show FPS
 BE1::CVar       app_showStats("app_showStats", "0", BE1::CVar::Flag::Bool, "show render statistics");
 BE1::CVar       app_convolutionBloomKernelSource("app_convolutionBloomKernelSource", "1", BE1::CVar::Flag::Integer | BE1::CVar::Flag::Archive, "convolution bloom kernel source", static_cast<int>(App::ConvolutionBloomKernelSource::Preset), static_cast<int>(App::ConvolutionBloomKernelSource::GenerateFromAperture));
 BE1::CVar       app_convolutionBloomKernelPreset("app_convolutionBloomKernelPreset", "0", BE1::CVar::Flag::Integer | BE1::CVar::Flag::Archive, "convolution bloom kernel preset", 0, App::ConvolutionBloomKernelPresetCount - 1);
-BE1::CVar       app_convolutionBloomAperturePreset("app_convolutionBloomAperturePreset", "5", BE1::CVar::Flag::Integer | BE1::CVar::Flag::Archive, "convolution bloom aperture preset", static_cast<int>(App::AperturePreset::Triangle), static_cast<int>(App::AperturePreset::Circle));
+BE1::CVar       app_convolutionBloomAperturePreset("app_convolutionBloomAperturePreset", "5", BE1::CVar::Flag::Integer | BE1::CVar::Flag::Archive, "convolution bloom aperture preset", static_cast<int>(App::AperturePreset::Triangle), static_cast<int>(App::AperturePreset::Pupil2));
 
 App             app;
 
@@ -819,6 +819,9 @@ void App::SetConvolutionBloomAperturePreset(App::AperturePreset aperturePreset) 
     case App::AperturePreset::VertRectangle:
         BE1::Str::snPrintf(filename, sizeof(filename), "EngineTextures/Apertures/RectangleVert.png");
         break;
+    case App::AperturePreset::DoubleSlit:
+        BE1::Str::snPrintf(filename, sizeof(filename), "EngineTextures/Apertures/Double Slit.png");
+        break;
     case App::AperturePreset::Pentagon:
         BE1::Str::snPrintf(filename, sizeof(filename), "EngineTextures/Apertures/Pentagon.png");
         break;
@@ -831,8 +834,17 @@ void App::SetConvolutionBloomAperturePreset(App::AperturePreset aperturePreset) 
     case App::AperturePreset::Octagon:
         BE1::Str::snPrintf(filename, sizeof(filename), "EngineTextures/Apertures/Octagon.png");
         break;
-    case App::AperturePreset::Circle:
-        BE1::Str::snPrintf(filename, sizeof(filename), "EngineTextures/Apertures/Circle.png");
+    case App::AperturePreset::Circle1:
+        BE1::Str::snPrintf(filename, sizeof(filename), "EngineTextures/Apertures/Circle 1.png");
+        break;
+    case App::AperturePreset::Circle2:
+        BE1::Str::snPrintf(filename, sizeof(filename), "EngineTextures/Apertures/Circle 2.png");
+        break;
+    case App::AperturePreset::Pupil:
+        BE1::Str::snPrintf(filename, sizeof(filename), "EngineTextures/Apertures/Pupil.png");
+        break;
+    case App::AperturePreset::Pupil2:
+        BE1::Str::snPrintf(filename, sizeof(filename), "EngineTextures/Apertures/Pupil 2.png");
         break;
     default:
         return;
