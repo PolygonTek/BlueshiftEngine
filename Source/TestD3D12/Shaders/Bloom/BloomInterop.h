@@ -34,9 +34,8 @@ struct BloomPrefilterParams {
 
 struct BloomDownsampleParams {
     uint2 outputSize;
-    float2 inputTexelSize;
     float2 outputTexelSize;
-    float radius;
+    float sampleStepUV;
 };
 
 struct BloomUpsampleParams {
@@ -101,7 +100,7 @@ struct ConvolutionBloomApplyDispersionParams {
 
 #ifdef __cplusplus
 static_assert(sizeof(BloomPrefilterParams) == 40, "BloomPrefilterParams must match the HLSL root constants");
-static_assert(sizeof(BloomDownsampleParams) == 28, "BloomDownsampleParams must match the HLSL root constants");
+static_assert(sizeof(BloomDownsampleParams) == 20, "BloomDownsampleParams must match the HLSL root constants");
 static_assert(sizeof(BloomUpsampleParams) == 32, "BloomUpsampleParams must match the HLSL root constants");
 static_assert(sizeof(ConvolutionBloomKernelPrepareParams) == 36, "ConvolutionBloomKernelPrepareParams must match the HLSL root constants");
 static_assert(sizeof(ConvolutionBloomScreenPrepareParams) == 28, "ConvolutionBloomScreenPrepareParams must match the HLSL root constants");

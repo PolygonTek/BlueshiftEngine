@@ -320,37 +320,49 @@ bool RenderBackend::DispatchFinalPostProcess(bool useToneMapping, bool useBloom)
         return false;
     }
 
+    const RenderContext::DisplayOutputSettings &displayOutputSettings = currentContext->GetDisplayOutputSettings();
+    const bool hdrOutput = RHI::SwapChain::IsHDRColorSpace(currentContext->GetSwapChain()->GetColorSpace());
+
     FinalPostProcessParams finalPostProcessParams = {};
     finalPostProcessParams.outputSize = uint2(outputW, outputH);
     finalPostProcessParams.outputTexelSize = float2(1.0f / outputW, 1.0f / outputH);
     finalPostProcessParams.flags = useToneMapping ? FinalPostProcessFlagToneMapping : 0u;
     finalPostProcessParams.toneMappingOperator = frameSettings.toneMappingOperator;
-    const RenderContext::DisplayOutputSettings &displayOutputSettings = currentContext->GetDisplayOutputSettings();
-    const bool hdrOutput = RHI::SwapChain::IsHDRColorSpace(currentContext->GetSwapChain()->GetColorSpace());
     finalPostProcessParams.paperWhiteNits = displayOutputSettings.paperWhiteNits;
     finalPostProcessParams.maxDisplayLinearValue = displayOutputSettings.maxDisplayLinearValue;
-    const float referenceWhiteNits = hdrOutput ? displayOutputSettings.paperWhiteNits : 250.0f;
-    // Use the peak represented by the actual output path, including EDR's linear limit.
-    const float targetNits = hdrOutput ? referenceWhiteNits * displayOutputSettings.maxDisplayLinearValue : 250.0f;
-    if (hdrOutput) {
-        // GT7's published toe/linear parameters require at least a 250-nit target.
-        finalPostProcessParams.toneMappingOperator = targetNits < 250.0f ? ToneMappingOperatorFilmicGT : ToneMappingOperatorGT7;
-    }
-    if (useToneMapping && finalPostProcessParams.toneMappingOperator == ToneMappingOperatorGT7) {
-        InitializeGT7ToneMappingParams(referenceWhiteNits, BE1::Min(targetNits, 10000.0f), finalPostProcessParams.gt7);
+
+    if (useToneMapping) {
+        if (hdrOutput) {
+            // EDR 의 선형 출력 상한을 반영해 현재 출력 경로의 최대 휘도를 구한다.
+            const float targetNits = displayOutputSettings.paperWhiteNits * displayOutputSettings.maxDisplayLinearValue;
+
+            // GT7 원본의 암부와 선형 구간 계수는 목표 휘도가 SDR 기준 흰색 휘도 이상이라고 가정한다.
+            if (targetNits < GT7_SDR_PAPER_WHITE_NITS) {
+                finalPostProcessParams.toneMappingOperator = ToneMappingOperatorFilmicGT;
+            } else {
+                finalPostProcessParams.toneMappingOperator = ToneMappingOperatorGT7;
+                InitializeGT7ToneMappingParams(displayOutputSettings.paperWhiteNits, BE1::Min(targetNits, 10000.0f), finalPostProcessParams.gt7);
+            }
+        } else if (finalPostProcessParams.toneMappingOperator == ToneMappingOperatorGT7) {
+            InitializeGT7ToneMappingParams(GT7_SDR_PAPER_WHITE_NITS, GT7_SDR_PAPER_WHITE_NITS, finalPostProcessParams.gt7);
+        }
     }
 
     finalPostProcessParams.bloomIntensity = bloomIntensity;
+
     if (usePyramidBloom) {
         finalPostProcessParams.flags |= FinalPostProcessFlagPyramidBloom;
         finalPostProcessParams.bloomThreshold = frameSettings.bloomThreshold;
         finalPostProcessParams.bloomSoftThreshold = frameSettings.bloomSoftThreshold;
     }
+
     finalPostProcessParams.bloomDirtIntensity = useBloomDirtMask ? bloomDirtIntensity : 0.0f;
     finalPostProcessParams.bloomDirtUvScale = float2(1.0f, 1.0f);
+
     if (useBloomDirtMask) {
         const float outputAspectRatio = static_cast<float>(outputW) / static_cast<float>(outputH);
         const float dirtAspectRatio = static_cast<float>(bloomDirtMaskTexture->GetWidth()) / static_cast<float>(bloomDirtMaskTexture->GetHeight());
+
         if (outputAspectRatio > dirtAspectRatio) {
             finalPostProcessParams.bloomDirtUvScale.y = dirtAspectRatio / outputAspectRatio;
         } else {
@@ -376,9 +388,11 @@ bool RenderBackend::DispatchFinalPostProcess(bool useToneMapping, bool useBloom)
     if (hdrOutput) {
         finalPostProcessParams.flags |= FinalPostProcessFlagHDROutput;
     }
+
     if (frameSettings.dithering && !hdrOutput) {
         finalPostProcessParams.flags |= FinalPostProcessFlagDithering;
     }
+
     if (useColorGrading) {
         finalPostProcessParams.flags |= FinalPostProcessFlagColorGrading;
     }

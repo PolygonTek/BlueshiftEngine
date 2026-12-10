@@ -48,21 +48,24 @@ private:
     bool                            DispatchConvolutionBloomIFFT(RenderBackend &backend, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer) const;
 
     SharedPtr<ShaderTemplate>       bloomPrefilterShaderTemplate;
-    SharedPtr<ShaderTemplate>       bloomDownsampleShaderTemplate;
+    SharedPtr<ShaderTemplate>       bloomDownsampleHorizontalShaderTemplate;
+    SharedPtr<ShaderTemplate>       bloomDownsampleVerticalShaderTemplate;
     SharedPtr<ShaderTemplate>       bloomUpsampleShaderTemplate;
     SharedPtr<ShaderTemplate>       convolutionBloomScreenPrepareShaderTemplate;
     SharedPtr<ShaderTemplate>       convolutionBloomKernelPrepareShaderTemplate;
     SharedPtr<ShaderTemplate>       convolutionBloomResolveShaderTemplate;
 
     SharedPtr<ShaderPipeline>       bloomPrefilterPipeline;
-    SharedPtr<ShaderPipeline>       bloomDownsamplePipeline;
+    SharedPtr<ShaderPipeline>       bloomDownsampleHorizontalPipeline;
+    SharedPtr<ShaderPipeline>       bloomDownsampleVerticalPipeline;
     SharedPtr<ShaderPipeline>       bloomUpsamplePipeline;
     SharedPtr<ShaderPipeline>       convolutionBloomScreenPreparePipeline;
     SharedPtr<ShaderPipeline>       convolutionBloomKernelPreparePipeline;
     SharedPtr<ShaderPipeline>       convolutionBloomResolvePipeline;
 
     RHI::PipelineState *            frameBloomPrefilterPSO = nullptr;
-    RHI::PipelineState *            frameBloomDownsamplePSO = nullptr;
+    RHI::PipelineState *            frameBloomDownsampleHorizontalPSO = nullptr;
+    RHI::PipelineState *            frameBloomDownsampleVerticalPSO = nullptr;
     RHI::PipelineState *            frameBloomUpsamplePSO = nullptr;
     RHI::PipelineState *            frameConvolutionBloomScreenPreparePSO = nullptr;
     RHI::PipelineState *            frameConvolutionBloomKernelPreparePSO = nullptr;

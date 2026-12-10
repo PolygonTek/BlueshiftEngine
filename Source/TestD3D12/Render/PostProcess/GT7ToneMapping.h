@@ -31,8 +31,8 @@
 #include "Shaders/ToneMapping/ToneMappingInterop.h"
 
 inline void InitializeGT7ToneMappingParams(float referenceWhiteNits, float targetNits, GT7ToneMappingParams &params) {
-    // The published curve parameters assume a target of at least 250 nits.
-    assert(referenceWhiteNits > 0.0f && targetNits >= 250.0f && targetNits <= 10000.0f);
+    // The published curve parameters assume a target at or above GT7's SDR paper white.
+    assert(referenceWhiteNits > 0.0f && targetNits >= GT7_SDR_PAPER_WHITE_NITS && targetNits <= 10000.0f);
 
     constexpr float referenceLuminance = 100.0f;
     constexpr float alpha = 0.25f;

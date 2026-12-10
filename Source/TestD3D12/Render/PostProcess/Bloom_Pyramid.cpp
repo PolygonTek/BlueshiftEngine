@@ -39,9 +39,7 @@ bool Bloom::DispatchPyramidBloom(RenderBackend &backend) const {
         return false;
     }
 
-    // 이후 mip 은 diagonal blur downsample 을 반복한다.
-    RHI::renderer->SetPSO(commandList, frameBloomDownsamplePSO);
-
+    // mip 1 부터 가로 Gaussian 으로 축소한 뒤 같은 해상도에서 세로 Gaussian 을 적용한다.
     for (uint32_t mipLevel = 1; mipLevel < data.bloomMipCount; ++mipLevel) {
         if (!DispatchPyramidBloomDownsamplePass(backend, mipLevel)) {
             RHI::renderer->Barrier(commandList, RHI::Renderer::MakeTextureBarrier(inputColorTexture, RHI::GPUResourceState::ShaderResourceCompute, RHI::GPUResourceState::ShaderResource));
@@ -120,20 +118,31 @@ bool Bloom::DispatchPyramidBloomDownsamplePass(RenderBackend &backend, uint32_t 
 
     BloomDownsampleParams downsampleParams = {};
     downsampleParams.outputSize = uint2(outputWidth, outputHeight);
-    downsampleParams.inputTexelSize = float2(1.0f / inputWidth, 1.0f / inputHeight);
     downsampleParams.outputTexelSize = float2(1.0f / outputWidth, 1.0f / outputHeight);
-    downsampleParams.radius = backend.GetFrameSettings().pyramidBloomDownsampleRadius;
+    const float radius = backend.GetFrameSettings().pyramidBloomDownsampleRadius;
+    downsampleParams.sampleStepUV = (2.0f * radius) / inputWidth;
 
     GpuTiming::ScopedTimer gpuScope(backend.GetGpuTiming(), commandList, GpuTiming::Tag::BloomDownsample);
 
-    RHI::renderer->Barrier(commandList, RHI::Renderer::MakeTextureBarrier(data.bloomDownTexture, RHI::GPUResourceState::ShaderResource, RHI::GPUResourceState::UnorderedAccess, 0, outputMipLevel));
-
+    // bloomUpTexture 를 가로 패스의 임시 출력으로 사용한다.
+    RHI::renderer->SetPSO(commandList, frameBloomDownsampleHorizontalPSO);
+    RHI::renderer->Barrier(commandList, RHI::Renderer::MakeTextureBarrier(data.bloomUpTexture, RHI::GPUResourceState::ShaderResource, RHI::GPUResourceState::UnorderedAccess, 0, outputMipLevel));
     RHI::renderer->SetTexture(commandList, 0, false, data.bloomDownTexture, data.bloomDownMipSRVs[inputMipLevel]);
-    RHI::renderer->SetTexture(commandList, 0, true, data.bloomDownTexture, data.bloomDownMipUAVs[outputMipLevel]);
+    RHI::renderer->SetTexture(commandList, 0, true, data.bloomUpTexture, data.bloomUpMipUAVs[outputMipLevel]);
     RHI::renderer->SetConstants(commandList, 0, &downsampleParams, sizeof(downsampleParams), 0);
 
     const uint32_t threadGroupCountX = BE1::DivCeil(outputWidth, BloomBlockSizeX);
     const uint32_t threadGroupCountY = BE1::DivCeil(outputHeight, BloomBlockSizeY);
+    RHI::renderer->Dispatch(commandList, threadGroupCountX, threadGroupCountY, 1);
+
+    downsampleParams.sampleStepUV = radius * downsampleParams.outputTexelSize.y;
+
+    RHI::renderer->SetPSO(commandList, frameBloomDownsampleVerticalPSO);
+    RHI::renderer->Barrier(commandList, RHI::Renderer::MakeTextureBarrier(data.bloomUpTexture, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::ShaderResource, 0, outputMipLevel));
+    RHI::renderer->Barrier(commandList, RHI::Renderer::MakeTextureBarrier(data.bloomDownTexture, RHI::GPUResourceState::ShaderResource, RHI::GPUResourceState::UnorderedAccess, 0, outputMipLevel));
+    RHI::renderer->SetTexture(commandList, 0, false, data.bloomUpTexture, data.bloomUpMipSRVs[outputMipLevel]);
+    RHI::renderer->SetTexture(commandList, 0, true, data.bloomDownTexture, data.bloomDownMipUAVs[outputMipLevel]);
+    RHI::renderer->SetConstants(commandList, 0, &downsampleParams, sizeof(downsampleParams), 0);
     RHI::renderer->Dispatch(commandList, threadGroupCountX, threadGroupCountY, 1);
 
     RHI::renderer->Barrier(commandList, RHI::Renderer::MakeTextureBarrier(data.bloomDownTexture, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::ShaderResource, 0, outputMipLevel));

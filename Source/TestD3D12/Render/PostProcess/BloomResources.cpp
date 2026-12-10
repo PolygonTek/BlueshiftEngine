@@ -85,13 +85,11 @@ void BloomResources::PreparePyramidFrame(FrameBloom &outBloom) const {
     outBloom.bloomUpTexture = bloomUpTexture;
     outBloom.bloomMipCount = bloomMipCount;
 
-    for (uint32_t mipLevel = 0; mipLevel < RenderBloomDownMaxLevelCount; ++mipLevel) {
+    for (uint32_t mipLevel = 0; mipLevel < RenderPyramidBloomMaxLevelCount; ++mipLevel) {
         outBloom.bloomMipWidths[mipLevel] = bloomMipWidths[mipLevel];
         outBloom.bloomMipHeights[mipLevel] = bloomMipHeights[mipLevel];
         outBloom.bloomDownMipSRVs[mipLevel] = bloomDownMipSRVs[mipLevel];
         outBloom.bloomDownMipUAVs[mipLevel] = bloomDownMipUAVs[mipLevel];
-    }
-    for (uint32_t mipLevel = 0; mipLevel < RenderBloomUpMaxLevelCount; ++mipLevel) {
         outBloom.bloomUpMipSRVs[mipLevel] = bloomUpMipSRVs[mipLevel];
         outBloom.bloomUpMipUAVs[mipLevel] = bloomUpMipUAVs[mipLevel];
     }
@@ -523,7 +521,7 @@ bool BloomResources::CreatePyramidBloomTextures(uint32_t width, uint32_t height,
     uint32_t bloomHeight = height > 1 ? height >> 1 : 1;
     uint32_t levelCount = 0;
 
-    // 1x1 이 될 때까지 몇 개의 bloom down mip 이 필요한지 계산한다. (최대 RenderBloomDownMaxLevelCount)
+    // 1x1 이 될 때까지 몇 개의 bloom down mip 이 필요한지 계산한다. (최대 RenderPyramidBloomMaxLevelCount)
     while (levelCount < requestedBloomMipMaxLevelCount) {
         bloomMipWidths[levelCount] = bloomWidth;
         bloomMipHeights[levelCount] = bloomHeight;
@@ -541,11 +539,8 @@ bool BloomResources::CreatePyramidBloomTextures(uint32_t width, uint32_t height,
         return false;
     }
 
-    const uint32_t bloomDownMipCount = levelCount;
-    const uint32_t bloomUpMipCount = levelCount - 1;
-
     SharedPtr<BE1::Image> bloomDownImage = MakeShared<BE1::Image>();
-    bloomDownImage->Init2DFromMemory(bloomMipWidths[0], bloomMipHeights[0], bloomDownMipCount, bloomImageFormat, BE1::Image::GammaSpace::Linear, nullptr);
+    bloomDownImage->Init2DFromMemory(bloomMipWidths[0], bloomMipHeights[0], levelCount, bloomImageFormat, BE1::Image::GammaSpace::Linear, nullptr);
 
     bloomDownTexture = RHI::renderer->CreateTexture(RHI::TextureType::Texture2D, bloomTextureFlags, std::move(bloomDownImage), RHI::TextureMipInitMode::FromImage, {}, 1, RHI::GPUResourceState::ShaderResource);
     if (!bloomDownTexture) {
@@ -554,9 +549,9 @@ bool BloomResources::CreatePyramidBloomTextures(uint32_t width, uint32_t height,
     }
     RHI::renderer->SetName(bloomDownTexture, "BloomResources::bloomDownTexture");
 
-    // bloomUpTexture 는 upsample pass 의 출력 mip 만 필요하므로 가장 작은 source-only mip 은 만들지 않는다.
+    // 가로 Gaussian 결과를 임시 저장하므로 bloomUpTexture 에도 가장 작은 mip 까지 할당한다.
     SharedPtr<BE1::Image> bloomUpImage = MakeShared<BE1::Image>();
-    bloomUpImage->Init2DFromMemory(bloomMipWidths[0], bloomMipHeights[0], bloomUpMipCount, bloomImageFormat, BE1::Image::GammaSpace::Linear, nullptr);
+    bloomUpImage->Init2DFromMemory(bloomMipWidths[0], bloomMipHeights[0], levelCount, bloomImageFormat, BE1::Image::GammaSpace::Linear, nullptr);
 
     bloomUpTexture = RHI::renderer->CreateTexture(RHI::TextureType::Texture2D, bloomTextureFlags, std::move(bloomUpImage), RHI::TextureMipInitMode::FromImage, {}, 1, RHI::GPUResourceState::ShaderResource);
     if (!bloomUpTexture) {
@@ -584,8 +579,8 @@ bool BloomResources::CreatePyramidBloomTextures(uint32_t width, uint32_t height,
         return true;
     };
 
-    if (!createBloomMipViews(bloomDownTexture, bloomDownMipSRVs, bloomDownMipUAVs, bloomDownMipCount, "bloomDownTexture") ||
-        !createBloomMipViews(bloomUpTexture, bloomUpMipSRVs, bloomUpMipUAVs, bloomUpMipCount, "bloomUpTexture")) {
+    if (!createBloomMipViews(bloomDownTexture, bloomDownMipSRVs, bloomDownMipUAVs, levelCount, "bloomDownTexture") ||
+        !createBloomMipViews(bloomUpTexture, bloomUpMipSRVs, bloomUpMipUAVs, levelCount, "bloomUpTexture")) {
         DestroyPyramidBloomTextures();
         return false;
     }
@@ -606,13 +601,11 @@ void BloomResources::DestroyPyramidBloomTextures() {
         bloomUpTexture = nullptr;
     }
 
-    for (uint32_t mipLevel = 0; mipLevel < RenderBloomDownMaxLevelCount; ++mipLevel) {
+    for (uint32_t mipLevel = 0; mipLevel < RenderPyramidBloomMaxLevelCount; ++mipLevel) {
         bloomDownMipSRVs[mipLevel] = RHI::ViewID::InvalidID;
         bloomDownMipUAVs[mipLevel] = RHI::ViewID::InvalidID;
         bloomMipWidths[mipLevel] = 0;
         bloomMipHeights[mipLevel] = 0;
-    }
-    for (uint32_t mipLevel = 0; mipLevel < RenderBloomUpMaxLevelCount; ++mipLevel) {
         bloomUpMipSRVs[mipLevel] = RHI::ViewID::InvalidID;
         bloomUpMipUAVs[mipLevel] = RHI::ViewID::InvalidID;
     }

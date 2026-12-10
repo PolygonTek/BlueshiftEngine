@@ -260,16 +260,18 @@ void App::BuildImGuiStatsPlotWindow() {
 struct ImGuiTextureViewerEntry {
     char                    label[64] = {};
     const RHI::Texture *    texture = nullptr;
+    uint32_t                viewCount = 0;
 };
 
-static void AddImGuiTextureViewerEntry(ImGuiTextureViewerEntry *entries, int maxEntries, int &entryCount, const char *label, const RHI::Texture *texture) {
-    if (entryCount >= maxEntries || !texture || texture->GetViewCount(RHI::ViewType::SRV) == 0) {
+static void AddImGuiTextureViewerEntry(ImGuiTextureViewerEntry *entries, int maxEntries, int &entryCount, const char *label, const RHI::Texture *texture, uint32_t hiddenTailViews = 0) {
+    if (entryCount >= maxEntries || !texture || texture->GetViewCount(RHI::ViewType::SRV) <= hiddenTailViews) {
         return;
     }
 
     ImGuiTextureViewerEntry &entry = entries[entryCount++];
     BE1::Str::Copynz(entry.label, label, sizeof(entry.label));
     entry.texture = texture;
+    entry.viewCount = texture->GetViewCount(RHI::ViewType::SRV) - hiddenTailViews;
 }
 
 static void AppendImGuiTextureFlagName(char *text, size_t textSize, bool &hasText, RHI::TextureFlag flag) {
@@ -551,7 +553,7 @@ void App::BuildImGuiTextureViewer() {
         AddImGuiTextureViewerEntry(entries, MaxTextureViewerEntries, entryCount, "Normal / Roughness", normalRoughnessTexture);
         AddImGuiTextureViewerEntry(entries, MaxTextureViewerEntries, entryCount, "Post Process Color", renderCamera->GetPostProcessColorTexture());
         AddImGuiTextureViewerEntry(entries, MaxTextureViewerEntries, entryCount, "Bloom Down", renderCamera->GetBloomResources().GetBloomDownTexture());
-        AddImGuiTextureViewerEntry(entries, MaxTextureViewerEntries, entryCount, "Bloom Up", renderCamera->GetBloomResources().GetBloomUpTexture());
+        AddImGuiTextureViewerEntry(entries, MaxTextureViewerEntries, entryCount, "Bloom Up", renderCamera->GetBloomResources().GetBloomUpTexture(), 1);
 
         const SharedPtr<Texture> &bloomDirtMaskTexture = renderCamera->GetBloomResources().GetBloomDirtMaskTexture();
         AddImGuiTextureViewerEntry(entries, MaxTextureViewerEntries, entryCount, "Bloom Dirt Mask", bloomDirtMaskTexture ? bloomDirtMaskTexture->GetReadyRHITexture() : nullptr);
@@ -587,7 +589,7 @@ void App::BuildImGuiTextureViewer() {
 
     const ImGuiTextureViewerEntry &entry = entries[selectedTextureIndex];
     const RHI::Texture *texture = entry.texture;
-    const uint32_t viewCount = texture->GetViewCount(RHI::ViewType::SRV);
+    const uint32_t viewCount = entry.viewCount;
     selectedViewIndex = BE1::Min(BE1::Max(selectedViewIndex, 0), static_cast<int>(viewCount) - 1);
 
     if (viewCount > 1) {
@@ -1786,8 +1788,8 @@ void App::BuildImGuiOverlay() {
                         if (hdrOutput) {
                             const auto &outputSettings = mainRenderContext->GetDisplayOutputSettings();
                             const float targetNits = outputSettings.paperWhiteNits * outputSettings.maxDisplayLinearValue;
-                            ImGui::Text("HDR tone map operator: %s (auto)", targetNits < 250.0f ? "Filmic GT" : "GT7");
-                            ImGui::SetItemTooltip("Uses Filmic GT below 250 nits of output peak luminance, otherwise GT7.");
+                            ImGui::Text("HDR tone map operator: %s (auto)", targetNits < GT7_SDR_PAPER_WHITE_NITS ? "Filmic GT" : "GT7");
+                            ImGui::SetItemTooltip("Uses Filmic GT below %g nits of output peak luminance, otherwise GT7.", GT7_SDR_PAPER_WHITE_NITS);
                         } else {
                             int toneMapOp = BE1::Clamp(r_toneMapOp.GetInteger(), static_cast<int>(ToneMappingOperatorLinear), static_cast<int>(ToneMappingOperatorAgXPunch));
                             ImGui::SetNextItemWidth(fontSize * 12.0f);

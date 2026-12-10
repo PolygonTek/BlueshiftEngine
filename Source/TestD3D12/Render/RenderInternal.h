@@ -291,12 +291,12 @@ struct FrameBloom {
 
     RHI::Texture *                  bloomDownTexture = nullptr;
     RHI::Texture *                  bloomUpTexture = nullptr;
-    uint32_t                        bloomMipWidths[RenderBloomDownMaxLevelCount] = {};
-    uint32_t                        bloomMipHeights[RenderBloomDownMaxLevelCount] = {};
-    RHI::ViewID                     bloomDownMipSRVs[RenderBloomDownMaxLevelCount] = {};
-    RHI::ViewID                     bloomDownMipUAVs[RenderBloomDownMaxLevelCount] = {};
-    RHI::ViewID                     bloomUpMipSRVs[RenderBloomUpMaxLevelCount] = {};
-    RHI::ViewID                     bloomUpMipUAVs[RenderBloomUpMaxLevelCount] = {};
+    uint32_t                        bloomMipWidths[RenderPyramidBloomMaxLevelCount] = {};
+    uint32_t                        bloomMipHeights[RenderPyramidBloomMaxLevelCount] = {};
+    RHI::ViewID                     bloomDownMipSRVs[RenderPyramidBloomMaxLevelCount] = {};
+    RHI::ViewID                     bloomDownMipUAVs[RenderPyramidBloomMaxLevelCount] = {};
+    RHI::ViewID                     bloomUpMipSRVs[RenderPyramidBloomMaxLevelCount] = {};
+    RHI::ViewID                     bloomUpMipUAVs[RenderPyramidBloomMaxLevelCount] = {};
     uint32_t                        bloomMipCount = 0;
 
     uint32_t                        fftBloomSize = 0;

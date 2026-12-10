@@ -21,8 +21,7 @@ class Texture;
 struct FrameBloom;
 struct RenderFrameSettings;
 
-static constexpr int RenderBloomDownMaxLevelCount = 8;
-static constexpr int RenderBloomUpMaxLevelCount = RenderBloomDownMaxLevelCount - 1;
+static constexpr int RenderPyramidBloomMaxLevelCount = 8;
 static constexpr int RenderConvolutionBloomMaxMipLevelCount = 16;
 
 class BloomResources {
@@ -104,12 +103,12 @@ private:
 
     RHI::Texture *              bloomDownTexture = nullptr;
     RHI::Texture *              bloomUpTexture = nullptr;
-    uint32_t                    bloomMipWidths[RenderBloomDownMaxLevelCount] = {};
-    uint32_t                    bloomMipHeights[RenderBloomDownMaxLevelCount] = {};
-    RHI::ViewID                 bloomDownMipSRVs[RenderBloomDownMaxLevelCount] = {};
-    RHI::ViewID                 bloomDownMipUAVs[RenderBloomDownMaxLevelCount] = {};
-    RHI::ViewID                 bloomUpMipSRVs[RenderBloomUpMaxLevelCount] = {};
-    RHI::ViewID                 bloomUpMipUAVs[RenderBloomUpMaxLevelCount] = {};
+    uint32_t                    bloomMipWidths[RenderPyramidBloomMaxLevelCount] = {};
+    uint32_t                    bloomMipHeights[RenderPyramidBloomMaxLevelCount] = {};
+    RHI::ViewID                 bloomDownMipSRVs[RenderPyramidBloomMaxLevelCount] = {};
+    RHI::ViewID                 bloomDownMipUAVs[RenderPyramidBloomMaxLevelCount] = {};
+    RHI::ViewID                 bloomUpMipSRVs[RenderPyramidBloomMaxLevelCount] = {};
+    RHI::ViewID                 bloomUpMipUAVs[RenderPyramidBloomMaxLevelCount] = {};
     uint32_t                    bloomMipCount = 0;
     uint32_t                    bloomMipMaxLevelCount = 0;
     SharedPtr<Texture>          bloomDirtMaskTexture;

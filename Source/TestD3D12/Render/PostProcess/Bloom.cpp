@@ -27,14 +27,16 @@ void Bloom::Init() {
     const RHI::ShaderModel computeShaderModel = RHI::Renderer::MinimumShaderModel();
 
     bloomPrefilterShaderTemplate = shaderTemplateManager.CreateComputeShaderTemplate("_bloomPrefilterShader", computeShaderModel, "Bloom/BloomPrefilter.hlsl", baseDir);
-    bloomDownsampleShaderTemplate = shaderTemplateManager.CreateComputeShaderTemplate("_bloomDownsampleShader", computeShaderModel, "Bloom/BloomDownsample.hlsl", baseDir);
+    bloomDownsampleHorizontalShaderTemplate = shaderTemplateManager.CreateComputeShaderTemplate("_bloomDownsampleHorizontalShader", computeShaderModel, "Bloom/BloomDownsample.hlsl", baseDir, "CSHorizontal");
+    bloomDownsampleVerticalShaderTemplate = shaderTemplateManager.CreateComputeShaderTemplate("_bloomDownsampleVerticalShader", computeShaderModel, "Bloom/BloomDownsample.hlsl", baseDir, "CSVertical");
     bloomUpsampleShaderTemplate = shaderTemplateManager.CreateComputeShaderTemplate("_bloomUpsampleShader", computeShaderModel, "Bloom/BloomUpsample.hlsl", baseDir);
     convolutionBloomScreenPrepareShaderTemplate = shaderTemplateManager.CreateComputeShaderTemplate("_convolutionBloomScreenPrepareShader", computeShaderModel, "Bloom/ConvolutionBloomScreenPrepare.hlsl", baseDir);
     convolutionBloomKernelPrepareShaderTemplate = shaderTemplateManager.CreateComputeShaderTemplate("_convolutionBloomKernelPrepareShader", computeShaderModel, "Bloom/ConvolutionBloomKernelPrepare.hlsl", baseDir);
     convolutionBloomResolveShaderTemplate = shaderTemplateManager.CreateComputeShaderTemplate("_convolutionBloomResolveShader", computeShaderModel, "Bloom/ConvolutionBloomResolve.hlsl", baseDir);
 
     bloomPrefilterPipeline = shaderPipelineCache.GetComputePipeline(bloomPrefilterShaderTemplate, {}, true);
-    bloomDownsamplePipeline = shaderPipelineCache.GetComputePipeline(bloomDownsampleShaderTemplate, {}, true);
+    bloomDownsampleHorizontalPipeline = shaderPipelineCache.GetComputePipeline(bloomDownsampleHorizontalShaderTemplate, {}, true);
+    bloomDownsampleVerticalPipeline = shaderPipelineCache.GetComputePipeline(bloomDownsampleVerticalShaderTemplate, {}, true);
     bloomUpsamplePipeline = shaderPipelineCache.GetComputePipeline(bloomUpsampleShaderTemplate, {}, true);
     convolutionBloomScreenPreparePipeline = shaderPipelineCache.GetComputePipeline(convolutionBloomScreenPrepareShaderTemplate, {}, true);
     convolutionBloomKernelPreparePipeline = shaderPipelineCache.GetComputePipeline(convolutionBloomKernelPrepareShaderTemplate, {}, true);
@@ -43,21 +45,24 @@ void Bloom::Init() {
 
 void Bloom::Shutdown() {
     bloomPrefilterShaderTemplate.reset();
-    bloomDownsampleShaderTemplate.reset();
+    bloomDownsampleHorizontalShaderTemplate.reset();
+    bloomDownsampleVerticalShaderTemplate.reset();
     bloomUpsampleShaderTemplate.reset();
     convolutionBloomScreenPrepareShaderTemplate.reset();
     convolutionBloomKernelPrepareShaderTemplate.reset();
     convolutionBloomResolveShaderTemplate.reset();
 
     bloomPrefilterPipeline.reset();
-    bloomDownsamplePipeline.reset();
+    bloomDownsampleHorizontalPipeline.reset();
+    bloomDownsampleVerticalPipeline.reset();
     bloomUpsamplePipeline.reset();
     convolutionBloomScreenPreparePipeline.reset();
     convolutionBloomKernelPreparePipeline.reset();
     convolutionBloomResolvePipeline.reset();
 
     frameBloomPrefilterPSO = nullptr;
-    frameBloomDownsamplePSO = nullptr;
+    frameBloomDownsampleHorizontalPSO = nullptr;
+    frameBloomDownsampleVerticalPSO = nullptr;
     frameBloomUpsamplePSO = nullptr;
     frameConvolutionBloomScreenPreparePSO = nullptr;
     frameConvolutionBloomKernelPreparePSO = nullptr;
@@ -68,7 +73,8 @@ void Bloom::TrackBootstrapPipelines(ShaderPipelineBootstrap &bootstrap) const {
     static constexpr char groupName[] = "Bloom";
 
     bootstrap.TrackPipeline(groupName, bloomPrefilterPipeline);
-    bootstrap.TrackPipeline(groupName, bloomDownsamplePipeline);
+    bootstrap.TrackPipeline(groupName, bloomDownsampleHorizontalPipeline);
+    bootstrap.TrackPipeline(groupName, bloomDownsampleVerticalPipeline);
     bootstrap.TrackPipeline(groupName, bloomUpsamplePipeline);
     bootstrap.TrackPipeline(groupName, convolutionBloomScreenPreparePipeline);
     bootstrap.TrackPipeline(groupName, convolutionBloomKernelPreparePipeline);
@@ -77,7 +83,8 @@ void Bloom::TrackBootstrapPipelines(ShaderPipelineBootstrap &bootstrap) const {
 
 void Bloom::UpdateFramePSOs() {
     frameBloomPrefilterPSO = ShaderPipeline::GetReadyPSO(bloomPrefilterPipeline);
-    frameBloomDownsamplePSO = ShaderPipeline::GetReadyPSO(bloomDownsamplePipeline);
+    frameBloomDownsampleHorizontalPSO = ShaderPipeline::GetReadyPSO(bloomDownsampleHorizontalPipeline);
+    frameBloomDownsampleVerticalPSO = ShaderPipeline::GetReadyPSO(bloomDownsampleVerticalPipeline);
     frameBloomUpsamplePSO = ShaderPipeline::GetReadyPSO(bloomUpsamplePipeline);
     frameConvolutionBloomScreenPreparePSO = ShaderPipeline::GetReadyPSO(convolutionBloomScreenPreparePipeline);
     frameConvolutionBloomKernelPreparePSO = ShaderPipeline::GetReadyPSO(convolutionBloomKernelPreparePipeline);
@@ -92,7 +99,7 @@ bool Bloom::Dispatch(RenderBackend &backend) const {
     const RenderBloomMode bloomMode = renderFrameSettings.bloomMode;
     switch (bloomMode) {
     case RenderBloomMode::Pyramid:
-        if (!frameBloomPrefilterPSO || !frameBloomDownsamplePSO || !frameBloomUpsamplePSO) {
+        if (!frameBloomPrefilterPSO || !frameBloomDownsampleHorizontalPSO || !frameBloomDownsampleVerticalPSO || !frameBloomUpsamplePSO) {
             return false;
         }
         return DispatchPyramidBloom(backend);

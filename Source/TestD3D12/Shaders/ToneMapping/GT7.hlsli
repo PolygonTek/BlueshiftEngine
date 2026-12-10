@@ -80,8 +80,8 @@ float3 GT7ICtCpToRGB(float3 ictcp) {
 }
 
 // Exposed nonnegative linear Rec.709 in, display-linear Rec.709 out.
-// SDR and HDR share the same operator; input/output scales preserve the engine's
-// paper-white convention. Display encoding remains in the existing output pass.
+// The CPU supplies the input and output scales for the active display mode.
+// The output pass handles display encoding.
 float3 ToneMapGT7(float3 color, GT7ToneMappingParams params) {
     float3 rgb = REC709toREC2020(max(color, 0.0)) * params.inputScale;
     float3 originalICtCp = GT7RGBToICtCp(rgb);
