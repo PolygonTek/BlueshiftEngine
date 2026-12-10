@@ -170,6 +170,26 @@ float3 ToneMapPBRNeutral(float3 color) {
     return lerp(color, float3(newPeak, newPeak, newPeak), g);
 }
 
+// Stephen Hill 의 ACES RRT/ODT 근사. 입력과 출력은 모두 선형 Rec.709 RGB 다.
+// https://github.com/TheRealMJP/BakingLab/blob/master/BakingLab/ACES.hlsl
+float3 ToneMapACESFitted(float3 color) {
+    const float3x3 inputMatrix = {
+        0.59719, 0.35458, 0.04823,
+        0.07600, 0.90834, 0.01566,
+        0.02840, 0.13383, 0.83777
+    };
+    const float3x3 outputMatrix = {
+         1.60475, -0.53108, -0.07367,
+        -0.10208,  1.10813, -0.00605,
+        -0.00327, -0.07276,  1.07602
+    };
+
+    float3 v = clamp(mul(inputMatrix, color), 0.0, 100.0);
+    float3 numerator = v * (v + 0.0245786) - 0.000090537;
+    float3 denominator = v * (0.983729 * v + 0.4329510) + 0.238081;
+    return saturate(mul(outputMatrix, numerator / denominator));
+}
+
 float3 ToneMap(float3 color, uint toneMappingOperator, float maxDisplayLinearValue) {
     switch (toneMappingOperator) {
     case ToneMappingOperatorLinear:
@@ -198,6 +218,8 @@ float3 ToneMap(float3 color, uint toneMappingOperator, float maxDisplayLinearVal
         return ToneMapAgX(color, AgXLookNone);
     case ToneMappingOperatorAgXPunch:
         return ToneMapAgX(color, AgXLookPunchy);
+    case ToneMappingOperatorACESFitted:
+        return ToneMapACESFitted(color);
     case ToneMappingOperatorFilmicACES:
     default:
         return ToneMapFilmicACES(color);

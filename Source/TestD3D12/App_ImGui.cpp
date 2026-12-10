@@ -1791,7 +1791,7 @@ void App::BuildImGuiOverlay() {
                             ImGui::Text("HDR tone map operator: %s (auto)", targetNits < GT7_SDR_PAPER_WHITE_NITS ? "Filmic GT" : "GT7");
                             ImGui::SetItemTooltip("Uses Filmic GT below %g nits of output peak luminance, otherwise GT7.", GT7_SDR_PAPER_WHITE_NITS);
                         } else {
-                            int toneMapOp = BE1::Clamp(r_toneMapOp.GetInteger(), static_cast<int>(ToneMappingOperatorLinear), static_cast<int>(ToneMappingOperatorAgXPunch));
+                            int toneMapOp = BE1::Clamp(r_toneMapOp.GetInteger(), static_cast<int>(ToneMappingOperatorLinear), static_cast<int>(ToneMappingOperatorACESFitted));
                             ImGui::SetNextItemWidth(fontSize * 12.0f);
                             if (ImGui::Combo("Tone map operator", &toneMapOp,
                                 "Linear\0"
@@ -1808,7 +1808,8 @@ void App::BuildImGuiOverlay() {
                                 "GT7\0"
                                 "PBR Neutral\0"
                                 "AgX\0"
-                                "AgXPunch\0\0")) {
+                                "AgXPunch\0"
+                                "ACESFitted\0\0")) {
                                 r_toneMapOp.SetInteger(toneMapOp);
                             }
                         }

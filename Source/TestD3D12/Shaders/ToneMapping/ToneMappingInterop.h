@@ -32,6 +32,7 @@ static const uint ToneMappingOperatorGT7 = 11;
 static const uint ToneMappingOperatorPBRNeutral = 12;
 static const uint ToneMappingOperatorAgX = 13;
 static const uint ToneMappingOperatorAgXPunch = 14;
+static const uint ToneMappingOperatorACESFitted = 15;
 
 // GT7 원본이 SDR 흰색으로 가정한 휘도.
 #define GT7_SDR_PAPER_WHITE_NITS 250.0f
