@@ -91,6 +91,7 @@ void SceneMatrix::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsWorld
     renderWorld->SetSkyboxRotation(envLightDesc.axis);
 
     directionalLight.type = RenderLight::Type::Directional;
+    directionalLight.atmosphereRole = RenderLight::AtmosphereRole::Sun;
     directionalLight.flags = RenderLight::Flag::CastShadows | RenderLight::Flag::CastVolumetricShadows;
     directionalLight.linearColor = BE1::Color3::white;
     directionalLight.intensity = 5.0f;

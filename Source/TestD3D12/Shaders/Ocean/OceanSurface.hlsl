@@ -170,21 +170,47 @@ OceanMainPSOutput PSMain(PSInput input, bool isFrontFace : SV_IsFrontFace) {
     }
 #endif
 #endif
-    // 직접광의 대기 투과율과 shadow 는 한 번만 평가하고 물 내부색, 파도 마루 산란, 정반사와 거품에 공유한다.
-    const bool directionalLightEnabled = (cameraConstants.flags & ShaderCameraFlagUseDirectionalLight) != 0u;
-    float3 L = 0.0f;
-    float NdotL = 0.0f;
-    float3 lightIntensityRGB = 0.0f;
-    if (directionalLightEnabled) {
-        L = -frameConstants.directionalLight.direction;
-        NdotL = saturate(dot(normal, L));
-        const ShadowVisibility shadowVisibility = SampleDirectionalShadowVisibility((uint2)input.position.xy, input.worldPos);
-        lightIntensityRGB = frameConstants.directionalLight.intensityRGB * GetAtmosphericLightTransmittance(input.worldPos, L) * shadowVisibility;
-    }
-    const float3 diffuseLightIntensityRGB = lightIntensityRGB * Fd_Lambert();
+    // 광원별 투과율과 그림자를 한 번만 평가해 물 내부색, foam, 파도 마루 산란과 정반사에 공유한다.
+    float3 waterBodyLighting = 0.0f;
+    float3 foamDirectLighting = 0.0f;
+    float3 crestLighting = 0.0f;
+    float3 specularLighting = 0.0f;
 
-    // 물 내부색은 평균 수면으로 들어오는 빛으로 조명하며 굴절의 흡수 종착색에도 같은 값을 사용한다.
-    float3 waterBodyLighting = diffuseLightIntensityRGB * saturate(L.z);
+    [loop]
+    for (uint i = 0; i < cameraConstants.GetDirectionalLightCount(); ++i) {
+        const ShaderDirectionalLight light = cameraConstants.directionalLights[i];
+        const float3 L = -light.direction;
+        const float NdotL = saturate(dot(normal, L));
+        const ShadowVisibility shadow = i == cameraConstants.csmDirectionalLightIndex ? SampleDirectionalShadowVisibility((uint2)input.position.xy, input.worldPos) : 1.0f;
+        const float3 lightIntensityRGB = GetDirectionalLightIlluminance(light, input.worldPos) * shadow;
+        const float3 diffuse = lightIntensityRGB * Fd_Lambert();
+
+        // 물 내부색은 평균 수면으로 들어오는 빛으로 조명하며 굴절의 흡수 종착색에도 같은 값을 사용한다.
+        waterBodyLighting += diffuse * saturate(L.z);
+        foamDirectLighting += diffuse * NdotL;
+
+        // 얇은 파도 마루를 통과한 직접광은 광원이 시선 반대편에 있을수록 강하게 보인다.
+        const float backLight = saturate(dot(V, -L));
+        crestLighting += lightIntensityRGB * (backLight * backLight);
+
+        if (NdotL > 0.0f) {
+            const float3 halfVectorUnnormalized = L + V;
+            const float halfVectorLengthSquared = dot(halfVectorUnnormalized, halfVectorUnnormalized);
+
+            if (halfVectorLengthSquared > FLT_MIN) {
+                const float3 H = halfVectorUnnormalized * rsqrt(halfVectorLengthSquared);
+                const float NdotH = saturate(dot(normal, H));
+                const float VdotH = saturate(dot(V, H));
+                const float linearRoughness = specularRoughness * specularRoughness;
+                const float distribution = D_GGX(NdotH, linearRoughness);
+                const float visibility = G_SmithGGXCorrelated(max(NdotV, 1e-4f), NdotL, linearRoughness);
+                const float lightFresnel = oceanSurfaceParams.fresnelF0 + (1.0f - oceanSurfaceParams.fresnelF0) * Pow5(1.0f - VdotH);
+                const float lightSpecular = distribution * visibility * lightFresnel * NdotL;
+
+                specularLighting += lightIntensityRGB * lightSpecular;
+            }
+        }
+    }
 #ifdef INDIRECT_LIGHTING
     waterBodyLighting += SampleOceanDiffuseLighting(float3(0.0f, 0.0f, 1.0f));
 #endif
@@ -202,33 +228,10 @@ OceanMainPSOutput PSMain(PSInput input, bool isFrontFace : SV_IsFrontFace) {
     }
     float3 color = lerp(transmission, reflection, fresnel);
 
-    if (directionalLightEnabled) {
-        // 얇은 파도 마루를 통과한 직접광은 광원이 시선 반대편에 있을수록 강하게 보인다.
-        const float normalizedCrestHeight = saturate((input.worldPos.z - oceanSurfaceParams.surfaceHeight) / oceanSurfaceParams.scatterHeight);
-        const float crestScatter = normalizedCrestHeight * normalizedCrestHeight;
-        const float backLight = saturate(dot(V, -L));
-        const float scatterPhase = backLight * backLight;
-        const float scatterAmount = (1.0f - fresnel) * crestScatter * scatterPhase;
-        const float3 relativeScatter = oceanSurfaceParams.scatterColor * (1.0f - oceanSurfaceParams.waterColor);
-        color += lightIntensityRGB * relativeScatter * scatterAmount;
-        
-        if (NdotL > 0.0f) {
-            const float3 halfVectorUnnormalized = L + V;
-            const float halfVectorLengthSquared = dot(halfVectorUnnormalized, halfVectorUnnormalized);
-            if (halfVectorLengthSquared > FLT_MIN) {
-                const float3 H = halfVectorUnnormalized * rsqrt(halfVectorLengthSquared);
-                const float NdotH = saturate(dot(normal, H));
-                const float VdotH = saturate(dot(V, H));
-                const float linearRoughness = specularRoughness * specularRoughness;
-                const float distribution = D_GGX(NdotH, linearRoughness);
-                const float visibility = G_SmithGGXCorrelated(max(NdotV, 1e-4f), NdotL, linearRoughness);
-                const float sunFresnel = oceanSurfaceParams.fresnelF0 + (1.0f - oceanSurfaceParams.fresnelF0) * Pow5(1.0f - VdotH);
-                const float sunSpecular = distribution * visibility * sunFresnel * NdotL;
-
-                color += lightIntensityRGB * sunSpecular;
-            }
-        }
-    }
+    const float normalizedCrestHeight = saturate((input.worldPos.z - oceanSurfaceParams.surfaceHeight) / oceanSurfaceParams.scatterHeight);
+    const float crestScatter = normalizedCrestHeight * normalizedCrestHeight;
+    const float3 relativeScatter = oceanSurfaceParams.scatterColor * (1.0f - oceanSurfaceParams.waterColor);
+    color += specularLighting + crestLighting * relativeScatter * ((1.0f - fresnel) * crestScatter);
 
     // 낮은 history 값이 넓은 회색 막처럼 보이지 않도록 cascade 합성 결과의 대비를 높인다.
     float foam = smoothstep(0.0f, 1.0f, 1.0f - foamComplement);
@@ -242,7 +245,7 @@ OceanMainPSOutput PSMain(PSInput input, bool isFrontFace : SV_IsFrontFace) {
     // 거품은 수면 normal 을 따르는 diffuse 재질로 조명한다. 거품이 없으면 환경광 샘플링을 생략한다.
     [branch]
     if (foam > 0.0f) {
-        float3 foamLighting = diffuseLightIntensityRGB * NdotL;
+        float3 foamLighting = foamDirectLighting;
 #ifdef INDIRECT_LIGHTING
         foamLighting += SampleOceanDiffuseLighting(normal);
 #endif

@@ -40,7 +40,8 @@ public:
 
 private:
 #ifdef ENABLE_IMGUI
-    void                            BuildImGuiSkyAtmosphere();
+    void                        BuildImGuiSkyAtmosphere();
+    void                        BuildImGuiDirectionalLight(const char *label, GameLight &light, float &azimuth, float &elevation);
 #endif
     static constexpr uint32_t   BuoyantShapeCount = 4;
     static constexpr uint32_t   BuoyantVariantsPerShape = 3;
@@ -54,18 +55,18 @@ private:
     };
 
     void                        DrawBuoyancyPontoons() const;
-    void                        UpdateDirectionalLightDirection();
 
     RenderWorld *               renderWorld = nullptr;
     SharedPtr<Mesh>             buoyantMeshes[BuoyantShapeCount];
     SharedPtr<Material>         buoyantMaterials[BuoyantObjectCount];
     BuoyantObject               buoyantObjects[BuoyantObjectCount];
     OceanSurface::Desc          oceanDesc;
-    GameLight                   directionalLight;
-
-    float                       directionalLightAzimuth = 145.0f;
-    float                       directionalLightElevation = 35.0f;
-    bool                        directionalLightEnabled = true;
+    GameLight                   sunLight;
+    GameLight                   moonLight;
+    float                       sunAzimuth = 190.0f;
+    float                       sunElevation = 48.0f;
+    float                       moonAzimuth = 140.0f;
+    float                       moonElevation = 15.0f;
     bool                        showPontoons = false;
     bool                        oceanAdded = false;
     bool                        envLightAdded = false;

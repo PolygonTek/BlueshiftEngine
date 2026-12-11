@@ -33,6 +33,7 @@ bool GameLight::SetEnabled(RenderWorld *renderWorld, bool enabled) {
 
     RenderLight::Desc desc;
     desc.type = type;
+    desc.atmosphereRole = atmosphereRole;
     desc.flags = flags;
     desc.layer = layer;
     desc.origin = origin;

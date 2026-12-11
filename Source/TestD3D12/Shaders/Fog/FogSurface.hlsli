@@ -28,16 +28,19 @@ float4 FogSampleScene(float2 rasterUV, float depth, bool useVolumetricFog, bool 
         const float endDepth = min(depth, maxFogDepth);
 
         if (endDepth > startDepth) {
-            float3 directionalRadiance = (cameraConstants.flags & ShaderCameraFlagUseDirectionalLight) ? frameConstants.directionalLight.intensityRGB : float3(0, 0, 0);
+            float3 directionalInscattering = 0.0f;
             [branch]
-            if (cameraConstants.atmosphereLight.transmittanceLutTextureIndex != 0u && any(directionalRadiance > 0.0f) && hfogParams.medium.baseExtinction > 0.0f && any(hfogParams.medium.scatteringAlbedo > 0.0f)) {
-                // 해석적 적분은 구간 전체에 같은 입사광을 사용하므로, 구간 시작점의 대기 투과율로 근사한다.
-                // 직교 투영에서도 픽셀별 광선 시작 위치를 반영한다.
+            if (hfogParams.medium.baseExtinction > 0.0f && any(hfogParams.medium.scatteringAlbedo > 0.0f)) {
+                // 구간 전체의 입사광을 시작점에서 근사한다. 직교 투영에서는 픽셀별 시작점을 사용한다.
                 const float3 viewPos = ReconstructViewPosition(rasterUV, startDepth, cameraConstants.uvToViewScaleBiasXY, cameraConstants.IsOrthogonal());
                 const float3 worldPos = cameraConstants.cameraOrigin + mul(viewPos, (float3x3)cameraConstants.viewRotation);
-                directionalRadiance *= GetAtmosphericLightTransmittance(worldPos, -frameConstants.directionalLight.direction);
+                [loop]
+                for (uint i = 0; i < cameraConstants.GetDirectionalLightCount(); ++i) {
+                    const ShaderDirectionalLight light = cameraConstants.directionalLights[i];
+                    directionalInscattering += GetDirectionalLightIlluminance(light, worldPos) * HenyeyGreensteinPhase(dot(light.direction, -ray.direction), cameraConstants.fogAnisotropy);
+                }
             }
-            const float4 farFog = HeightFogIntegrate(ray, startDepth, endDepth, cameraConstants, directionalRadiance, frameConstants.directionalLight.direction);
+            const float4 farFog = HeightFogIntegrate(ray, startDepth, endDepth, cameraConstants, directionalInscattering);
             scatteringTransmittance = float4(scatteringTransmittance.rgb + scatteringTransmittance.a * farFog.rgb, scatteringTransmittance.a * farFog.a);
         }
     }

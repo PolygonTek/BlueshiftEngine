@@ -9,12 +9,11 @@
 // hitsGround == false) mu = 1 → mu_h(r) 
 // hitsGround == true ) mu = mu_h(r) → -1
 // cosPhi = [-1, 1]
-// U 는 태양과 같은 방위각에서 반대 방위각으로 갈수록 증가한다.
+// U 는 천체와 같은 방위각에서 반대 방위각으로 갈수록 증가한다.
 // V 는 천정 방향에서 지평선을 거쳐 행성 중심 방향으로 갈수록 증가한다.
 // hitsGround 가 false 면 V 의 위쪽 절반, true 면 아래쪽 절반을 사용한다.
-float2 SkyViewLUTUV(AtmosphereSkyViewParams params, float mu, float cosPhi, bool hitsGround) {
+float SkyViewLUTCoordV(AtmosphereSkyRenderParams params, float mu, bool hitsGround) {
     const float alpha = acos(clamp(mu, -1.0f, 1.0f));
-    const float qX = sqrt(saturate((1.0f - cosPhi) * 0.5f));
     float qY = hitsGround
         ? sqrt(saturate((alpha - params.horizonAngle) * params.groundAngleRcp))
         : 1.0f - sqrt(saturate(1.0f - alpha * params.horizonAngleRcp));
@@ -26,14 +25,10 @@ float2 SkyViewLUTUV(AtmosphereSkyViewParams params, float mu, float cosPhi, bool
     }
 
     // 양 끝값이 첫 번째와 마지막 texel 의 중심에 대응하도록 좌표를 조정한다.
-    const float u = 0.5f * params.skyViewLut.sizeRcp.x + qX * (1.0f - params.skyViewLut.sizeRcp.x);
-
     // hitsGround == false 면, 윗쪽 절반, true 면, 아래쪽 절반 영역을 사용하도록 v 를 계산한다.
-    const float vMin = (hitsGround ? 0.5f : 0.0f) + 0.5f * params.skyViewLut.sizeRcp.y;
-    const float vMax = (hitsGround ? 1.0f : 0.5f) - 0.5f * params.skyViewLut.sizeRcp.y;
-    const float v = clamp(lerp(vMin, vMax, qY), vMin, vMax);
-
-    return float2(u, v);
+    const float vMin = (hitsGround ? 0.5f : 0.0f) + 0.5f * params.skyViewSizeRcp.y;
+    const float vMax = (hitsGround ? 1.0f : 0.5f) - 0.5f * params.skyViewSizeRcp.y;
+    return clamp(lerp(vMin, vMax, qY), vMin, vMax);
 }
 
 // 비선형 매핑의 texel x, y 정수 좌표를 mu, cosPhi 로 변환한다.
@@ -56,28 +51,21 @@ float2 SkyViewLUTMuCosPhi(AtmosphereSkyViewParams params, uint2 texelCoord, out 
     return float2(mu, cosPhi);
 }
 
-// mu, cosPhi, hitsGround 로 단위 태양광에 대한 세 대표 파장의 response (L_sky(λ) / E_sun(λ)) (단위: 1/sr) 를 LUT 에서 조회한다.
-// LUT 에는 대표 파장별 (680/550/440 nm) response 가 r, g, b 채널에 저장되어 있다.
-float3 SampleSkyViewResponse(Texture2D<float4> skyViewLUT, SamplerState linearClamp, AtmosphereSkyViewParams params, float mu, float cosPhi, bool hitsGround) {
-    const float2 uv = SkyViewLUTUV(params, mu, cosPhi, hitsGround);
-    return skyViewLUT.SampleLevel(linearClamp, uv, 0.0f).rgb;
-}
+// 같은 관측점에서 두 천체의 V 좌표는 같고, U 는 각 천체와의 방위각 차이로 결정된다.
+float3 SampleSkyViewLuminance(Texture2D<float4> skyViewLUT, SamplerState linearClamp, AtmosphereSkyRenderParams params, AtmosphereDiskLight light, float3 viewHorizontal, float v) {
+    const float mu_s = clamp(dot(params.planetUp, light.direction), -1.0f, 1.0f);
+    const float3 lightHorizontal = light.direction - mu_s * params.planetUp;
+    const float lengthProduct2 = dot(viewHorizontal, viewHorizontal) * dot(lightHorizontal, lightHorizontal);
 
-// planetUp, viewDir, sunDir 조건에서 scattering RGB luminance 를 계산한다.
-// sunIlluminance 는 RGB illuminance (lux), 리턴값은 RGB luminance (cd/m^2) 이다.
-float3 SampleSkyViewLuminance(Texture2D<float4> skyViewLUT, SamplerState linearClamp, AtmosphereSkyViewParams params, float3 planetUp, float3 viewDir, float3 sunDir, float3 sunIlluminance) {
-    const float mu = clamp(dot(planetUp, viewDir), -1.0f, 1.0f);
-    const float mu_s = clamp(dot(planetUp, sunDir), -1.0f, 1.0f);
-    const float3 viewHorizontal = viewDir - mu * planetUp; // viewDir 의 수평 성분
-    const float3 sunHorizontal = sunDir - mu_s * planetUp; // sunDir 의 수평 성분
-    const float lengthProduct2 = dot(viewHorizontal, viewHorizontal) * dot(sunHorizontal, sunHorizontal);
+    // 시선이나 광원이 수직 방향이면 방위각이 결과에 영향을 주지 않으므로 cosPhi = 1 을 사용한다.
+    const float cosPhi = lengthProduct2 > 0.0f ? clamp(dot(viewHorizontal, lightHorizontal) * rsqrt(lengthProduct2), -1.0f, 1.0f) : 1.0f;
+    const float qX = sqrt(saturate((1.0f - cosPhi) * 0.5f));
 
-    // viewDir 이나 sunDir 이 수직 방향이라면, 방위각이 결과에 영향을 주지 않으므로 아무값이나 선택해도 된다. 여기서는 LUT u = 0 이 되는 cosPhi = 1 을 선택한다.
-    const float cosPhi = lengthProduct2 > 0.0f ? clamp(dot(viewHorizontal, sunHorizontal) * rsqrt(lengthProduct2), -1.0f, 1.0f) : 1.0f;
-    const bool hitsGround = mu < 0.0f && mu <= params.horizonCosine;
+    // 양 끝값이 첫 번째와 마지막 texel 의 중심에 대응하도록 좌표를 조정한다.
+    const float u = 0.5f * params.skyViewSizeRcp.x + qX * (1.0f - params.skyViewSizeRcp.x);
 
-    // 대표 파장별 응답을 RGB 각 채널의 유효 응답으로 근사하여 sun RGB illuminance 에 곱한다.
-    return sunIlluminance * SampleSkyViewResponse(skyViewLUT, linearClamp, params, mu, cosPhi, hitsGround);
+    // 세 대표 파장의 단위 조도당 응답 (1/sr) 에 RGB 조도 (lux) 를 곱해 휘도 (cd/m^2) 로 변환한다.
+    return light.illuminance * skyViewLUT.SampleLevel(linearClamp, float2(u, v), 0.0f).rgb;
 }
 
 #endif

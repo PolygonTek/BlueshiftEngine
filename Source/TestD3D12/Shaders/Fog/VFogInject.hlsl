@@ -320,21 +320,23 @@ void AccumulateVFogSceneLighting(VFogFroxelSample sample, float2 centerRayXY, in
         media.sourceExtinction.rgb += media.scatteringCoeff * FogEvaluateEnvironmentScatteringRadiance(environmentSHBands, cameraConstants.fogAnisotropy);
     }
 
-    const bool useDirectionalLight = (cameraConstants.flags & ShaderCameraFlagUseDirectionalLight) != 0;
     const bool useShadows = (vfogLightingParams.flags & VFogFlagShadows) != 0;
 
     ShadowSamplingContext shadowSampling = InitShadowSamplingContext(sample.pixelCoord);
 
-    // Directional 라이트의 산란 source 누적
-    if (useDirectionalLight && any(frameConstants.directionalLight.intensityRGB > 0.0f)) {
-        // 매질과 같은 샘플 위치에서 태양광의 대기 감쇠와 행성 차폐를 적용한다.
-        const float3 directionalRadiance = frameConstants.directionalLight.intensityRGB * GetAtmosphericLightTransmittance(sample.worldPos, -frameConstants.directionalLight.direction);
+    // 각 방향광을 매질 위치에서 감쇠시키고 CSM 소유 광원에만 지형 그림자를 적용한다.
+    [loop]
+    for (uint i = 0; i < cameraConstants.GetDirectionalLightCount(); ++i) {
+        const ShaderDirectionalLight light = cameraConstants.directionalLights[i];
         [branch]
-        if (any(directionalRadiance > 0.0f)) {
-            const uint requiredShadowFlags = ShaderLightFlagCastShadows | ShaderLightFlagCastVolumetricShadows;
-            const bool castVolumetricShadows = (frameConstants.directionalLight.flags & requiredShadowFlags) == requiredShadowFlags;
-            const float shadow = useShadows && castVolumetricShadows ? SampleDirectionalShadowVisibility(shadowSampling, sample.worldPos) : 1.0f;
-            VFogAccumulateScatteringSource(directionalRadiance, shadow, dot(frameConstants.directionalLight.direction, wo), media);
+        if (any(light.intensityRGB > 0.0f)) {
+            const float3 directionalRadiance = GetDirectionalLightIlluminance(light, sample.worldPos);
+            [branch]
+            if (any(directionalRadiance > 0.0f)) {
+                const bool shadowed = useShadows && i == cameraConstants.csmDirectionalLightIndex && (light.flags & ShaderLightFlagCastVolumetricShadows) != 0;
+                const float shadow = shadowed ? SampleDirectionalShadowVisibility(shadowSampling, sample.worldPos) : 1.0f;
+                VFogAccumulateScatteringSource(directionalRadiance, shadow, dot(light.direction, wo), media);
+            }
         }
     }
 

@@ -54,6 +54,11 @@ static SharedPtr<Material> CreateBuoyantMaterial(const char *name, const BE1::Co
     return material;
 }
 
+// UI 에서는 천체가 있는 방향을 나타내고 axis[0] 은 빛이 진행하는 방향이다.
+static BE1::Mat3 CelestialLightAxis(float azimuth, float elevation) {
+    return BE1::Angles(0.0f, elevation, azimuth + 180.0f).ToMat3();
+}
+
 void SceneOcean::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsWorld) {
     this->renderWorld = renderWorld;
 
@@ -65,15 +70,19 @@ void SceneOcean::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsWorld)
     app.SetCameraPitchYaw(15, 160);
     app.SetCameraDistance(80.0f);
 
-    directionalLight.type = RenderLight::Type::Directional;
-    directionalLight.flags = RenderLight::Flag::CastShadows | RenderLight::Flag::CastVolumetricShadows;
-    directionalLight.linearColor = BE1::Color3::white;
-    directionalLight.intensity = 5.0f;
-    directionalLightEnabled = true;
-    directionalLightElevation = 48;
-    directionalLightAzimuth = 190;
-    UpdateDirectionalLightDirection();
-    directionalLightEnabled = directionalLight.SetEnabled(renderWorld, directionalLightEnabled);
+    sunLight.type = RenderLight::Type::Directional;
+    sunLight.atmosphereRole = RenderLight::AtmosphereRole::Sun;
+    sunLight.flags = RenderLight::Flag::CastShadows | RenderLight::Flag::CastVolumetricShadows;
+    sunLight.linearColor = BE1::Color3::white;
+    sunLight.intensity = 5.0f;
+    sunLight.axis = CelestialLightAxis(sunAzimuth, sunElevation);
+    sunLight.SetEnabled(renderWorld, true);
+
+    moonLight.type = RenderLight::Type::Directional;
+    moonLight.atmosphereRole = RenderLight::AtmosphereRole::Moon;
+    moonLight.flags = RenderLight::Flag::CastShadows | RenderLight::Flag::CastVolumetricShadows;
+    moonLight.intensity = 0.01f;
+    moonLight.axis = CelestialLightAxis(moonAzimuth, moonElevation);
 
     renderWorld->AddSkyAtmosphere(SkyAtmosphere::Desc());
 
@@ -217,7 +226,8 @@ void SceneOcean::Shutdown() {
     if (renderWorld) {
         renderWorld->ClearScene();
     }
-    directionalLight.renderLightHandle = -1;
+    sunLight.renderLightHandle = -1;
+    moonLight.renderLightHandle = -1;
     envLightAdded = false;
     oceanAdded = false;
 
@@ -285,17 +295,13 @@ void SceneOcean::DrawBuoyancyPontoons() const {
     renderWorld->SetDebugColor(BE1::Color4::zero, BE1::Color4::zero);
 }
 
-void SceneOcean::UpdateDirectionalLightDirection() {
-    // UI 에서는 태양이 있는 방향을 나타내지만 axis[0] 은 빛이 진행하는 방향이다.
-    directionalLight.axis = BE1::Angles(0.0f, directionalLightElevation, directionalLightAzimuth + 180.0f).ToMat3();
-}
-
 #ifdef ENABLE_IMGUI
 enum class ImGuiAtmosphereLUT { Transmittance, MultipleScattering, SkyView };
 
 struct ImGuiAtmospherePreview {
     const FrameAtmosphereSky *sky;
     ImGuiAtmosphereLUT type;
+    uint32_t lightIndex;
 };
 
 static void ResolveImGuiAtmospherePreview(const ImDrawList *drawList, const ImDrawCmd *command) {
@@ -316,7 +322,7 @@ static void ResolveImGuiAtmospherePreview(const ImDrawList *drawList, const ImDr
         texture = preview.sky->multipleScatteringLut ? preview.sky->multipleScatteringLut->GetTexture() : nullptr;
         break;
     case ImGuiAtmosphereLUT::SkyView:
-        texture = preview.sky->skyViewLut ? preview.sky->skyViewLut->GetTexture() : nullptr;
+        texture = preview.sky->atmosphereLights[preview.lightIndex].skyViewLut ? preview.sky->atmosphereLights[preview.lightIndex].skyViewLut->GetTexture() : nullptr;
         break;
     }
     // MS 의 A 는 진단용 f_ms 이므로 기존 미리보기처럼 alpha blending 없이 RGB 를 표시한다.
@@ -332,7 +338,7 @@ static void EndImGuiAtmospherePreview(const ImDrawList *, const ImDrawCmd *) {
     // 이미지 뒤의 UI 명령과 병합되지 않도록 콜백 경계를 유지한다.
 }
 
-static void DrawImGuiAtmospherePreview(const FrameAtmosphereSky &sky, ImGuiAtmosphereLUT type) {
+static void DrawImGuiAtmospherePreview(const FrameAtmosphereSky &sky, ImGuiAtmosphereLUT type, uint32_t lightIndex = AtmosphereSunIndex) {
     uint32_t width, height;
     const char *label;
     switch (type) {
@@ -349,7 +355,7 @@ static void DrawImGuiAtmospherePreview(const FrameAtmosphereSky &sky, ImGuiAtmos
     default:
         width = sky.skyViewLUTSettings.width;
         height = sky.skyViewLUTSettings.height;
-        label = "SkyView (unit sunlight)";
+        label = lightIndex == AtmosphereSunIndex ? "SkyView (unit sunlight)" : "SkyView (unit moonlight)";
         break;
     }
     ImGui::Text("%s: %u x %u", label, width, height);
@@ -364,7 +370,7 @@ static void DrawImGuiAtmospherePreview(const FrameAtmosphereSky &sky, ImGuiAtmos
         ImDrawList *drawList = ImGui::GetWindowDrawList();
         const ImVec2 end(position.x + size.x, position.y + size.y);
         drawList->AddRectFilled(position, end, IM_COL32(0, 0, 0, 255));
-        ImGuiAtmospherePreview preview{&sky, type};
+        ImGuiAtmospherePreview preview{&sky, type, lightIndex};
         // 콜백 데이터는 ImGui 캡처 버퍼로 복사한다. GPU 복사나 렌더 스레드 대기 없이 기존 LUT 를 표시한다.
         drawList->AddCallback(ResolveImGuiAtmospherePreview, &preview, sizeof(preview));
         drawList->AddImage(ImTextureRef(static_cast<ImTextureID>(0)), position, end);
@@ -406,23 +412,31 @@ void SceneOcean::BuildImGuiSkyAtmosphere() {
     };
 
     bool changed = ImGui::Checkbox("Enabled", &settings.enabled);
-    changed |= ImGui::Checkbox("Multiple scattering", &settings.skyViewLUT.multipleScattering);
+    changed |= ImGui::Checkbox("Sun multiple scattering", &settings.skyViewLUT.multipleScattering);
     ImGui::SetItemTooltip("Includes light scattered more than once. Turn off to compare with single scattering.");
     ImGui::SetNextItemWidth(fontSize * 12.0f);
     changed |= ImGui::ColorEdit3("Ground albedo", atmosphere.groundAlbedo.Ptr(), ImGuiColorEditFlags_Float);
     ImGui::SetItemTooltip("Linear RGB reflectance of the planet's Lambertian ground, from 0 to 1. Adds reflected sunlight to atmospheric multiple scattering.");
     changed |= ImGui::Checkbox("Apply to directional light", &settings.applyToDirectionalLight);
-    ImGui::SetItemTooltip("Applies atmospheric sunlight attenuation and color to ocean and mesh surfaces, height fog, and local fog volumes.");
+    ImGui::SetItemTooltip("Applies atmospheric attenuation to sunlight and moonlight on ocean and mesh surfaces, height fog, and local fog volumes.");
     changed |= ImGui::Checkbox("Sun disk", &settings.drawSunDisk);
-    changed |= slider("Sun angular radius", settings.sunAngularRadius, 0.05f, 2.0f, "%.3f deg",
+    changed |= slider("Sun disk angular radius", settings.sunDiskAngularRadius, 0.05f, 2.0f, "%.3f deg",
         "Apparent radius of the sun. A larger disk has lower surface brightness at the same illuminance.", toDegrees);
+    changed |= slider("Sun disk EV", settings.sunDiskExposureEV, -16.0f, 16.0f, "%.2f EV",
+        "Adjusts the sun disk brightness before bloom and tone mapping. +1 EV doubles its luminance. Scene lighting uses the light's illuminance.");
+
+    changed |= ImGui::Checkbox("Moon disk", &settings.drawMoonDisk);
+    changed |= slider("Moon disk angular radius", settings.moonDiskAngularRadius, 0.05f, 2.0f, "%.3f deg",
+        "Apparent radius of the moon. A larger disk has lower surface brightness at the same illuminance.", toDegrees);
+    changed |= slider("Moon disk EV", settings.moonDiskExposureEV, -16.0f, 16.0f, "%.2f EV",
+        "Adjusts the moon disk brightness before bloom and tone mapping. +1 EV doubles its luminance. Scene lighting uses the light's illuminance.");
 
     changed |= strength("Rayleigh strength", atmosphere.rayleighBaseScatteringCoeff, defaultAtmosphere.rayleighBaseScatteringCoeff, 4.0f,
         "Scales the default RGB molecular scattering coefficients. 1x restores the Earth reference spectrum.");
     changed |= strength("Mie strength", atmosphere.mieBaseScatteringCoeff, defaultAtmosphere.mieBaseScatteringCoeff, 10.0f,
         "Scales the default aerosol scattering coefficients. Higher values increase haze and attenuation.");
     changed |= slider("Mie phase g", atmosphere.miePhaseG, 0.0f, 0.95f, "%.3f",
-        "Higher values concentrate scattering toward the sun.");
+        "Higher values concentrate scattering toward each light source.");
     changed |= strength("Ozone strength", atmosphere.ozoneBaseAbsorptionCoeff, defaultAtmosphere.ozoneBaseAbsorptionCoeff, 3.0f,
         "Scales ozone absorption. 0 disables ozone; 1x is 300 DU with the default layer profile.");
 
@@ -499,19 +513,79 @@ void SceneOcean::BuildImGuiSkyAtmosphere() {
         const FrameAtmosphereSky *sky = nullptr;
         for (uint32_t i = 0; i < frame->NumFrameCameras(); ++i) {
             const FrameCamera &camera = frame->GetFrameCameras()[i];
-            if (!camera.is2D && camera.atmosphereSky.skyViewLut && camera.atmosphereSky.transmittanceLut && camera.atmosphereSky.pso) {
+            if (!camera.is2D && camera.atmosphereSky.transmittanceLut && camera.atmosphereSky.pso) {
                 sky = &camera.atmosphereSky;
             }
         }
         if (sky) {
             DrawImGuiAtmospherePreview(*sky, ImGuiAtmosphereLUT::Transmittance);
-            DrawImGuiAtmospherePreview(*sky, ImGuiAtmosphereLUT::MultipleScattering);
-            DrawImGuiAtmospherePreview(*sky, ImGuiAtmosphereLUT::SkyView);
+            if (sky->multipleScatteringLut) {
+                DrawImGuiAtmospherePreview(*sky, ImGuiAtmosphereLUT::MultipleScattering);
+            }
+            for (uint32_t lightIndex = 0; lightIndex < AtmosphereMaxLights; ++lightIndex) {
+                if (sky->atmosphereLights[lightIndex].skyViewLut) {
+                    DrawImGuiAtmospherePreview(*sky, ImGuiAtmosphereLUT::SkyView, lightIndex);
+                }
+            }
         } else {
             ImGui::TextDisabled("No active atmosphere sky for this frame.");
         }
         ImGui::TreePop();
     }
+    ImGui::PopID();
+}
+
+void SceneOcean::BuildImGuiDirectionalLight(const char *label, GameLight &light, float &azimuth, float &elevation) {
+    ImGui::SeparatorText(label);
+    ImGui::PushID(label);
+    bool enabled = light.renderLightHandle >= 0;
+
+    if (ImGui::Checkbox("Enabled", &enabled)) {
+        enabled = light.SetEnabled(renderWorld, enabled);
+    }
+
+    ImGui::BeginDisabled(!enabled);
+    ImGui::TextDisabled("Azimuth: 0 = +X, 90 = +Y; Elevation: 0 = horizon");
+
+    const float itemWidth = ImGui::GetFontSize() * 17.0f;
+    bool directionChanged = false;
+    bool lightingChanged = false;
+
+    ImGui::SetNextItemWidth(itemWidth);
+    directionChanged |= ImGui::SliderFloat("Azimuth", &azimuth, 0.0f, 360.0f, "%.1f deg");
+
+    ImGui::SetNextItemWidth(itemWidth);
+    directionChanged |= ImGui::SliderFloat("Elevation", &elevation, -90.0f, 90.0f, "%.1f deg");
+
+    ImGui::SetNextItemWidth(itemWidth);
+    lightingChanged |= ImGui::ColorEdit3("Color", light.linearColor.Ptr(), ImGuiColorEditFlags_Float);
+
+    ImGui::SetNextItemWidth(itemWidth);
+    if (ImGui::DragFloat("Illuminance", &light.intensity, BE1::Max(light.intensity * 0.01f, 0.01f), 0.0f, 200000.0f, "%.3f lux", ImGuiSliderFlags_AlwaysClamp)) {
+        lightingChanged = true;
+    }
+
+    if (light.renderLightHandle >= 0) {
+        if (directionChanged) {
+            light.axis = CelestialLightAxis(azimuth, elevation);
+            renderWorld->UpdateRenderLightTransform(light.renderLightHandle, light.origin, light.axis);
+        }
+
+        if (lightingChanged) {
+            renderWorld->UpdateRenderLightLighting(light.renderLightHandle, light.linearColor, light.intensity);
+        }
+    }
+
+    bool shadows = BE1::HasFlag(light.flags, RenderLight::Flag::CastShadows);
+    if (ImGui::Checkbox("Cast shadows", &shadows)) {
+        if (shadows) {
+            light.flags |= RenderLight::Flag::CastShadows;
+        } else {
+            light.flags &= ~RenderLight::Flag::CastShadows;
+        }
+        renderWorld->UpdateRenderLightFlags(light.renderLightHandle, light.flags);
+    }
+    ImGui::EndDisabled();
     ImGui::PopID();
 }
 
@@ -947,46 +1021,8 @@ void SceneOcean::BuildImGui() {
 
     BuildImGuiSkyAtmosphere();
 
-    ImGui::Separator();
-    ImGui::TextUnformatted("Directional Light");
-
-    if (ImGui::Checkbox("Enabled##OceanDirectionalLight", &directionalLightEnabled)) {
-        directionalLightEnabled = directionalLight.SetEnabled(renderWorld, directionalLightEnabled);
-    }
-
-    ImGui::BeginDisabled(!directionalLightEnabled);
-    ImGui::TextDisabled("Azimuth: 0 = +X, 90 = +Y; Elevation: 0 = horizon");
-
-    const float directionalLightItemWidth = fontSize * 17.0f;
-    bool directionChanged = false;
-    bool lightingChanged = false;
-
-    ImGui::SetNextItemWidth(directionalLightItemWidth);
-    directionChanged |= ImGui::SliderFloat("Azimuth##OceanDirectionalLight", &directionalLightAzimuth, 0.0f, 360.0f, "%.1f deg");
-
-    ImGui::SetNextItemWidth(directionalLightItemWidth);
-    directionChanged |= ImGui::SliderFloat("Elevation##OceanDirectionalLight", &directionalLightElevation, -90.0f, 90.0f, "%.1f deg");
-
-    ImGui::SetNextItemWidth(directionalLightItemWidth);
-    lightingChanged |= ImGui::ColorEdit3("Color##OceanDirectionalLight", directionalLight.linearColor.Ptr(), ImGuiColorEditFlags_Float);
-
-    ImGui::SetNextItemWidth(directionalLightItemWidth);
-    if (ImGui::DragFloat("Illuminance##OceanDirectionalLight", &directionalLight.intensity, BE1::Max(directionalLight.intensity * 0.01f, 0.01f), 0.0f, 200000.0f, "%.3f lux", ImGuiSliderFlags_AlwaysClamp)) {
-        lightingChanged = true;
-    }
-
-    if (directionalLight.renderLightHandle >= 0) {
-        if (directionChanged) {
-            UpdateDirectionalLightDirection();
-            renderWorld->UpdateRenderLightTransform(directionalLight.renderLightHandle, directionalLight.origin, directionalLight.axis);
-        }
-
-        if (lightingChanged) {
-            renderWorld->UpdateRenderLightLighting(directionalLight.renderLightHandle, directionalLight.linearColor, directionalLight.intensity);
-        }
-    }
-
-    ImGui::EndDisabled();
+    BuildImGuiDirectionalLight("Sun", sunLight, sunAzimuth, sunElevation);
+    BuildImGuiDirectionalLight("Moon", moonLight, moonAzimuth, moonElevation);
 
     if (const EnvironmentLight *envLight = renderWorld ? renderWorld->GetEnvironmentLight() : nullptr) {
         const EnvironmentLight::Desc &currentDesc = envLight->GetDesc();

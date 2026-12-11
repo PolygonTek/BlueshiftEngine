@@ -384,6 +384,15 @@ struct FrameFog {
     FrameVolumetricFog              volumetric;
 };
 
+struct FrameAtmosphereLight {
+    BE1::Vec3                       direction = BE1::Vec3::zero; // 천체를 향하는 월드 공간 단위 방향.
+    BE1::Color3                     illuminance = BE1::Color3::black;
+    float                           zenithCosine = 1.0f; // 관측 위치의 up 과 광원 방향의 내적.
+    float                           chordRadius = 0.0f; // 단위 구에서 원반 각반경에 대응하는 현 길이.
+    float                           luminanceScale = 0.0f;
+    SharedPtr<AtmosphereSkyViewLUT> skyViewLut;
+};
+
 struct FrameAtmosphereSky {
     RHI::PipelineState *            pso = nullptr;
     AtmosphereSettings              atmosphereSettings;
@@ -392,15 +401,11 @@ struct FrameAtmosphereSky {
     AtmosphereSkyViewLUT::LUTSettings skyViewLUTSettings;
     BE1::Vec3                       planetCenter = BE1::Vec3::zero; // 행성의 중심 위치.
     float3                          planetUp = float3(0.0f, 0.0f, 0.0f); // 관측 위치의 행성 바깥쪽 월드 공간 단위 방향.
-    float                           viewRadius = 0.0f; // 관측 위치에서 행성 중심까지의 거리 (m).
-    float                           sunZenithCosine = 1.0f; // 관측 위치의 행성 바깥쪽 수직 방향과 태양 방향의 내적.
-    BE1::Vec3                       sunDirection = BE1::Vec3::zero; // 태양을 향하는 월드 공간 단위 방향. 평행광이므로 위치와 무관하다.
-    BE1::Color3                     sunIlluminance = BE1::Color3::black; // 태양 RGB 조도. LUT 조회 후 적용한다.
-    float                           sunChordRadius = 0.0f; // 태양 각반경에 대응하는 단위 구의 현 길이.
-    float                           sunLuminanceScale = 0.0f; // 태양광 조도를 원반 휘도로 변환하는 계수. 0 이면 원반을 그리지 않는다.
+    float                           viewRadius = 0.0f; // 관측 위치에서 행성 중심까지의 거리 (km).
+    FrameAtmosphereLight            atmosphereLights[AtmosphereMaxLights];
+    uint32_t                        atmosphereLightMask = 0;
     SharedPtr<AtmosphereTransmittanceLUT> transmittanceLut;
     SharedPtr<AtmosphereMultipleScatteringLUT> multipleScatteringLut;
-    SharedPtr<AtmosphereSkyViewLUT> skyViewLut;
     float                           maxSceneLuminance = 65504.0f;
     bool                            applyToDirectionalLight = false;
 };
@@ -453,11 +458,14 @@ struct FrameCamera {
     uint32_t                        envLightSpecularPrefilteredCubeMapMipCount = 0;
     SharedPtr<RHI::Buffer>          envLightRadianceSHCoefficients; // GPU fence 대기 후 FrameCamera 가 소멸될 때까지 베이크 결과를 유지한다.
 
-    uint32_t                        maxFrameLocalLights = 0;
-    uint32_t                        numFrameLocalLights = 0;
-    const FrameLight **             frameLocalLights = nullptr;     // 카메라에 보이는 local light 포인터 배열
+    uint32_t                        numFrameDirectionalLights = 0;
+    const FrameLight *              frameDirectionalLights[ShaderMaxDirectionalLightsPerView]; // Sun, Moon, then ordinary lights in descending lux.
+    uint32_t                        csmDirectionalLightIndex = ShaderMaxDirectionalLightsPerView; // CSM 광원의 카메라 슬롯. CSM 이 없으면 배열 범위 밖의 값을 사용한다.
 
-    uint32_t                        firstFrameLocalFogVolume = 0;   // 프레임 공용 local fog 테이블에서 이 카메라의 연속 구간.
+    uint32_t                        numFrameLocalLights = 0;
+    const FrameLight **             frameLocalLights = nullptr; // 카메라에 보이는 local light 포인터 배열
+
+    uint32_t                        firstFrameLocalFogVolume = 0; // 프레임 공용 local fog 테이블에서 이 카메라의 연속 구간.
     uint32_t                        numFrameLocalFogVolumes = 0;
     bool                            hasLocalFogLightScattering = false;
 
@@ -497,14 +505,13 @@ struct FrameCamera {
     BE1::Color4                     clearColor;
 
     RHI::ProjectionPolicy           projectionPolicy;
-    BE1::Vec4                       projectionScaleBiasXY = BE1::Vec4::zero; // View-space XY projection scale and NDC bias before jitter.
-    BE1::Vec2                       projectionScaleBiasZ = BE1::Vec2::zero; // View-space Z to clip-space Z scale and bias.
+    BE1::Vec4                       projectionScaleBiasXY = BE1::Vec4::zero;    // View-space XY projection scale and NDC bias before jitter.
+    BE1::Vec2                       projectionScaleBiasZ = BE1::Vec2::zero;     // View-space Z to clip-space Z scale and bias.
     bool                            projectionOrthogonal = false;
     bool                            projectionInfiniteZFar = false;
     RenderCamera::Flag              flags = RenderCamera::Flag::None;
-    bool                            directionalLightVisible = false;
 
-    bool                            needNormalOutput = false;       // View-space shading normals consumed by AO and SSR before opaque shading.
+    bool                            needNormalOutput = false; // View-space shading normals consumed by AO and SSR before opaque shading.
     bool                            needVelocityOutput = false;
     bool                            needRoughnessOutput = false;
 
@@ -525,7 +532,7 @@ struct FrameCamera {
     RHI::Texture *                  depthHistoryTextures[2] = {};
     uint32_t                        currentHistoryTextureIndex = 0;
     bool                            historyValid = false;
-    bool                            cameraUnchanged = false;      // Excludes TAA jitter; requires valid previous camera state.
+    bool                            cameraUnchanged = false; // Excludes TAA jitter; requires valid previous camera state.
 
     bool                            generateHiZ = false;
     bool                            hiZOcclusionCulling = false;
@@ -654,7 +661,7 @@ struct FrameText {
 };
 
 // 한 프레임 렌더링에서만 유효한 카메라별 렌더링 광원.
-// 하나의 RenderLight 가 여러 카메라에 보이면 각 카메라 (view) 마다 별도의 FrameLight 로 등록된다.
+// Point/Spot 은 FrameCamera 마다 별도로 등록한다. 같은 RenderFrame 에서 여러 FrameCamera 가 동일한 방향광을 선택하면 하나의 FrameLight 를 공유한다.
 // RenderLight 의 렌더링 데이터를 프레임 메모리에 복사하여 생성하므로 별도의 힙 할당은 발생하지 않는다.
 struct FrameLight {
     static constexpr uint32_t       TileCoordBitCount = ShaderLightTileCoordBitCount;
@@ -687,6 +694,7 @@ struct FrameLight {
     float                           shadowOffsetFactor;
 
     RenderLight::Type               type;
+    RenderLight::AtmosphereRole     atmosphereRole;
     RenderLight::Flag               flags;
     uint32_t                        localShadowIndex = ~0u;         ///< 카메라의 FrameShadowAtlas::shadows 인덱스. ~0u 이면 shadow 없음.
     uint32_t                        projectedSize = 0;              ///< 광원 투영 영역의 긴 변. 내부 렌더 해상도 기준 픽셀이며 해상도 선택 배율 적용 전의 값.

@@ -157,12 +157,26 @@ static bool IsMaterialTextureReady(const Material *material, ShaderTemplate::Sta
 
 RenderWorld::SkyState RenderWorld::GetSkyState() const {
     if (IsSkyAtmosphereEnabled()) {
+        bool hasAtmosphereLight = false;
+        bool needsMultipleScattering = false;
+
         for (const RenderLight *light : renderLights) {
-            if (light && light->desc.type == RenderLight::Type::Directional) {
-                return renderSystem->GetAtmosphereTransmittanceLUTGenerator().IsPipelineReady() &&
-                    renderSystem->GetAtmosphereMultipleScatteringLUTGenerator().IsPipelineReady() &&
-                    renderSystem->GetAtmosphereSkyViewLUTGenerator().IsPipelineReady() ? SkyState::Ready : SkyState::Pending;
+            if (light) {
+                if (light->GetAtmosphereRole() != RenderLight::AtmosphereRole::None) {
+                    hasAtmosphereLight = true;
+
+                    if (light->GetAtmosphereRole() == RenderLight::AtmosphereRole::Sun) {
+                        needsMultipleScattering = skyAtmosphere.GetDesc().skyViewLUT.multipleScattering;
+                        break;
+                    }
+                }
             }
+        }
+
+        if (hasAtmosphereLight) {
+            return renderSystem->GetAtmosphereTransmittanceLUTGenerator().IsPipelineReady() &&
+                (!needsMultipleScattering || renderSystem->GetAtmosphereMultipleScatteringLUTGenerator().IsPipelineReady()) &&
+                renderSystem->GetAtmosphereSkyViewLUTGenerator().IsPipelineReady() ? SkyState::Ready : SkyState::Pending;
         }
         return SkyState::None;
     }
@@ -1046,7 +1060,7 @@ void RenderWorld::DrawCamera(RenderFrame *frame, RenderCamera *renderCamera, Fra
     AddTextMeshes(frame, renderCamera, frameCamera);
 
     // 프레임의 atmosphere 설정과 sky 렌더링 데이터를 준비한다.
-    SetupFrameAtmosphereSky(frame, renderCamera, frameCamera);
+    SetupFrameAtmosphereSky(renderCamera, frameCamera);
 
     // Add drawing surface of skybox.
     AddSkyBoxMeshes(frame, renderCamera, frameCamera);
@@ -1202,14 +1216,17 @@ static float3x4 BuildWorldToShadowCoordMatrix(const BE1::Mat4 &viewProjMatrix) {
 void RenderWorld::SetupFrameCascadedShadow(RenderFrame *frame, const RenderCamera *renderCamera, FrameCamera *frameCamera) {
     PROFILER_CPU_SCOPED_EVENT("RenderWorld::SetupFrameCascadedShadow");
 
-    if (!frameCamera->directionalLightVisible) {
+    // frameDirectionalLights 중에서 그림자를 투영하는 첫 번째 라이트를 선택한다.
+    uint32_t lightIndex = 0;
+    while (lightIndex < frameCamera->numFrameDirectionalLights && !BE1::HasFlag(frameCamera->frameDirectionalLights[lightIndex]->flags, RenderLight::Flag::CastShadows)) {
+        ++lightIndex;
+    }
+
+    if (lightIndex == frameCamera->numFrameDirectionalLights) {
         return;
     }
 
-    const FrameLight *directionalLight = frame->GetPrimaryDirectionalLight();
-    if (!directionalLight || !BE1::HasFlag(directionalLight->flags, RenderLight::Flag::CastShadows)) {
-        return;
-    }
+    const FrameLight *directionalLight = frameCamera->frameDirectionalLights[lightIndex];
 
     const RenderFrameSettings &frameSettings = frame->GetRenderFrameSettings();
     const RenderCamera::Desc &cameraDesc = renderCamera->GetDesc();
@@ -1300,6 +1317,7 @@ void RenderWorld::SetupFrameCascadedShadow(RenderFrame *frame, const RenderCamer
     frameCascadedShadow->shaderData.invFarFadeRange = 1.0f / farFadeRange;
 
     frameCamera->frameCascadedShadow = frameCascadedShadow;
+    frameCamera->csmDirectionalLightIndex = lightIndex;
 }
 
 static float CalcDirectionalShadowSquaredLODErrorLimit(const FrameCascadedShadow *cascadedShadow, uint8_t shadowCascadeMask, const BE1::Mat3x4 &worldMatrix, float shadowTexelErrorLimit) {
@@ -1661,6 +1679,7 @@ FrameLight *RenderWorld::RegisterFrameLight(RenderFrame *frame, RenderLight *ren
     frameLight->shadowOffsetUnits = renderLight->desc.shadowOffsetUnits;
     frameLight->shadowOffsetFactor = renderLight->desc.shadowOffsetFactor;
     frameLight->type = renderLight->desc.type;
+    frameLight->atmosphereRole = renderLight->desc.atmosphereRole;
     frameLight->flags = renderLight->desc.flags;
 
     return frameLight;
@@ -2075,45 +2094,16 @@ void RenderWorld::AddTextMeshes(RenderFrame *frame, const RenderCamera *renderCa
     }
 }
 
-void RenderWorld::SetupFrameAtmosphereSky(RenderFrame *frame, RenderCamera *renderCamera, FrameCamera *frameCamera) {
-    const bool atmosphereEnabled = IsSkyAtmosphereEnabled();
+void RenderWorld::SetupFrameAtmosphereSky(RenderCamera *renderCamera, FrameCamera *frameCamera) {
     const uint64_t atmosphereRevision = hasSkyAtmosphere ? skyAtmosphere.GetRevision() : 0;
     const SkyAtmosphere::Desc &desc = skyAtmosphere.GetDesc();
 
     FrameAtmosphereSky &frameSky = frameCamera->atmosphereSky;
-    frameSky.applyToDirectionalLight = atmosphereEnabled && desc.applyToDirectionalLight && frameCamera->directionalLightVisible;
+    const uint32_t atmosphereLightMask = frameSky.atmosphereLightMask;
 
-    bool enabled = atmosphereEnabled && frameCamera->clearMethod == RenderCamera::ClearMethod::Sky && !frameCamera->projectionOrthogonal;
+    const bool needsMultipleScattering = (atmosphereLightMask & (1u << AtmosphereSunIndex)) && desc.skyViewLUT.multipleScattering;
+    bool enabled = atmosphereLightMask != 0 && frameCamera->clearMethod == RenderCamera::ClearMethod::Sky && !frameCamera->projectionOrthogonal && skyAtmosphere.GetView(frameCamera->origin, frameSky.viewRadius, frameSky.planetUp);
     if (enabled) {
-        // 이 카메라에 유효한 directional light 가 없다면 LUT 준비와 하늘 렌더링을 생략한다.
-        enabled = false;
-
-        // layerMask 에 따라 directional light 가 제외되어도 atmosphere 에 영향을 줄 수 있으므로, renderLights 를 순회하며 directional light 를 찾는다.
-        if (!frameCamera->directionalLightVisible) {
-            for (const RenderLight *light : renderLights) {
-                if (light && light->desc.type == RenderLight::Type::Directional) {
-                    frameSky.sunDirection = -light->desc.axis[0].Normalized();
-                    frameSky.sunIlluminance = light->intensityRGB;
-                    enabled = true;
-                    break;
-                }
-            }
-        } else {
-            if (const FrameLight *light = frame->GetPrimaryDirectionalLight()) {
-                frameSky.sunDirection = -light->axis[0].Normalized();
-                frameSky.sunIlluminance = light->intensityRGB;
-                enabled = true;
-            }
-        }
-
-        if (enabled) {
-            enabled = skyAtmosphere.GetView(frameCamera->origin, frameSky.sunDirection, frameSky.viewRadius, frameSky.planetUp, frameSky.sunZenithCosine);
-        }
-    }
-
-    if (enabled) {
-        frameSky.skyViewLut = renderCamera->EnsureAtmosphereSkyViewLUT();
-
         RHI::TextureViewInfo colorView, depthView;
         if (frameCamera->colorTexture->GetViewInfo(RHI::ViewType::RTV, RHI::ViewID::PrimaryID, colorView) &&
             frameCamera->depthTexture->GetViewInfo(RHI::ViewType::DSV, RHI::ViewID::PrimaryID, depthView)) {
@@ -2130,7 +2120,7 @@ void RenderWorld::SetupFrameAtmosphereSky(RenderFrame *frame, RenderCamera *rend
         // 생성과 그리기의 비동기 PSO 가 모두 준비된 첫 프레임에는 이전 배경의 history 를 사용하지 않는다.
         enabled = frameSky.pso != nullptr &&
             renderSystem->GetAtmosphereTransmittanceLUTGenerator().IsPipelineReady() &&
-            renderSystem->GetAtmosphereMultipleScatteringLUTGenerator().IsPipelineReady() &&
+            (!needsMultipleScattering || renderSystem->GetAtmosphereMultipleScatteringLUTGenerator().IsPipelineReady()) &&
             renderSystem->GetAtmosphereSkyViewLUTGenerator().IsPipelineReady();
         if (!enabled) {
             frameSky.pso = nullptr;
@@ -2148,29 +2138,36 @@ void RenderWorld::SetupFrameAtmosphereSky(RenderFrame *frame, RenderCamera *rend
     if (enabled) {
         frameSky.multipleScatteringLUTSettings = desc.multipleScatteringLUT;
         frameSky.skyViewLUTSettings = desc.skyViewLUT;
-        frameSky.multipleScatteringLut = skyAtmosphere.GetMultipleScatteringLUT();
 
-        if (desc.drawSunDisk && !BE1::HasFlag(frameCamera->flags, RenderCamera::Flag::SkipAtmosphereSunDisk)) {
-            // 관측 위치의 단위 구에서 태양 중심 방향과 원반 가장자리 방향의 구면위의 점을 잇는 현 (chord) 의 길이
-            frameSky.sunChordRadius = 2.0f * BE1::Math::Sin(desc.sunAngularRadius * 0.5f);
+        if (needsMultipleScattering) {
+            frameSky.multipleScatteringLut = skyAtmosphere.GetMultipleScatteringLUT();
+        }
 
-            // 균일한 휘도 (L) 태양 원반을 적분하면,
-            // E = \int_{disk} L cos(theta) dOmega = L * pi * sin(radius)^2
-            // L = E / (pi * sin(radius)^2) = E * sunLuminanceScale
-            const float sinRadius = BE1::Math::Sin(desc.sunAngularRadius);
-            frameSky.sunLuminanceScale = 1.0f / (BE1::Math::Pi * sinRadius * sinRadius);
+        const BE1::Vec3 up(frameSky.planetUp.x, frameSky.planetUp.y, frameSky.planetUp.z);
+
+        for (uint32_t i = 0; i < AtmosphereMaxLights; ++i) {
+            if (!(atmosphereLightMask & BIT(i))) {
+                continue;
+            }
+
+            FrameAtmosphereLight &atmosphereLight = frameSky.atmosphereLights[i];
+            atmosphereLight.zenithCosine = BE1::Clamp(up.Dot(atmosphereLight.direction), -1.0f, 1.0f);
+            atmosphereLight.skyViewLut = renderCamera->EnsureAtmosphereSkyViewLUT(i);
+
+            if (!BE1::HasFlag(frameCamera->flags, RenderCamera::Flag::SkipAtmosphereLightDisks)) {
+                atmosphereLight.chordRadius = skyAtmosphere.diskParams[i].chordRadius;
+                atmosphereLight.luminanceScale = skyAtmosphere.diskParams[i].luminanceScale;
+            }
         }
     }
 
-    // 배경 모드나 대기 설정이 바뀌면 이전 하늘의 TAA history 를 사용하지 않는다.
-    // 태양 방향/조도 변화는 TAA 의 color clamping 으로 따라가도록 history 를 유지한다.
-    const bool changed = enabled != renderCamera->atmosphereWasEnabled || (enabled && renderCamera->atmosphereSkyRevision != atmosphereRevision);
-    if (changed) {
+    // 천체 구성이 바뀌면 이전 하늘의 TAA history 를 폐기한다. 방향/조도 변화는 color clamping 으로 따라간다.
+    const uint32_t drawnLightMask = enabled ? atmosphereLightMask : 0;
+    if (drawnLightMask != renderCamera->atmosphereSkyLightMask || (enabled && renderCamera->atmosphereSkyRevision != atmosphereRevision)) {
         frameCamera->historyValid = false;
     }
 
-    // 이번 프레임에 대기 하늘을 렌더링할지 여부와 하늘 설정의 revision 을 기록한다.
-    renderCamera->atmosphereWasEnabled = enabled;
+    renderCamera->atmosphereSkyLightMask = drawnLightMask;
     renderCamera->atmosphereSkyRevision = atmosphereRevision;
 }
 
@@ -2209,6 +2206,33 @@ void RenderWorld::AddSkyBoxMeshes(RenderFrame *frame, const RenderCamera *render
     AddFrameSurf(frame, frameCamera, frameObject, material, meshSurf->subMesh, FrameSurf::Flag::CameraVisible | FrameSurf::Flag::SkipSelection | FrameSurf::Flag::Skybox, 0);
 }
 
+void RenderWorld::InsertOrdinaryDirectionalLight(RenderLight *newLight, RenderLight **sortedLights, uint32_t &count) {
+    if (newLight->intensityRGB == BE1::Color3::black) {
+        return;
+    }
+
+    const auto precedes = [](const RenderLight *a, const RenderLight *b) {
+        if (a->desc.intensity != b->desc.intensity) {
+            return a->desc.intensity > b->desc.intensity;
+        }
+        return a->lightId < b->lightId;
+    };
+
+    if (count == ShaderMaxOrdinaryDirectionalLights) {
+        if (!precedes(newLight, sortedLights[count - 1])) {
+            return;
+        }
+        --count;
+    }
+
+    uint32_t slot = count++;
+    while (slot > 0 && precedes(newLight, sortedLights[slot - 1])) {
+        sortedLights[slot] = sortedLights[slot - 1];
+        --slot;
+    }
+    sortedLights[slot] = newLight;
+}
+
 void RenderWorld::FindFrameLights(RenderFrame *frame, RenderCamera *renderCamera, FrameCamera *frameCamera) {
     PROFILER_CPU_SCOPED_EVENT("RenderWorld::FindFrameLights");
 
@@ -2235,37 +2259,46 @@ void RenderWorld::FindFrameLights(RenderFrame *frame, RenderCamera *renderCamera
     // 현재 카메라의 local light 참조가 시작되는 프레임 공용 ShaderLightRef 테이블의 오프셋을 기록한다.
     frameCamera->lightCulling.lightRefTableOffset = frame->NumFrameLocalLights();
 
-    // RenderWorld 에 등록된 renderLights 개수만큼 미리 frameCamera->frameLocalLights 를 할당
-    frameCamera->maxFrameLocalLights = static_cast<uint32_t>(renderLights.Count());
-    if (frameCamera->maxFrameLocalLights > 0) {
-        frameCamera->frameLocalLights = (const FrameLight **)frame->MemAlloc(frameCamera->maxFrameLocalLights * sizeof(frameCamera->frameLocalLights[0]));
+    // 등록된 Point/Spot 수만큼 현재 뷰의 로컬 광원 포인터를 예약한다.
+    if (numLocalLights > 0) {
+        frameCamera->frameLocalLights = (const FrameLight **)frame->MemAlloc(numLocalLights * sizeof(frameCamera->frameLocalLights[0]));
     }
 
-    // 등록된 모든 RenderLight 들을 프레임 스냅샷에 FrameLight 로 등록한다.
+    RenderLight *selectedDirectionals[ShaderMaxDirectionalLightsPerView] = {};
+    uint32_t numOrdinaryDirectionals = 0;
+    const bool atmosphereEnabled = IsSkyAtmosphereEnabled();
+    FrameAtmosphereSky &frameSky = frameCamera->atmosphereSky;
+
+    // 로컬 광원은 컬링 직후 등록한다. 방향광은 같은 순회에서 카메라별 후보를 고른 뒤 등록한다.
     for (RenderLight *renderLight : renderLights) {
         if (!renderLight) {
             continue;
         }
 
-        if (!IsRenderLayerVisible(cameraDesc.layerMask, renderLight->desc.layer)) {
-            continue;
-        }
-
-        if (renderStaticOnly && !BE1::HasFlag(renderLight->desc.flags, RenderLight::Flag::Static)) {
-            continue;
+        const bool visible = IsRenderLayerVisible(cameraDesc.layerMask, renderLight->desc.layer) && (!renderStaticOnly || BE1::HasFlag(renderLight->desc.flags, RenderLight::Flag::Static));
+        if (!visible) {
+            if (renderLight->desc.type != RenderLight::Type::Directional || renderLight->GetAtmosphereRole() == RenderLight::AtmosphereRole::None) {
+                continue;
+            }
         }
 
         if (renderLight->desc.type == RenderLight::Type::Directional) {
-            frameCamera->directionalLightVisible = true;
+            if (renderLight->GetAtmosphereRole() != RenderLight::AtmosphereRole::None) {
+                const uint32_t index = renderLight->GetAtmosphereRole() == RenderLight::AtmosphereRole::Sun ? AtmosphereSunIndex : AtmosphereMoonIndex;
 
-            // Directional light 는 모든 카메라가 공유하는 프레임 단위 Primary light 하나만 등록한다.
-            if (frame->GetPrimaryDirectionalLight()) {
-                continue;
-            }
+                // Atmosphere Sky 는 레이어 마스크와 관계없이 천체를 사용한다. surface/fog 의 직사광은 카메라 가시성을 따른다.
+                if (atmosphereEnabled) {
+                    FrameAtmosphereLight &skyLight = frameSky.atmosphereLights[index];
+                    skyLight.direction = -renderLight->desc.axis[0].Normalized();
+                    skyLight.illuminance = renderLight->intensityRGB;
+                    frameSky.atmosphereLightMask |= 1u << index;
+                }
 
-            FrameLight *frameLight = RegisterFrameLight(frame, renderLight);
-            if (!frameLight) {
-                continue;
+                if (visible) {
+                    selectedDirectionals[index] = renderLight;
+                }
+            } else {
+                InsertOrdinaryDirectionalLight(renderLight, selectedDirectionals + AtmosphereMaxLights, numOrdinaryDirectionals);
             }
         } else {
             // 보이는 메시와 겹치지 않아도 포그 영역에 영향을 주는 라이트는 유지한다.
@@ -2336,9 +2369,31 @@ void RenderWorld::FindFrameLights(RenderFrame *frame, RenderCamera *renderCamera
             }
 
             frameCamera->frameLocalLights[frameCamera->numFrameLocalLights++] = frameLight;
+            renderLight->visibleFrameIndex = frameIndex;
+        }
+    }
+
+    // 선택된 방향광의 스냅샷은 여러 FrameCamera 가 공유한다. 카메라 슬롯은 빈 천체 자리를 건너뛰어 연속으로 채운다.
+    for (uint32_t i = 0; i < AtmosphereMaxLights + numOrdinaryDirectionals; ++i) {
+        RenderLight *renderLight = selectedDirectionals[i];
+        if (!renderLight) {
+            continue;
         }
 
+        const FrameLight *frameDirectionalLight = frame->FindFrameDirectionalLight(renderLight->lightId);
+        if (!frameDirectionalLight) {
+            frameDirectionalLight = RegisterFrameLight(frame, renderLight);
+            if (!frameDirectionalLight) {
+                continue;
+            }
+        }
+
+        frameCamera->frameDirectionalLights[frameCamera->numFrameDirectionalLights++] = frameDirectionalLight;
         renderLight->visibleFrameIndex = frameIndex;
+
+        if (i < AtmosphereMaxLights && atmosphereEnabled && skyAtmosphere.GetDesc().applyToDirectionalLight) {
+            frameSky.applyToDirectionalLight = true;
+        }
     }
 }
 

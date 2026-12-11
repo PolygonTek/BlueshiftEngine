@@ -49,7 +49,7 @@ public:
         SkipSkyboxLighting          = BIT(8),   ///< 환경광 베이크를 위해 sky 표시용 색, 밝기와 회전을 제외한 원본 radiance 를 렌더링한다.
         DisableVolumetricFog        = BIT(9),   ///< Froxel 을 이용한 Volumetric fog 렌더링을 비활성화한다.
         DisableHeightFog            = BIT(10),  ///< 해석적 적분과 froxel 주입에서 Height fog 매질을 제외한다.
-        SkipAtmosphereSunDisk       = BIT(11)   ///< 대기 산란광은 유지하고 Sky Atmosphere 의 태양 원반 렌더링을 생략한다.
+        SkipAtmosphereLightDisks    = BIT(11)   ///< 대기 산란광은 유지하고 태양과 달 원반 렌더링을 생략한다.
     };
 
     friend constexpr std::true_type EnableBitmaskEnum(Flag) noexcept { return {}; }
@@ -208,8 +208,8 @@ public:
     HiZResources &                  GetHiZResources() { return hiZResources; }
     const HiZResources &            GetHiZResources() const { return hiZResources; }
 
-    const SharedPtr<AtmosphereSkyViewLUT> &EnsureAtmosphereSkyViewLUT();
-    const SharedPtr<AtmosphereSkyViewLUT> &GetAtmosphereSkyViewLUT() const { return atmosphereSkyViewLUT; }
+    const SharedPtr<AtmosphereSkyViewLUT> &EnsureAtmosphereSkyViewLUT(uint32_t atmosphereLightIndex);
+    const SharedPtr<AtmosphereSkyViewLUT> &GetAtmosphereSkyViewLUT(uint32_t atmosphereLightIndex = AtmosphereSunIndex) const { assert(atmosphereLightIndex < AtmosphereMaxLights); return atmosphereSkyViewLUT[atmosphereLightIndex]; }
 
     ShadowAtlas &                   GetShadowAtlas() { return shadowAtlas; }
     const ShadowAtlas &             GetShadowAtlas() const { return shadowAtlas; }
@@ -388,9 +388,9 @@ private:
     VolumetricFogResources          volumetricFogResources;
     VFogHistoryState                volumetricFogHistory;
 
-    SharedPtr<AtmosphereSkyViewLUT> atmosphereSkyViewLUT;
+    SharedPtr<AtmosphereSkyViewLUT> atmosphereSkyViewLUT[AtmosphereMaxLights];
     uint64_t                        atmosphereSkyRevision = 0;
-    bool                            atmosphereWasEnabled = false;
+    uint32_t                        atmosphereSkyLightMask = 0;
 
     HiZResources                    hiZResources;
     BloomResources                  bloomResources;

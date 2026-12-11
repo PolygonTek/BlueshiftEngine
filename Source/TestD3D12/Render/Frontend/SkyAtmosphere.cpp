@@ -26,11 +26,18 @@ bool SkyAtmosphere::Desc::IsValid() const {
     return AtmosphereTransmittanceLUT::ValidateSettings(atmosphere, transmittanceLUT) &&
         AtmosphereMultipleScatteringLUT::ValidateSettings(atmosphere, multipleScatteringLUT) &&
         AtmosphereSkyViewLUT::ValidateSettings(atmosphere, skyViewLUT) &&
-        sunAngularRadius > 0.0f && sunAngularRadius < BE1::Math::Pi * 0.5f;
+        (!drawSunDisk || (sunDiskAngularRadius > 0.0f && sunDiskAngularRadius < BE1::Math::HalfPi && std::isfinite(sunDiskExposureEV))) &&
+        (!drawMoonDisk || (moonDiskAngularRadius > 0.0f && moonDiskAngularRadius < BE1::Math::HalfPi && std::isfinite(moonDiskExposureEV)));
 }
 
 bool SkyAtmosphere::Desc::operator==(const Desc &rhs) const {
-    return HasSameScatteringSettings(rhs) && sunAngularRadius == rhs.sunAngularRadius && drawSunDisk == rhs.drawSunDisk && applyToDirectionalLight == rhs.applyToDirectionalLight;
+    return HasSameScatteringSettings(rhs) &&
+        drawSunDisk == rhs.drawSunDisk && drawMoonDisk == rhs.drawMoonDisk &&
+        sunDiskAngularRadius == rhs.sunDiskAngularRadius &&
+        sunDiskExposureEV == rhs.sunDiskExposureEV &&
+        moonDiskAngularRadius == rhs.moonDiskAngularRadius &&
+        moonDiskExposureEV == rhs.moonDiskExposureEV &&
+        applyToDirectionalLight == rhs.applyToDirectionalLight;
 }
 
 bool SkyAtmosphere::Desc::HasSameScatteringSettings(const Desc &rhs) const {
@@ -42,7 +49,7 @@ bool SkyAtmosphere::Desc::HasSameScatteringSettings(const Desc &rhs) const {
         planetCenter == rhs.planetCenter;
 }
 
-bool SkyAtmosphere::GetView(const BE1::Vec3 &cameraPos, const BE1::Vec3 &sunDir, float &outViewRadius, float3 &outPlanetUp, float & outSunZenithCosine) const {
+bool SkyAtmosphere::GetView(const BE1::Vec3 &cameraPos, float &outViewRadius, float3 &outPlanetUp) const {
     // 큰 행성 중심 좌표와 카메라 좌표를 먼저 float 로 빼면 낮은 고도의 정밀도가 손실되므로 double 을 사용한다.
     constexpr double kmPerUnit = BE1::UnitToKm(1.0);
     const double x = (double(cameraPos.x) - desc.planetCenter.x) * kmPerUnit;
@@ -61,20 +68,44 @@ bool SkyAtmosphere::GetView(const BE1::Vec3 &cameraPos, const BE1::Vec3 &sunDir,
 
     outViewRadius = float(viewR);
     outPlanetUp = float3(float(x * invR), float(y * invR), float(z * invR));
-    outSunZenithCosine = BE1::Clamp(float((x * sunDir.x + y * sunDir.y + z * sunDir.z) * invR), -1.0f, 1.0f);
-
-    return AtmosphereSkyViewLUT::ValidateView(desc.atmosphere, outViewRadius, outSunZenithCosine);
+    return outViewRadius >= desc.atmosphere.groundRadius && outViewRadius < desc.atmosphere.topRadius;
 }
 
-void SkyAtmosphere::Update(const Desc &src) {
+void SkyAtmosphere::ComputeDiskParams(float angularRadius, float exposureEV, DiskParams &out) {
+    // 단위 구에서 원반 중심과 가장자리 사이의 현 길이.
+    out.chordRadius = 2.0f * BE1::Math::Sin(angularRadius * 0.5f);
+
+    // 원반의 luminance L 이 균일할 때, L * cos(theta) 를 원반의 입체각에 대해 적분하면,
+    // 원반을 정면으로 향한 면의 illuminance E = \int_{disk} L cos(theta) dOmega = L * pi * sin(angularRadius)^2
+    // L = E / (pi * sin(angularRadius)^2) = E * sunLuminanceScale
+    const double sinRadius = BE1::Math::Sin(static_cast<double>(angularRadius));
+    const double luminanceScale = BE1::Math::Exp2(static_cast<double>(exposureEV)) / (BE1::Math::DoublePi * sinRadius * sinRadius);
+
+    out.luminanceScale = static_cast<float>(BE1::Min(luminanceScale, static_cast<double>(FLT_MAX)));
+}
+
+bool SkyAtmosphere::Update(const Desc &src) {
     assert(BE1::Engine::IsInMainThread());
-    assert(src.IsValid());
 
     if (revision != 0 && desc == src) {
-        return;
+        return true;
+    }
+
+    if (!src.IsValid()) {
+        return false;
+    }
+
+    DiskParams sun{}, moon{};
+    if (src.drawSunDisk) {
+        ComputeDiskParams(src.sunDiskAngularRadius, src.sunDiskExposureEV, sun);
+    }
+    if (src.drawMoonDisk) {
+        ComputeDiskParams(src.moonDiskAngularRadius, src.moonDiskExposureEV, moon);
     }
 
     desc = src;
+    diskParams[AtmosphereSunIndex] = sun;
+    diskParams[AtmosphereMoonIndex] = moon;
     revision = ++skyAtmosphereRevision;
 
     if (!transmittanceLUT) {
@@ -84,4 +115,5 @@ void SkyAtmosphere::Update(const Desc &src) {
     if (!multipleScatteringLUT) {
         multipleScatteringLUT = MakeShared<AtmosphereMultipleScatteringLUT>();
     }
+    return true;
 }

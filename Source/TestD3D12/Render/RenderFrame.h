@@ -218,7 +218,8 @@ public:
     uint32_t                        NumFrameLocalLights() const { return numFrameLocalLights; }
     uint32_t                        NumFramePointLights() const { return numFramePointLights; }
     uint32_t                        NumFrameSpotLights() const { return numFrameSpotLights; }
-    const FrameLight *              GetPrimaryDirectionalLight() const { return primaryDirectionalLight; }
+    uint32_t                        NumFrameDirectionalLights() const { return numFrameDirectionalLights; }
+    const FrameLight *              FindFrameDirectionalLight(uint64_t lightId) const;
     ChunkRange<FrameLight>          GetFrameLights() const { return ChunkRange<FrameLight>(firstFrameLightChunk); }
     ChunkRange<FrameLight>          GetFrameLights(uint32_t firstIndex) const;
     FrameLight *                    AllocFrameLight(RenderLight::Type type);
@@ -366,7 +367,8 @@ private:
     uint32_t                        numFrameLocalLights = 0;
     uint32_t                        numFramePointLights = 0;
     uint32_t                        numFrameSpotLights = 0;
-    FrameLight *                    primaryDirectionalLight = nullptr;
+    uint32_t                        numFrameDirectionalLights = 0;
+    const FrameLight **             frameDirectionalLights = nullptr;
     Chunk *                         firstFrameLightChunk = nullptr;
     Chunk *                         lastFrameLightChunk = nullptr;
 

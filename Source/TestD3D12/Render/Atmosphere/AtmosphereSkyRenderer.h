@@ -38,8 +38,8 @@ public:
     struct PreparedDraw {
         RHI::PipelineState *        pso = nullptr;
         RHI::ConstantBuffer *       skyConstantBuffer = nullptr;
-        RHI::Texture *              transmittanceTexture = nullptr;
-        RHI::Texture *              skyViewTexture = nullptr;
+        RHI::Texture *              transmittanceLutTexture = nullptr;
+        RHI::Texture *              skyViewLutTextures[AtmosphereMaxLights] = {};
     };
 
     void                            Init();

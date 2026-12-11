@@ -35,11 +35,14 @@ RenderCamera::~RenderCamera() {
     DestroyRenderTextures();
 }
 
-const SharedPtr<AtmosphereSkyViewLUT> &RenderCamera::EnsureAtmosphereSkyViewLUT() {
-    if (!atmosphereSkyViewLUT) {
-        atmosphereSkyViewLUT = MakeShared<AtmosphereSkyViewLUT>();
+const SharedPtr<AtmosphereSkyViewLUT> &RenderCamera::EnsureAtmosphereSkyViewLUT(uint32_t atmosphereLightIndex) {
+    assert(atmosphereLightIndex < AtmosphereMaxLights);
+
+    SharedPtr<AtmosphereSkyViewLUT> &skyViewLut = atmosphereSkyViewLUT[atmosphereLightIndex];
+    if (!skyViewLut) {
+        skyViewLut = MakeShared<AtmosphereSkyViewLUT>();
     }
-    return atmosphereSkyViewLUT;
+    return skyViewLut;
 }
 
 void RenderCamera::Update(const Desc &desc) {

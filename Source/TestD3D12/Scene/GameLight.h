@@ -23,6 +23,7 @@ public:
     bool                        SetEnabled(RenderWorld *renderWorld, bool enabled);
 
     RenderLight::Type           type = RenderLight::Type::Point;
+    RenderLight::AtmosphereRole atmosphereRole = RenderLight::AtmosphereRole::None;
     RenderLight::Flag           flags = RenderLight::Flag::None;
     uint8_t                     layer = 0;
     BE1::Vec3                   origin = BE1::Vec3::origin;

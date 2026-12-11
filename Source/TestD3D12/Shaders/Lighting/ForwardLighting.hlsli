@@ -65,7 +65,7 @@ float3 EvaluateSpotLight(ShaderSpotLight spotLight, inout ShadowSamplingContext 
 
 float3 EvaluateDirectionalLight(ShaderDirectionalLight directionalLight, float3 worldPos, in ShadingParams shading) {
     const float3 lightDir = -directionalLight.direction;
-    const float3 intensityRGB = directionalLight.intensityRGB * GetAtmosphericLightTransmittance(worldPos, lightDir);
+    const float3 intensityRGB = GetDirectionalLightIlluminance(directionalLight, worldPos);
     return intensityRGB * EvaluateStandardDirectBRDF(shading, lightDir);
 }
 
@@ -107,9 +107,10 @@ float3 EvaluateDirectLighting(uint2 pixelCoord, float depth, float3 worldPos, in
 
     ShadowSamplingContext shadowSampling = InitShadowSamplingContext(pixelCoord);
     float3 directLighting = 0.0f;
-    if ((cameraConstants.flags & ShaderCameraFlagUseDirectionalLight) != 0) {
-        const ShadowVisibility shadowVisibility = SampleDirectionalShadowVisibility(shadowSampling, worldPos);
-        directLighting = shadowVisibility * EvaluateDirectionalLight(frameConstants.directionalLight, worldPos, shading);
+    [loop]
+    for (uint i = 0; i < cameraConstants.GetDirectionalLightCount(); ++i) {
+        const ShadowVisibility visibility = i == cameraConstants.csmDirectionalLightIndex ? SampleDirectionalShadowVisibility(shadowSampling, worldPos) : 1.0f;
+        directLighting += visibility * EvaluateDirectionalLight(cameraConstants.directionalLights[i], worldPos, shading);
     }
 
 #if SHADER_LIGHT_USE_WAVE_OPS

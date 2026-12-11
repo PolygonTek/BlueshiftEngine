@@ -64,7 +64,7 @@ float HeightFogIntegratedDensity(float startHeight, float heightDelta, float dis
 
 // 뷰 공간 깊이 구간 [startDepth, endDepth] 에 대해 HeightFog 적분을 수행한다.
 // RGB: 누적 산란광과 발광, A: 누적 투과율
-float4 HeightFogIntegrate(HeightFogRay ray, float startDepth, float endDepth, CameraConstants camera, float3 directionalRadiance, float3 directionalDirection) {
+float4 HeightFogIntegrate(HeightFogRay ray, float startDepth, float endDepth, CameraConstants camera, float3 directionalInscattering) {
     const HeightFogParams hfogParams = camera.heightFogParams;
 
     // 뷰 공간 깊이 구간 [startDepth, endDepth] 에 대해 상대 밀도를 적분한다.
@@ -79,7 +79,7 @@ float4 HeightFogIntegrate(HeightFogRay ray, float startDepth, float endDepth, Ca
     float3 incidentRadiance = hfogParams.ambientRadiance;
     [branch]
     if (opticalDepth > 0.0f && any(hfogParams.medium.scatteringAlbedo > 0.0f)) {
-        incidentRadiance += directionalRadiance * HenyeyGreensteinPhase(dot(directionalDirection, -ray.direction), camera.fogAnisotropy); // Q
+        incidentRadiance += directionalInscattering; // 각 광원 방향의 위상 함수를 적용한 합.
 
         [branch]
         if (camera.envLightRadianceSHBufferIndex != 0 && camera.envLightIntensity > 0.0f && any(camera.envLightColor > 0.0f)) {

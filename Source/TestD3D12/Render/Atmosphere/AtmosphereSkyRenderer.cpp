@@ -60,7 +60,7 @@ RHI::PipelineState *AtmosphereSkyRenderer::GetPipeline(const RHI::RenderDest &re
 bool AtmosphereSkyRenderer::Prepare(RHI::FrameThreadData *frameThreadData, const FrameAtmosphereSky &frameSky, const AtmosphereTransmittanceLUT &transmittanceLut, PreparedDraw &draw) const {
     draw = {};
 
-    if (!frameSky.pso || !frameSky.skyViewLut || !frameSky.skyViewLut->IsReady() || !transmittanceLut.IsReady()) {
+    if (!frameSky.pso || !transmittanceLut.IsReady()) {
         return false;
     }
 
@@ -69,21 +69,53 @@ bool AtmosphereSkyRenderer::Prepare(RHI::FrameThreadData *frameThreadData, const
         return false;
     }
 
+    const AtmosphereTransmittanceParams *transmittanceParams = transmittanceLut.GetShaderParams();
+
     AtmosphereSkyRenderParams &params = *reinterpret_cast<AtmosphereSkyRenderParams *>(buffer->mappedPtr);
     params = {};
-    params.skyView = *frameSky.skyViewLut->GetShaderParams();
+    params.atmosphere = transmittanceParams->atmosphere;
+    params.transmittanceLut = transmittanceParams->lut;
     params.planetUp = frameSky.planetUp;
-    params.sunDirection = float3(frameSky.sunDirection);
-    params.sunIlluminance = float3(frameSky.sunIlluminance);
-    params.sunChordRadius = frameSky.sunChordRadius;
-    params.sunLuminanceScale = frameSky.sunLuminanceScale;
+    params.viewRadius = frameSky.viewRadius;
     params.maxSceneLuminance = frameSky.maxSceneLuminance;
+
+    draw.transmittanceLutTexture = transmittanceLut.GetTexture();
+    for (uint32_t i = 0; i < AtmosphereMaxLights; ++i) {
+        const FrameAtmosphereLight &atmosphereLight = frameSky.atmosphereLights[i];
+        if (!atmosphereLight.skyViewLut) {
+            // 디스크립터 테이블의 미사용 슬롯에도 유효한 SRV 가 필요하다.
+            draw.skyViewLutTextures[i] = draw.transmittanceLutTexture;
+            continue;
+        }
+
+        if (!atmosphereLight.skyViewLut->IsReady()) {
+            return false;
+        }
+
+        if (params.lightMask == 0) {
+            const AtmosphereSkyViewParams *skyViewParams = atmosphereLight.skyViewLut->GetShaderParams();
+            params.skyViewSizeRcp = skyViewParams->skyViewLut.sizeRcp;
+            params.horizonCosine = skyViewParams->horizonCosine;
+            params.horizonAngle = skyViewParams->horizonAngle;
+            params.horizonAngleRcp = skyViewParams->horizonAngleRcp;
+            params.groundAngleRcp = skyViewParams->groundAngleRcp;
+        }
+
+        params.lightMask |= 1u << i;
+
+        AtmosphereDiskLight &disk = params.lights[i];
+        disk.direction = float3(atmosphereLight.direction);
+        disk.illuminance = float3(atmosphereLight.illuminance);
+        disk.chordRadius = atmosphereLight.chordRadius;
+        disk.luminanceScale = atmosphereLight.luminanceScale;
+
+        draw.skyViewLutTextures[i] = atmosphereLight.skyViewLut->GetTexture();
+    }
 
     draw.pso = frameSky.pso;
     draw.skyConstantBuffer = buffer;
-    draw.transmittanceTexture = transmittanceLut.GetTexture();
-    draw.skyViewTexture = frameSky.skyViewLut->GetTexture();
-    return true;
+
+    return params.lightMask != 0;
 }
 
 void AtmosphereSkyRenderer::Draw(RHI::CommandList *commandList, const RHI::ConstantBuffer *cameraConstants, const PreparedDraw &draw) const {
@@ -92,7 +124,9 @@ void AtmosphereSkyRenderer::Draw(RHI::CommandList *commandList, const RHI::Const
     RHI::renderer->SetPSO(commandList, draw.pso);
     RHI::renderer->SetConstantBuffer(commandList, 0, cameraConstants);
     RHI::renderer->SetConstantBuffer(commandList, 1, draw.skyConstantBuffer);
-    RHI::renderer->SetTexture(commandList, 0, false, draw.transmittanceTexture);
-    RHI::renderer->SetTexture(commandList, 1, false, draw.skyViewTexture);
+    RHI::renderer->SetTexture(commandList, 0, false, draw.transmittanceLutTexture);
+    for (uint32_t i = 0; i < AtmosphereMaxLights; ++i) {
+        RHI::renderer->SetTexture(commandList, 1 + i, false, draw.skyViewLutTextures[i]);
+    }
     RHI::renderer->Draw(commandList, 3, 0);
 }

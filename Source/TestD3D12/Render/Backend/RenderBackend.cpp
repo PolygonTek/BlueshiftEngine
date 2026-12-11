@@ -159,10 +159,8 @@ void RenderBackend::UpdateFrameStats() {
     RenderContext::Stats stats;
     stats.visibleCameraCount = frame->NumFrameCameras();
     stats.visibleObjectCount = frame->NumFrameObjects();
-    stats.visibleLightCount = frame->NumFrameLights();
     stats.visiblePointLightCount = frame->NumFramePointLights();
     stats.visibleSpotLightCount = frame->NumFrameSpotLights();
-    stats.visibleDirectionalLightCount = frame->GetPrimaryDirectionalLight() ? 1u : 0u;
     stats.drawCount = statDrawCount;
     stats.drawTriangleCount = statDrawTriangleCount;
     stats.instanceTableAllocCount = statInstanceTableAllocCount;
@@ -179,6 +177,7 @@ void RenderBackend::UpdateFrameStats() {
     const FrameCamera *frameCameras = frame->GetFrameCameras();
     for (uint32_t cameraIndex = 0; cameraIndex < frame->NumFrameCameras(); ++cameraIndex) {
         const FrameCamera &frameCamera = frameCameras[cameraIndex];
+
         if (frameCamera.frameShadowAtlas) {
             const FrameShadowAtlas &shadowAtlas = *frameCamera.frameShadowAtlas;
             stats.shadowAtlasCandidateCount += shadowAtlas.numCandidates;
@@ -207,6 +206,9 @@ void RenderBackend::UpdateFrameStats() {
 
         stats.lightCullingThreadGroupCount += static_cast<uint64_t>(threadGroupCountX) * threadGroupCountY * frameCamera.lightCulling.wordsPerTile;
     }
+
+    stats.visibleDirectionalLightCount = frame->NumFrameDirectionalLights();
+    stats.visibleLightCount = frame->NumFrameLocalLights() + stats.visibleDirectionalLightCount;
 
     currentContext->SetStats(stats);
 }
@@ -243,20 +245,6 @@ bool RenderBackend::UploadFrameConstants() {
     constants->specularAAVariance = frameSettings.specularAAVariance;
     constants->specularAALimit = frameSettings.specularAALimit;
 
-    ShaderDirectionalLight &shaderDirectionalLight = constants->directionalLight;
-    const FrameLight *primaryDirectionalLight = frame->GetPrimaryDirectionalLight();
-    if (primaryDirectionalLight) {
-        const BE1::Vec3 &direction = primaryDirectionalLight->axis[0];
-        shaderDirectionalLight.direction = float3(direction);
-        shaderDirectionalLight.flags = static_cast<uint32_t>(primaryDirectionalLight->flags);
-        shaderDirectionalLight.intensityRGB = float3(primaryDirectionalLight->intensityRGB);
-    } else {
-        shaderDirectionalLight.direction = float3(0.0f, 0.0f, 0.0f);
-        shaderDirectionalLight.flags = 0;
-        shaderDirectionalLight.intensityRGB = float3(0.0f, 0.0f, 0.0f);
-    }
-    shaderDirectionalLight.padding0 = 0.0f;
-
     return true;
 }
 
@@ -285,9 +273,7 @@ void RenderBackend::UploadCameraConstants(const ShaderCSMData *csmData, const Sh
         flags |= ShaderCameraFlagUseLightZBin;
     }
 
-    if (currentFrameCamera->directionalLightVisible) {
-        flags |= ShaderCameraFlagUseDirectionalLight;
-    }
+    flags |= currentFrameCamera->numFrameDirectionalLights << ShaderCameraDirectionalLightCountShift;
 
     if (frameSettings.specularAA) {
         flags |= ShaderCameraFlagUseSpecularAA;
@@ -385,7 +371,16 @@ void RenderBackend::UploadCameraConstants(const ShaderCSMData *csmData, const Sh
     constants->lightCullingTileCountY = currentFrameCamera->lightCulling.tileCountY;
     constants->lightCullingWordsPerTile = currentFrameCamera->lightCulling.wordsPerTile;
     constants->lightCullingDebugMode = frameSettings.lightCullingDebugMode;
-    constants->lightCullingPadding = 0;
+    constants->csmDirectionalLightIndex = csmData ? currentFrameCamera->csmDirectionalLightIndex : ShaderMaxDirectionalLightsPerView;
+
+    for (uint32_t i = 0; i < currentFrameCamera->numFrameDirectionalLights; ++i) {
+        const FrameLight *frameLight = currentFrameCamera->frameDirectionalLights[i];
+        ShaderDirectionalLight &directionalLight = constants->directionalLights[i];
+        directionalLight.direction = float3(frameLight->axis[0]);
+        directionalLight.flags = static_cast<uint32_t>(frameLight->flags);
+        directionalLight.atmosphereLight = frameLight->atmosphereRole != RenderLight::AtmosphereRole::None;
+        directionalLight.intensityRGB = float3(frameLight->intensityRGB);
+    }
 
     const BE1::Mat3 &envLightAxis = currentFrameCamera->envLightAxis;
     constants->envLightAxis = float3x4(
@@ -992,30 +987,42 @@ bool RenderBackend::PrepareAtmosphere() {
         lightParams.transmittanceLutSizeRcp = params.lut.sizeRcp;
     }
 
-    AtmosphereSkyViewLUT *skyViewLut = frameSky.skyViewLut.get();
-    AtmosphereMultipleScatteringLUT *multipleScatteringLut = frameSky.multipleScatteringLut.get();
-    if (!skyViewLut || !multipleScatteringLut || !frameSky.pso) {
+    if (!frameSky.pso) {
         return false;
     }
 
-    // multiple-scattering LUT 를 생성하기 위한 설정을 한다.
-    if (!multipleScatteringLut->SetSettings(frameSky.atmosphereSettings, frameSky.multipleScatteringLUTSettings)) {
-        return false;
+    AtmosphereMultipleScatteringLUT *sunMultipleScattering = frameSky.multipleScatteringLut.get();
+    if (sunMultipleScattering) {
+        // multiple scattering LUT 를 생성하기 위한 설정을 한다.
+        if (!sunMultipleScattering->SetSettings(frameSky.atmosphereSettings, frameSky.multipleScatteringLUTSettings)) {
+            return false;
+        }
+
+        // multiple scattering LUT 를 생성한다.
+        if (!renderSystem->GetAtmosphereMultipleScatteringLUTGenerator().Generate(*this, *transmittanceLut, *sunMultipleScattering)) {
+            return false;
+        }
     }
 
-    // multiple-scattering LUT 를 생성한다.
-    if (!renderSystem->GetAtmosphereMultipleScatteringLUTGenerator().Generate(*this, *transmittanceLut, *multipleScatteringLut)) {
-        return false;
-    }
+    for (uint32_t i = 0; i < AtmosphereMaxLights; ++i) {
+        const FrameAtmosphereLight &light = frameSky.atmosphereLights[i];
+        if (!light.skyViewLut) {
+            continue;
+        }
 
-    // sky view LUT 를 생성하기 위한 설정을 한다.
-    if (!skyViewLut->SetSettings(frameSky.atmosphereSettings, frameSky.skyViewLUTSettings) || !skyViewLut->SetView(frameSky.viewRadius, frameSky.sunZenithCosine)) {
-        return false;
-    }
+        const AtmosphereMultipleScatteringLUT *multipleScattering = i == AtmosphereSunIndex ? sunMultipleScattering : nullptr;
+        AtmosphereSkyViewLUT::LUTSettings skyViewLutSettings = frameSky.skyViewLUTSettings;
+        skyViewLutSettings.multipleScattering = multipleScattering != nullptr;
 
-    // sky view LUT 를 생성한다.
-    if (!renderSystem->GetAtmosphereSkyViewLUTGenerator().Generate(*this, *transmittanceLut, *multipleScatteringLut, *skyViewLut)) {
-        return false;
+        // sky view LUT 를 생성하기 위한 설정을 한다.
+        if (!light.skyViewLut->SetSettings(frameSky.atmosphereSettings, skyViewLutSettings) || !light.skyViewLut->SetView(frameSky.viewRadius, light.zenithCosine)) {
+            return false;
+        }
+
+        // sky view LUT 를 생성한다.
+        if (!renderSystem->GetAtmosphereSkyViewLUTGenerator().Generate(*this, *transmittanceLut, multipleScattering, *light.skyViewLut)) {
+            return false;
+        }
     }
 
     // transmittance LUT 와 sky view LUT 를 사용해 대기 스카이 렌더링을 준비한다.
@@ -1387,8 +1394,11 @@ void RenderBackend::DrawScenePass(RHI::ClearFlag clearFlags, const BE1::Color4 &
 
     RHI::RenderPassImage::LoadAction colorLoadAction = BE1::HasFlag(clearFlags, RHI::ClearFlag::Color) ? RHI::RenderPassImage::LoadAction::Clear : RHI::RenderPassImage::LoadAction::Load;
     const RenderPass *skyboxPass = FindRenderPass(currentFrameCamera, RenderPassType::Skybox);
-    if (currentFrameCamera->clearMethod == RenderCamera::ClearMethod::Sky && (currentAtmosphereSkyDraw.pso || (skyboxPass && skyboxPass->numDrawSurfs > 0))) {
-        colorLoadAction = RHI::RenderPassImage::LoadAction::DontCare;
+
+    if (currentFrameCamera->clearMethod == RenderCamera::ClearMethod::Sky) {
+        // 하늘을 그릴 수 없는 프레임에는 새 타깃이나 이전 프레임의 색을 읽지 않도록 기본색으로 지운다.
+        const bool drawsSky = currentAtmosphereSkyDraw.pso || (skyboxPass && skyboxPass->numDrawSurfs > 0);
+        colorLoadAction = drawsSky ? RHI::RenderPassImage::LoadAction::DontCare : RHI::RenderPassImage::LoadAction::Clear;
     }
 
     const bool captureSceneSnapshot = currentFrameCamera->oceanSurfacePSO && currentFrameCamera->snapshotColorTexture && currentFrameCamera->snapshotDepthTexture;

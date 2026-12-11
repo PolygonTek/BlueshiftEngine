@@ -251,7 +251,8 @@ private:
     bool                        IsSkyAtmosphereEnabled() const { return hasSkyAtmosphere && skyAtmosphere.GetDesc().enabled; }
     SkyState                    GetSkyState() const;
     void                        AddSkyBoxMeshes(RenderFrame *frame, const RenderCamera *renderCamera, FrameCamera *frameCamera);
-    void                        SetupFrameAtmosphereSky(RenderFrame *frame, RenderCamera *renderCamera, FrameCamera *frameCamera);
+    void                        SetupFrameAtmosphereSky(RenderCamera *renderCamera, FrameCamera *frameCamera);
+    static void                 InsertOrdinaryDirectionalLight(RenderLight *light, RenderLight **sortedLights, uint32_t &count);
     void                        FindFrameLights(RenderFrame *frame, RenderCamera *renderCamera, FrameCamera *frameCamera);
     void                        SetupFrameShadowAtlas(RenderFrame *frame, RenderCamera *renderCamera, FrameCamera *frameCamera);
     void                        SetupFrameCascadedShadow(RenderFrame *frame, const RenderCamera *renderCamera, FrameCamera *frameCamera);
@@ -283,6 +284,7 @@ private:
 
     BE1::Array<RenderObject *>  renderObjects;      /// The array of pointers to all render objects managed by the world.
     BE1::Array<RenderLight *>   renderLights;       /// The array of pointers to all render lights managed by the world.
+    uint32_t                    numLocalLights = 0; /// Number of Point/Spot lights available to each view.
     EnvironmentLight            envLight;
     bool                        hasEnvironmentLight = false;
     HeightFog                   heightFog;

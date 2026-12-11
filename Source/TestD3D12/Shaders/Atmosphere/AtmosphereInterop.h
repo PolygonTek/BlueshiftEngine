@@ -105,18 +105,34 @@ struct AtmosphereSkyViewParams {
     float groundAngleRcp;
 
     float2 multipleScatteringLutSizeRcp; // 조회에 필요한 크기 역수만 전달한다.
-    uint multipleScatteringEnabled;     // 0 이면 MS 조회와 기여를 생략한다. 비교용 설정이며 MS LUT 는 재사용한다.
+    uint multipleScatteringEnabled;     // 0 이면 MS 조회와 기여를 생략한다. 단일 산란 경로는 MS LUT 에 의존하지 않는다.
     float padding;
 };
 
+static const uint AtmosphereSunIndex = 0;
+static const uint AtmosphereMoonIndex = 1;
+static const uint AtmosphereMaxLights = 2;
+
+struct AtmosphereDiskLight {
+    float3 direction;                   // 관측점에서 광원을 향하는 월드 공간 단위 방향.
+    float chordRadius;                  // 단위 구에서 원반 각반경에 대응하는 현 길이.
+    float3 illuminance;                 // 대기 밖 법선 RGB 조도 (lux).
+    float luminanceScale;               // 2^diskExposureEV / (pi * sin(radius)^2). 원반을 생략하면 0.
+};
+
 struct AtmosphereSkyRenderParams {
-    AtmosphereSkyViewParams skyView;
-    float3 planetUp;                    // 관측 위치의 행성 바깥쪽 월드 공간 단위 방향.
-    float sunChordRadius;               // 태양의 각반경을 단위 구의 현 길이로 변환한 값: 2 * sin(sunAngularRadius / 2).
-    float3 sunDirection;                // 태양을 향하는 월드 공간 단위 방향.
-    float sunLuminanceScale;            // 조도를 균일한 태양 원반의 휘도로 변환하는 계수: 1 / (pi * sin(sunAngularRadius)^2). 원반을 그리지 않으면 0.
-    float3 sunIlluminance;              // luminance 로 정규화한 선형 RGB 색 * 대기 밖 법선 illuminance (lux).
+    AtmosphereCommonParams atmosphere;
+    TransmittanceLUTParams transmittanceLut;
+    float2 skyViewSizeRcp;              // 두 천체의 SkyView 는 같은 해상도와 관측점을 사용한다.
+    float horizonCosine;                // 관측 위치에서 지평선의 천정각의 코사인: mu_h
+    float horizonAngle;                 // 관측 위치에서 지평선의 천정각: acos(mu_h)
+    float horizonAngleRcp;              // 관측 위치에서 지평선의 천정각의 역수
+    float groundAngleRcp;               // 관측 위치에서 지평선 방향부터 행성 중심까지의 각도의 역수
+    float viewRadius;                   // 관측 위치에서 행성 중심까지의 거리 (km).
     float maxSceneLuminance;
+    float3 planetUp;                    // 관측 위치의 행성 바깥쪽 월드 공간 단위 방향.
+    uint lightMask;
+    AtmosphereDiskLight lights[AtmosphereMaxLights];
 };
 
 static const uint AtmosphereTransmittanceBlockSize = 8;
@@ -133,7 +149,7 @@ static_assert(sizeof(AtmosphereMultipleScatteringParams) == 176, "Multiple scatt
 static_assert(sizeof(AtmosphereLightParams) == 48, "Atmosphere light constants must match HLSL");
 static_assert(sizeof(SkyViewLUTParams) == 32, "SkyView LUT constants must match HLSL");
 static_assert(sizeof(AtmosphereSkyViewParams) == 208, "SkyView constants must match HLSL");
-static_assert(sizeof(AtmosphereSkyRenderParams) == 256, "Sky drawing constants must fit one 256-byte allocation");
+static_assert(sizeof(AtmosphereSkyRenderParams) == 224, "Sky drawing constants must fit one 256-byte allocation");
 #endif
 
 #endif

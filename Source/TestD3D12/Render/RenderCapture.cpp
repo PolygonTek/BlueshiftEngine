@@ -223,7 +223,7 @@ bool RenderCapture::CaptureSceneToFile(RenderContext *renderContext, RenderWorld
     return true;
 }
 
-static bool RenderEnvCubeFacesToTexture(RenderContext *renderContext, RenderWorld *renderWorld, uint32_t layerMask, bool staticOnly, bool applySkyboxLighting, bool includeSunDisk, bool colorClear, const BE1::Color4 &clearColor,
+static bool RenderEnvCubeFacesToTexture(RenderContext *renderContext, RenderWorld *renderWorld, uint32_t layerMask, bool staticOnly, bool applySkyboxLighting, bool includeAtmosphereLightDisks, bool colorClear, const BE1::Color4 &clearColor,
     const BE1::Vec3 &origin, float zNear, float zFar, const SharedPtr<Texture> &targetCubeTexture, const RHI::CubemapFace *faces, uint32_t faceCount, bool waitForCompletion, const char *captureName) {
     assert(BE1::Engine::IsInMainThread());
 
@@ -288,8 +288,8 @@ static bool RenderEnvCubeFacesToTexture(RenderContext *renderContext, RenderWorl
             cameraDesc.flags |= RenderCamera::Flag::SkipSkyboxLighting | RenderCamera::Flag::DisableHeightFog | RenderCamera::Flag::DisableVolumetricFog;
         }
 
-        if (!includeSunDisk) {
-            cameraDesc.flags |= RenderCamera::Flag::SkipAtmosphereSunDisk;
+        if (!includeAtmosphereLightDisks) {
+            cameraDesc.flags |= RenderCamera::Flag::SkipAtmosphereLightDisks;
         }
 
         // Cubemap 렌더링과 샘플링 모두 EngineAxis (오른손 좌표계) 를 사용한다.
@@ -305,12 +305,12 @@ static bool RenderEnvCubeFacesToTexture(RenderContext *renderContext, RenderWorl
     return true;
 }
 
-bool RenderCapture::RenderEnvCubeFaceToTexture(RenderContext *renderContext, RenderWorld *renderWorld, uint32_t layerMask, bool staticOnly, bool applySkyboxLighting, bool includeSunDisk, bool colorClear, const BE1::Color4 &clearColor,
+bool RenderCapture::RenderEnvCubeFaceToTexture(RenderContext *renderContext, RenderWorld *renderWorld, uint32_t layerMask, bool staticOnly, bool applySkyboxLighting, bool includeAtmosphereDisks, bool colorClear, const BE1::Color4 &clearColor,
     const BE1::Vec3 &origin, float zNear, float zFar, const SharedPtr<Texture> &targetCubeTexture, RHI::CubemapFace face, bool waitForCompletion) {
-    return RenderEnvCubeFacesToTexture(renderContext, renderWorld, layerMask, staticOnly, applySkyboxLighting, includeSunDisk, colorClear, clearColor, origin, zNear, zFar, targetCubeTexture, &face, 1, waitForCompletion, "RenderCapture::RenderEnvCubeFaceToTexture");
+    return RenderEnvCubeFacesToTexture(renderContext, renderWorld, layerMask, staticOnly, applySkyboxLighting, includeAtmosphereDisks, colorClear, clearColor, origin, zNear, zFar, targetCubeTexture, &face, 1, waitForCompletion, "RenderCapture::RenderEnvCubeFaceToTexture");
 }
 
-bool RenderCapture::RenderEnvCubeToTexture(RenderContext *renderContext, RenderWorld *renderWorld, uint32_t layerMask, bool staticOnly, bool applySkyboxLighting, bool includeSunDisk, bool colorClear, const BE1::Color4 &clearColor,
+bool RenderCapture::RenderEnvCubeToTexture(RenderContext *renderContext, RenderWorld *renderWorld, uint32_t layerMask, bool staticOnly, bool applySkyboxLighting, bool includeAtmosphereDisks, bool colorClear, const BE1::Color4 &clearColor,
     const BE1::Vec3 &origin, float zNear, float zFar, const SharedPtr<Texture> &targetCubeTexture, bool waitForCompletion) {
     static constexpr RHI::CubemapFace Faces[6] = {
         RHI::CubemapFace::PositiveX,
@@ -321,7 +321,7 @@ bool RenderCapture::RenderEnvCubeToTexture(RenderContext *renderContext, RenderW
         RHI::CubemapFace::NegativeZ
     };
 
-    return RenderEnvCubeFacesToTexture(renderContext, renderWorld, layerMask, staticOnly, applySkyboxLighting, includeSunDisk, colorClear, clearColor, origin, zNear, zFar, targetCubeTexture, Faces, 6, waitForCompletion, "RenderCapture::RenderEnvCubeToTexture");
+    return RenderEnvCubeFacesToTexture(renderContext, renderWorld, layerMask, staticOnly, applySkyboxLighting, includeAtmosphereDisks, colorClear, clearColor, origin, zNear, zFar, targetCubeTexture, Faces, 6, waitForCompletion, "RenderCapture::RenderEnvCubeToTexture");
 }
 
 bool RenderCapture::CaptureEnvCubeToImage(RenderContext *renderContext, RenderWorld *renderWorld, uint32_t layerMask, bool staticOnly, bool colorClear, const BE1::Color4 &clearColor,

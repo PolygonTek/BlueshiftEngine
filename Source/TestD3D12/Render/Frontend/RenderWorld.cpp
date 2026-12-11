@@ -18,13 +18,32 @@
 #include "Render/Mesh/MeshInstance.h"
 #include "Shaders/Ocean/OceanInterop.h"
 
-static bool HasDirectionalLight(const BE1::Array<RenderLight *> &renderLights, const RenderLight *excludedLight = nullptr) {
-    for (const RenderLight *renderLight : renderLights) {
-        if (renderLight && renderLight != excludedLight && renderLight->GetType() == RenderLight::Type::Directional) {
+static bool HasAtmosphereLight(const BE1::Array<RenderLight *> &lights) {
+    for (const RenderLight *light : lights) {
+        if (light && light->GetAtmosphereRole() != RenderLight::AtmosphereRole::None) {
             return true;
         }
     }
     return false;
+}
+
+static bool ValidateLightAssignment(const BE1::Array<RenderLight *> &lights, RenderLight::Type type, RenderLight::AtmosphereRole role, const RenderLight *excluded = nullptr) {
+    if (role == RenderLight::AtmosphereRole::None) {
+        return true;
+    }
+
+    if (type != RenderLight::Type::Directional) {
+        BE_WARNLOG("Only directional lights can have an atmosphere role\n");
+        return false;
+    }
+
+    for (const RenderLight *light : lights) {
+        if (light && light != excluded && light->GetAtmosphereRole() == role) {
+            BE_WARNLOG("Only one directional light per atmosphere role is supported\n");
+            return false;
+        }
+    }
+    return true;
 }
 
 RenderWorld::RenderWorld() {
@@ -74,7 +93,7 @@ void RenderWorld::ClearScene(ClearFlag clearFlags) {
     }
 
     const bool skyChanged = hasEnvironmentLight && !envLight.GetDesc().radianceCubeMap && IsSkyAtmosphereEnabled() &&
-        (BE1::HasFlag(clearFlags, ClearFlag::SkyAtmosphere) || (BE1::HasFlag(clearFlags, ClearFlag::RenderLights) && HasDirectionalLight(renderLights)));
+        (BE1::HasFlag(clearFlags, ClearFlag::SkyAtmosphere) || (BE1::HasFlag(clearFlags, ClearFlag::RenderLights) && HasAtmosphereLight(renderLights)));
 
     if (BE1::HasFlag(clearFlags, ClearFlag::RenderObjects)) {
         renderObjects.DeleteContents(true);
@@ -82,6 +101,7 @@ void RenderWorld::ClearScene(ClearFlag clearFlags) {
 
     if (BE1::HasFlag(clearFlags, ClearFlag::RenderLights)) {
         renderLights.DeleteContents(true);
+        numLocalLights = 0;
     }
 
     if (BE1::HasFlag(clearFlags, ClearFlag::OceanSurface) && hasOceanSurface) {
@@ -117,12 +137,11 @@ bool RenderWorld::AddSkyAtmosphere(const SkyAtmosphere::Desc &desc) {
         return false;
     }
 
-    if (!desc.IsValid()) {
-        BE_WARNLOG("RenderWorld::AddSkyAtmosphere: invalid description\n");
+    if (!skyAtmosphere.Update(desc)) {
+        BE_WARNLOG("RenderWorld::AddSkyAtmosphere: invalid descriptor\n");
         return false;
     }
 
-    skyAtmosphere.Update(desc);
     hasSkyAtmosphere = true;
 
     if (desc.enabled) {
@@ -135,14 +154,17 @@ bool RenderWorld::UpdateSkyAtmosphere(const SkyAtmosphere::Desc &desc) {
     assert(BE1::Engine::IsInMainThread());
     assert(!frameActive);
 
-    if (!hasSkyAtmosphere || !desc.IsValid()) {
-        BE_WARNLOG("RenderWorld::UpdateSkyAtmosphere: missing atmosphere or invalid description\n");
+    if (!hasSkyAtmosphere) {
+        BE_WARNLOG("RenderWorld::UpdateSkyAtmosphere: missing atmosphere\n");
         return false;
     }
 
     const SkyAtmosphere::Desc &previousDesc = skyAtmosphere.GetDesc();
     const bool skyChanged = (previousDesc.enabled || desc.enabled) && !previousDesc.HasSameScatteringSettings(desc);
-    skyAtmosphere.Update(desc);
+    if (!skyAtmosphere.Update(desc)) {
+        BE_WARNLOG("RenderWorld::UpdateSkyAtmosphere: invalid descriptor\n");
+        return false;
+    }
 
     if (skyChanged) {
         RequestEnvironmentLightCubemapRegeneration(false);
@@ -356,8 +378,7 @@ int RenderWorld::AddRenderLight(const RenderLight::Desc &desc) {
     assert(BE1::Engine::IsInMainThread());
     assert(!frameActive);
 
-    if (desc.type == RenderLight::Type::Directional && HasDirectionalLight(renderLights)) {
-        BE_WARNLOG("RenderWorld::AddRenderLight: only one directional light is supported\n");
+    if (!ValidateLightAssignment(renderLights, desc.type, desc.atmosphereRole)) {
         return -1;
     }
 
@@ -373,8 +394,11 @@ int RenderWorld::AddRenderLight(const RenderLight::Desc &desc) {
     renderLights[index] = renderLight;
 
     renderLight->Update(desc, RenderLight::Desc::UpdateFlag::All);
+    if (desc.type != RenderLight::Type::Directional) {
+        ++numLocalLights;
+    }
 
-    if (IsSkyAtmosphereEnabled() && renderLight->GetType() == RenderLight::Type::Directional) {
+    if (IsSkyAtmosphereEnabled() && renderLight->GetAtmosphereRole() != RenderLight::AtmosphereRole::None) {
         RequestEnvironmentLightCubemapRegeneration(false);
     }
     return index;
@@ -404,30 +428,50 @@ void RenderWorld::UpdateRenderLight(int index, const RenderLight::Desc &desc, Re
         return;
     }
 
-    const bool wasDirectional = renderLight->GetType() == RenderLight::Type::Directional;
-    const bool willBeDirectional = BE1::HasFlag(updateFlags, RenderLight::Desc::UpdateFlag::Shape) ? desc.type == RenderLight::Type::Directional : wasDirectional;
+    using UpdateFlag = RenderLight::Desc::UpdateFlag;
+    using AtmosphereRole = RenderLight::AtmosphereRole;
 
-    // 이미 Directional Light 가 존재하는데 다른 Light 를 Directional 로 바꿀 수는 없다.
-    if (!wasDirectional && willBeDirectional && HasDirectionalLight(renderLights, renderLight)) {
-        BE_WARNLOG("RenderWorld::UpdateRenderLight: only one directional light is supported\n");
-        return;
+    const auto previousType = renderLight->GetType();
+    const auto previousRole = renderLight->GetAtmosphereRole();
+    const auto nextType = BE1::HasFlag(updateFlags, UpdateFlag::Shape) ? desc.type : previousType;
+    const bool isLocal = nextType != RenderLight::Type::Directional;
+
+    auto nextRole = previousRole;
+    if (BE1::HasFlag(updateFlags, UpdateFlag::AtmosphereRole)) {
+        nextRole = desc.atmosphereRole;
+    } else if (isLocal) {
+        nextRole = AtmosphereRole::None;
     }
 
-    constexpr RenderLight::Desc::UpdateFlag sunUpdateFlags = RenderLight::Desc::UpdateFlag::Transform | RenderLight::Desc::UpdateFlag::Shape | RenderLight::Desc::UpdateFlag::Lighting;
-    const bool checkSun = IsSkyAtmosphereEnabled() && (wasDirectional || willBeDirectional) && BE1::HasAnyFlag(updateFlags, sunUpdateFlags);
-    if (!checkSun) {
+    const bool roleChanged = nextRole != previousRole;
+    if (nextType != previousType || roleChanged) {
+        if (!ValidateLightAssignment(renderLights, nextType, nextRole, renderLight)) {
+            return;
+        }
+
+        const bool wasLocal = previousType != RenderLight::Type::Directional;
+        if (!wasLocal && isLocal) {
+            ++numLocalLights;
+        } else if (wasLocal && !isLocal) {
+            --numLocalLights;
+        }
+    }
+
+    const bool checkSkyLighting = nextRole != AtmosphereRole::None && BE1::HasAnyFlag(updateFlags, UpdateFlag::Transform | UpdateFlag::Lighting);
+    if (!IsSkyAtmosphereEnabled() || (!roleChanged && !checkSkyLighting)) {
         renderLight->Update(desc, updateFlags);
         return;
     }
 
-    // 하늘 캡처에는 태양의 유무, 방향과 intensityRGB 만 영향을 준다.
-    const BE1::Vec3 previousDirection = renderLight->desc.axis[0];
-    const BE1::Color3 previousIntensityRGB = renderLight->intensityRGB;
+    // 하늘 캡처에는 천체 역할, 방향과 intensityRGB 만 영향을 준다.
+    const auto previousDirection = renderLight->desc.axis[0];
+    const auto previousIntensityRGB = renderLight->intensityRGB;
 
     renderLight->Update(desc, updateFlags);
 
-    const bool sunChanged = wasDirectional != willBeDirectional || previousDirection != renderLight->desc.axis[0] || previousIntensityRGB != renderLight->intensityRGB;
-    if (sunChanged) {
+    if (roleChanged ||
+        previousDirection != renderLight->desc.axis[0] ||
+        previousIntensityRGB != renderLight->intensityRGB) {
         RequestEnvironmentLightCubemapRegeneration(false);
     }
 }
@@ -449,11 +493,11 @@ void RenderWorld::UpdateRenderLightLayer(int index, uint8_t layer) {
 void RenderWorld::UpdateRenderLightTransform(int index, const BE1::Vec3 &origin, const BE1::Mat3 &axis) {
     RenderLight *renderLight = GetRenderLightForUpdate(index, "RenderWorld::UpdateRenderLightTransform");
     if (renderLight) {
-        const bool sunDirectionChanged = IsSkyAtmosphereEnabled() && renderLight->GetType() == RenderLight::Type::Directional && renderLight->desc.axis[0] != axis[0];
+        const bool skyDirectionChanged = IsSkyAtmosphereEnabled() && renderLight->GetAtmosphereRole() != RenderLight::AtmosphereRole::None && renderLight->desc.axis[0] != axis[0];
 
         renderLight->UpdateTransform(origin, axis);
 
-        if (sunDirectionChanged) {
+        if (skyDirectionChanged) {
             RequestEnvironmentLightCubemapRegeneration(false);
         }
     }
@@ -465,17 +509,20 @@ void RenderWorld::UpdateRenderLightShape(int index, RenderLight::Type type, floa
         return;
     }
 
-    // 이미 Directional Light 가 존재하는데 다른 Light 를 Directional 로 바꿀 수는 없다.
-    if (type == RenderLight::Type::Directional && renderLight->GetType() != RenderLight::Type::Directional && HasDirectionalLight(renderLights, renderLight)) {
-        BE_WARNLOG("RenderWorld::UpdateRenderLightShape: only one directional light is supported\n");
-        return;
+    const bool wasLocal = renderLight->GetType() != RenderLight::Type::Directional;
+    const bool isLocal = type != RenderLight::Type::Directional;
+    if (!wasLocal && isLocal) {
+        ++numLocalLights;
+    } else if (wasLocal && !isLocal) {
+        --numLocalLights;
     }
 
-    const bool sunChanged = IsSkyAtmosphereEnabled() && ((renderLight->GetType() == RenderLight::Type::Directional) != (type == RenderLight::Type::Directional));
+    // Changing to a local light clears its atmosphere role.
+    const bool skyChanged = IsSkyAtmosphereEnabled() && renderLight->GetAtmosphereRole() != RenderLight::AtmosphereRole::None && isLocal;
 
     renderLight->UpdateShape(type, range, zNear, innerConeAngle, outerConeAngle);
 
-    if (sunChanged) {
+    if (skyChanged) {
         RequestEnvironmentLightCubemapRegeneration(false);
     }
 }
@@ -486,7 +533,7 @@ void RenderWorld::UpdateRenderLightLighting(int index, const BE1::Color3 &linear
         return;
     }
 
-    if (!IsSkyAtmosphereEnabled() || renderLight->GetType() != RenderLight::Type::Directional) {
+    if (!IsSkyAtmosphereEnabled() || renderLight->GetAtmosphereRole() == RenderLight::AtmosphereRole::None) {
         renderLight->UpdateLighting(linearColor, intensity);
         return;
     }
@@ -495,9 +542,9 @@ void RenderWorld::UpdateRenderLightLighting(int index, const BE1::Color3 &linear
 
     renderLight->UpdateLighting(linearColor, intensity);
 
-    const bool sunChanged = previousIntensityRGB != renderLight->intensityRGB;
+    const bool skyChanged = previousIntensityRGB != renderLight->intensityRGB;
 
-    if (sunChanged) {
+    if (skyChanged) {
         RequestEnvironmentLightCubemapRegeneration(false);
     }
 }
@@ -524,11 +571,14 @@ void RenderWorld::RemoveRenderLight(int index) {
         return;
     }
 
-    const bool wasSun = IsSkyAtmosphereEnabled() && renderLight->GetType() == RenderLight::Type::Directional;
+    const bool wasAtmosphereLight = IsSkyAtmosphereEnabled() && renderLight->GetAtmosphereRole() != RenderLight::AtmosphereRole::None;
+    if (renderLight->GetType() != RenderLight::Type::Directional) {
+        --numLocalLights;
+    }
     delete renderLights[index];
     renderLights[index] = nullptr;
 
-    if (wasSun) {
+    if (wasAtmosphereLight) {
         RequestEnvironmentLightCubemapRegeneration(false);
     }
 }
@@ -642,7 +692,7 @@ bool RenderWorld::AddHeightFog(const HeightFog::Desc &desc) {
     }
 
     if (!desc.IsValid()) {
-        BE_WARNLOG("RenderWorld::AddHeightFog: invalid description\n");
+        BE_WARNLOG("RenderWorld::AddHeightFog: invalid descriptor\n");
         return false;
     }
 
@@ -661,7 +711,7 @@ bool RenderWorld::UpdateHeightFog(const HeightFog::Desc &desc) {
     }
 
     if (!desc.IsValid()) {
-        BE_WARNLOG("RenderWorld::UpdateHeightFog: invalid description\n");
+        BE_WARNLOG("RenderWorld::UpdateHeightFog: invalid descriptor\n");
         return false;
     }
 
@@ -691,7 +741,7 @@ int RenderWorld::AddLocalFogVolume(const LocalFogVolume::Desc &desc) {
     assert(!frameActive);
 
     if (!desc.IsValid()) {
-        BE_WARNLOG("RenderWorld::AddLocalFogVolume: invalid description\n");
+        BE_WARNLOG("RenderWorld::AddLocalFogVolume: invalid descriptor\n");
         return -1;
     }
 
@@ -721,7 +771,7 @@ bool RenderWorld::UpdateLocalFogVolume(int index, const LocalFogVolume::Desc &de
     }
 
     if (!desc.IsValid()) {
-        BE_WARNLOG("RenderWorld::UpdateLocalFogVolume: invalid description\n");
+        BE_WARNLOG("RenderWorld::UpdateLocalFogVolume: invalid descriptor\n");
         return false;
     }
 
@@ -755,7 +805,7 @@ bool RenderWorld::AddOceanSurface(const OceanSurface::Desc &desc) {
     }
 
     if (!desc.IsValid()) {
-        BE_WARNLOG("RenderWorld::AddOceanSurface: invalid description\n");
+        BE_WARNLOG("RenderWorld::AddOceanSurface: invalid descriptor\n");
         return false;
     }
 
@@ -774,7 +824,7 @@ bool RenderWorld::UpdateOceanSurface(const OceanSurface::Desc &desc) {
     }
 
     if (!desc.IsValid()) {
-        BE_WARNLOG("RenderWorld::UpdateOceanSurface: invalid description\n");
+        BE_WARNLOG("RenderWorld::UpdateOceanSurface: invalid descriptor\n");
         return false;
     }
 

@@ -33,6 +33,13 @@ public:
         Directional                 ///< Infinite-distance light whose rays travel along axis[0]
     };
 
+    // Only directional lights can illuminate the atmosphere. Ordinary directionals use None.
+    enum class AtmosphereRole : uint8_t {
+        None,
+        Sun,
+        Moon
+    };
+
     enum class Flag : uint8_t {
         None                        = 0,
         Static                      = BIT(0),
@@ -51,12 +58,14 @@ public:
             Transform               = BIT(2),   // origin, axis
             Shape                   = BIT(3),   // type, range, zNear, innerConeAngle, outerConeAngle
             Lighting                = BIT(4),   // linearColor, intensity
-            Shadow                  = BIT(5)    // shadowOffsetUnits, shadowOffsetFactor
+            Shadow                  = BIT(5),   // shadowOffsetUnits, shadowOffsetFactor
+            AtmosphereRole          = BIT(6)
         };
 
         friend constexpr std::true_type EnableBitmaskEnum(UpdateFlag) noexcept { return {}; }
  
         Type                        type = Type::Point;
+        AtmosphereRole              atmosphereRole = AtmosphereRole::None;
         Flag                        flags = Flag::None;
         uint8_t                     layer = 0;                          ///< Render layer bit index in [0, 31]
 
@@ -82,6 +91,9 @@ public:
 
                                     /// Returns light type which is one of the [Point, Spot, Directional].
     Type                            GetType() const { return desc.type; }
+
+                                    /// Returns atmosphere role.
+    AtmosphereRole                  GetAtmosphereRole() const { return desc.atmosphereRole; }
 
                                     /// Returns light origin in world space.
     const BE1::Vec3 &               GetOrigin() const { return desc.origin; }

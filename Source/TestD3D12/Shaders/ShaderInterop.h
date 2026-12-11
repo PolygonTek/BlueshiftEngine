@@ -80,6 +80,8 @@ static const uint ShaderLightCullingDebugModeTileMaskAndZBin = 2;
 static const uint ShaderShadowDebugModeNone = 0;
 static const uint ShaderShadowDebugModeVisibility = 1;
 static const uint ShaderShadowDebugModeCascadeCoverage = 2;
+static const uint ShaderMaxOrdinaryDirectionalLights = 6;
+static const uint ShaderMaxDirectionalLightsPerView = AtmosphereMaxLights + ShaderMaxOrdinaryDirectionalLights;
 static const uint ShaderCSMCascadeMaxCount = 4;
 
 // Point/Spot pack a 24-bit shadow index and the full 8-bit RenderLight::Flag without changing their strides.
@@ -98,7 +100,6 @@ static const uint ShaderPointShadowFaceInvalid = 0xFFFFFFFFu;
 
 static const uint ShaderCameraFlagProjectionOrthogonal = 1u << 0;
 static const uint ShaderCameraFlagUseLightZBin = 1u << 1;
-static const uint ShaderCameraFlagUseDirectionalLight = 1u << 2;
 static const uint ShaderCameraFlagUseSpecularAA = 1u << 3;
 static const uint ShaderCameraFlagUseScreenSpaceAO = 1u << 4;
 static const uint ShaderCameraFlagUseTAA = 1u << 5;
@@ -107,6 +108,10 @@ static const uint ShaderCameraFlagUseTransparentSSR = 1u << 7;
 static const uint ShaderCameraFlagUseVFog = 1u << 8; // This camera's fog volume is ready for surface shading.
 static const uint ShaderCameraFlagUseHeightFog = 1u << 9; // This camera's analytic height fog is enabled for surface shading.
 static const uint ShaderCameraFlagSkyBackground = 1u << 10; // TAA reprojects atmosphere and skybox backgrounds at infinity (perspective only).
+
+// Bits 11..14 encode the number of populated CameraConstants::directionalLights slots (0..8).
+static const uint ShaderCameraDirectionalLightCountShift = 11;
+static const uint ShaderCameraDirectionalLightCountMask = 0xFu;
 
 struct GenLDSumGGXParams {
     uint radianceCubeMapSize;
@@ -152,7 +157,7 @@ struct ShaderDirectionalLight {
     float3 direction;
     uint flags;
     float3 intensityRGB; // Luminance-normalized RGB times normal illuminance (lux).
-    float padding0;
+    uint atmosphereLight; // Apply planetary transmittance to Sun/Moon lights.
 };
 
 #ifdef __cplusplus
@@ -207,14 +212,12 @@ struct FrameConstants {
     float specularAALimit; // Maximum additive squared perceptual roughness.
     uint shaderLocalShadowTableIndex;
     uint shaderLocalShadowViewTableIndex;
-    ShaderDirectionalLight directionalLight;
 };
 
 #ifdef __cplusplus
-static_assert(sizeof(FrameConstants) == 112, "FrameConstants must match the HLSL constant-buffer layout");
+static_assert(sizeof(FrameConstants) == 80, "FrameConstants must match the HLSL constant-buffer layout");
 static_assert(offsetof(FrameConstants, shaderLocalShadowTableIndex) == 72, "Shadow table indices must occupy the former frame padding");
 static_assert(offsetof(FrameConstants, shaderLocalShadowViewTableIndex) == 76, "Shadow view table index must match the HLSL offset");
-static_assert(offsetof(FrameConstants, directionalLight) == 80, "Directional light constants must remain register-aligned");
 #endif
 
 // 광원 하나의 샘플링 정보. 광원 타입은 ShaderPointLight/ShaderSpotLight 에서 이미 결정된다.
@@ -332,7 +335,7 @@ struct CameraConstants {
     uint lightCullingTileCountY;
     uint lightCullingWordsPerTile;
     uint lightCullingDebugMode;
-    uint lightCullingPadding;
+    uint csmDirectionalLightIndex; // Camera-local slot, or ShaderMaxDirectionalLightsPerView when no CSM is available.
 
     uint ssrUpsampledReflectionTextureIndex;
     uint transparentSSRUpsampledReflectionTextureIndex;
@@ -359,8 +362,13 @@ struct CameraConstants {
     uint envLightRadianceSHBufferIndex; // Bindless Buffer<float4>, 9 RGB SH coefficients. Zero when environment lighting or SH is unavailable.
 
     AtmosphereLightParams atmosphereLight;
+    ShaderDirectionalLight directionalLights[ShaderMaxDirectionalLightsPerView];
 
 #ifndef __cplusplus
+    inline uint GetDirectionalLightCount() {
+        return (flags >> ShaderCameraDirectionalLightCountShift) & ShaderCameraDirectionalLightCountMask;
+    }
+
     inline bool IsOrthogonal() {
         return (flags & ShaderCameraFlagProjectionOrthogonal) != 0u;
     }
@@ -394,7 +402,9 @@ struct CameraConstants {
 };
 
 #ifdef __cplusplus
-static_assert(sizeof(CameraConstants) == 1232, "CameraConstants must match the HLSL constant-buffer layout");
+static_assert(ShaderMaxDirectionalLightsPerView <= ShaderCameraDirectionalLightCountMask, "Directional light count must fit camera flags");
+static_assert(offsetof(CameraConstants, directionalLights) == 1232, "Directional light constants must match the HLSL offset");
+static_assert(sizeof(CameraConstants) == 1488, "CameraConstants must match the HLSL constant-buffer layout");
 #endif
 
 struct SurfaceDrawParams {

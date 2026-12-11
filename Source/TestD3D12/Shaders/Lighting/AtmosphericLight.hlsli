@@ -4,7 +4,7 @@
 #include "../Atmosphere/TransmittanceLUT.hlsli"
 #include "../BindlessResources.hlsli"
 
-// worldPos 에서 태양 방향으로 광선이 대기를 통과할 때의 대기 투과율을 계산한다.
+// worldPos 에서 광원 방향으로 광선이 대기를 통과할 때의 대기 투과율을 계산한다.
 float3 GetAtmosphericLightTransmittance(float3 worldPos, float3 lightDir) {
     const AtmosphereLightParams params = cameraConstants.atmosphereLight;
     [branch]
@@ -43,6 +43,14 @@ float3 GetAtmosphericLightTransmittance(float3 worldPos, float3 lightDir) {
     lut.sizeRcp = params.transmittanceLutSizeRcp;
 
     return SampleTransmittanceToTop(GetTexture2D(params.transmittanceLutTextureIndex), linearClampSampler, atmosphere, lut, r, mu);
+}
+
+float3 GetDirectionalLightIlluminance(ShaderDirectionalLight light, float3 worldPos) {
+    [branch]
+    if (light.atmosphereLight != 0) {
+        return light.intensityRGB * GetAtmosphericLightTransmittance(worldPos, -light.direction);
+    }
+    return light.intensityRGB;
 }
 
 #endif

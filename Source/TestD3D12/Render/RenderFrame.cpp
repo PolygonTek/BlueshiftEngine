@@ -35,6 +35,7 @@ static constexpr uint32_t   MaxFrameCamera = 1u << 3;
 static constexpr uint32_t   MaxFrameObjects = 1u << 20;
 static constexpr uint32_t   MaxFrameTexts = MaxFrameObjects;
 static constexpr uint32_t   MaxFrameLights = static_cast<uint32_t>(UINT16_MAX) + 1u; // All cameras combined; indices are uint16_t.
+static constexpr uint32_t   MaxFrameDirectionalLights = MaxFrameCamera * ShaderMaxDirectionalLightsPerView;
 
 static constexpr uint32_t   FrameSurfChunkCapacity = 256;
 static constexpr uint32_t   FrameObjectChunkCapacity = 8192;
@@ -221,6 +222,8 @@ void RenderFrame::ResetFrameData() {
     frameArena.Reset();
 
     InitFrameCameras(MaxFrameCamera);
+
+    frameDirectionalLights = static_cast<const FrameLight **>(MemAlloc(MaxFrameDirectionalLights * sizeof(frameDirectionalLights[0])));
 }
 
 void RenderFrame::InitFrameCameras(uint32_t maxFrameCameras) {
@@ -256,11 +259,13 @@ void RenderFrame::FreeFrameCameras() {
 
 void RenderFrame::FreeFrameSurfs() {
     static_assert(std::is_trivially_destructible<FrameSurf>::value, "FrameSurf must not require destruction");
+
     lastFrameSurfChunk = nullptr;
 }
 
 void RenderFrame::FreeFrameObjects() {
     static_assert(std::is_trivially_destructible<FrameObject>::value, "FrameObject must not require destruction");
+
     firstFrameObjectChunk = nullptr;
     lastFrameObjectChunk = nullptr;
     numFrameObjects = 0;
@@ -268,6 +273,7 @@ void RenderFrame::FreeFrameObjects() {
 
 void RenderFrame::FreeFrameSkinnedMeshes() {
     static_assert(std::is_trivially_destructible<FrameSkinnedMesh>::value, "FrameSkinnedMesh must not require destruction");
+
     firstFrameSkinnedMeshChunk = nullptr;
     lastFrameSkinnedMeshChunk = nullptr;
     numFrameSkinnedMeshes = 0;
@@ -275,6 +281,7 @@ void RenderFrame::FreeFrameSkinnedMeshes() {
 
 void RenderFrame::FreeFrameTexts() {
     static_assert(std::is_trivially_destructible<FrameText>::value, "FrameText must not require destruction");
+
     firstFrameTextChunk = nullptr;
     lastFrameTextChunk = nullptr;
     numFrameTexts = 0;
@@ -282,17 +289,20 @@ void RenderFrame::FreeFrameTexts() {
 
 void RenderFrame::FreeFrameLights() {
     static_assert(std::is_trivially_destructible<FrameLight>::value, "FrameLight must not require destruction");
+
+    frameDirectionalLights = nullptr;
     firstFrameLightChunk = nullptr;
     lastFrameLightChunk = nullptr;
     numFrameLights = 0;
     numFrameLocalLights = 0;
     numFramePointLights = 0;
     numFrameSpotLights = 0;
-    primaryDirectionalLight = nullptr;
+    numFrameDirectionalLights = 0;
 }
 
 void RenderFrame::FreeFrameLocalFogVolumes() {
     static_assert(std::is_trivially_destructible<FrameLocalFogVolume>::value, "Local fog snapshots must not require destruction");
+
     firstFrameLocalFogVolumeChunk = nullptr;
     lastFrameLocalFogVolumeChunk = nullptr;
     numFrameLocalFogVolumes = 0;
@@ -702,8 +712,17 @@ FrameLocalShadow *RenderFrame::AllocFrameLocalShadow(FrameShadowAtlas *frameShad
     return shadow;
 }
 
+const FrameLight *RenderFrame::FindFrameDirectionalLight(uint64_t lightId) const {
+    for (uint32_t i = 0; i < numFrameDirectionalLights; ++i) {
+        if (frameDirectionalLights[i]->lightId == lightId) {
+            return frameDirectionalLights[i];
+        }
+    }
+    return nullptr;
+}
+
 FrameLight *RenderFrame::AllocFrameLight(RenderLight::Type type) {
-    if (type == RenderLight::Type::Directional && primaryDirectionalLight) {
+    if (type == RenderLight::Type::Directional && numFrameDirectionalLights >= MaxFrameDirectionalLights) {
         assert(0);
         return nullptr;
     }
@@ -742,8 +761,8 @@ FrameLight *RenderFrame::AllocFrameLight(RenderLight::Type type) {
         newFrameLight->typeIndex = static_cast<uint16_t>(numFrameSpotLights++);
         break;
     case RenderLight::Type::Directional:
-        newFrameLight->typeIndex = 0;
-        primaryDirectionalLight = newFrameLight;
+        newFrameLight->typeIndex = static_cast<uint16_t>(numFrameDirectionalLights);
+        frameDirectionalLights[numFrameDirectionalLights++] = newFrameLight;
         break;
     default:
         assert(0);

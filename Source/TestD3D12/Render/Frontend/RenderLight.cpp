@@ -26,6 +26,10 @@ void RenderLight::Update(const RenderLight::Desc &src, Desc::UpdateFlag updateFl
         UpdateLayer(src.layer);
     }
 
+    if (BE1::HasFlag(updateFlags, Desc::UpdateFlag::AtmosphereRole)) {
+        desc.atmosphereRole = src.atmosphereRole;
+    }
+
     bool updateProjectionAndBounds = false;
 
     if (BE1::HasFlag(updateFlags, Desc::UpdateFlag::Lighting)) {
@@ -95,6 +99,9 @@ void RenderLight::UpdateShape(Type type, float range, float zNear, float innerCo
     }
 
     desc.type = type;
+    if (type != Type::Directional) {
+        desc.atmosphereRole = AtmosphereRole::None;
+    }
     desc.range = range;
     desc.zNear = zNear;
     desc.outerConeAngle = outerConeAngle;
