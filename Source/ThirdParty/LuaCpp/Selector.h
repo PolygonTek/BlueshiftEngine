@@ -235,6 +235,12 @@ public:
         });
     }
 
+    void SetTable() const {
+        _evaluate_store([this]() {
+            lua_newtable(_l);
+        });
+    }
+
     // Set the element to C++ object table
     template <typename T>
     void SetObj(T &object) {
