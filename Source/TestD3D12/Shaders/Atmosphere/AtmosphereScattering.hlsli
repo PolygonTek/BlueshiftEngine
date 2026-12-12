@@ -16,7 +16,7 @@ float3 IntegrateAtmosphereScattering(Texture2D<float4> transmittanceLUT, Texture
         return 0.0f;
     }
 
-    const float stepLength = distance * params.skyViewLut.sampleCountRcp;
+    const float stepLength = distance * params.skyViewLUT.sampleCountRcp;
     const float phaseR = RayleighPhase(nu);
     const float phaseM = CornetteShanksPhase(nu, params.miePhaseG);
 
@@ -29,7 +29,7 @@ float3 IntegrateAtmosphereScattering(Texture2D<float4> transmittanceLUT, Texture
     float3 response = 0.0f;
 
     [loop]
-    for (uint i = 0; i < params.skyViewLut.sampleCount; ++i) {
+    for (uint i = 0; i < params.skyViewLUT.sampleCount; ++i) {
         const float s = (float(i) + 0.5f) * stepLength;
         const float h = AtmosphereAltitudeAlongRay(atmosphere, r, mu, s);
 
@@ -39,7 +39,7 @@ float3 IntegrateAtmosphereScattering(Texture2D<float4> transmittanceLUT, Texture
         // 샘플 위치에서 태양까지의 투과율을 구한다.
         const float sampleRadius = min(atmosphere.groundRadius + h, atmosphere.topRadius);
         const float sampleSunCosine = clamp((rMuS + s * nu) / sampleRadius, -1.0f, 1.0f);
-        const float3 transmittanceToSun = SampleTransmittanceToTop(transmittanceLUT, linearClamp, atmosphere, params.transmittanceLut, sampleRadius, sampleSunCosine);
+        const float3 transmittanceToSun = SampleTransmittanceToTop(transmittanceLUT, linearClamp, atmosphere, params.transmittanceLUT, sampleRadius, sampleSunCosine);
 
         // 현재 구간 전체의 투과율 (transmittance) 와 구간 길이 * 각 위치에서 구간 시작점까지의 평균 투과율 (weight) 를 구한다.
         const AtmosphereSegmentFactors segment = AtmosphereComputeSegmentFactors(medium.extinction, stepLength);

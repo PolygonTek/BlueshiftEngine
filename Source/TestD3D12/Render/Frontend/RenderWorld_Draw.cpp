@@ -166,7 +166,7 @@ RenderWorld::SkyState RenderWorld::GetSkyState() const {
                     hasAtmosphereLight = true;
 
                     if (light->GetAtmosphereRole() == RenderLight::AtmosphereRole::Sun) {
-                        needsMultipleScattering = skyAtmosphere.GetDesc().skyViewLUT.multipleScattering;
+                        needsMultipleScattering = skyAtmosphere.GetDesc().sunMultipleScattering;
                         break;
                     }
                 }
@@ -2101,7 +2101,7 @@ void RenderWorld::SetupFrameAtmosphereSky(RenderCamera *renderCamera, FrameCamer
     FrameAtmosphereSky &frameSky = frameCamera->atmosphereSky;
     const uint32_t atmosphereLightMask = frameSky.atmosphereLightMask;
 
-    const bool needsMultipleScattering = (atmosphereLightMask & (1u << AtmosphereSunIndex)) && desc.skyViewLUT.multipleScattering;
+    const bool needsMultipleScattering = (atmosphereLightMask & (1u << AtmosphereSunIndex)) && desc.sunMultipleScattering;
     bool enabled = atmosphereLightMask != 0 && frameCamera->clearMethod == RenderCamera::ClearMethod::Sky && !frameCamera->projectionOrthogonal && skyAtmosphere.GetView(frameCamera->origin, frameSky.viewRadius, frameSky.planetUp);
     if (enabled) {
         RHI::TextureViewInfo colorView, depthView;
@@ -2130,17 +2130,13 @@ void RenderWorld::SetupFrameAtmosphereSky(RenderCamera *renderCamera, FrameCamer
     // surface/fog 직사광의 투과율은 하늘 배경의 clear mode, 투영 방식, PSO 준비 여부와 무관하다.
     if (enabled || frameSky.applyToDirectionalLight) {
         frameSky.atmosphereSettings = desc.atmosphere;
-        frameSky.transmittanceLUTSettings = desc.transmittanceLUT;
         frameSky.planetCenter = desc.planetCenter;
-        frameSky.transmittanceLut = skyAtmosphere.GetTransmittanceLUT();
+        frameSky.transmittanceLUT = skyAtmosphere.GetTransmittanceLUT();
     }
 
     if (enabled) {
-        frameSky.multipleScatteringLUTSettings = desc.multipleScatteringLUT;
-        frameSky.skyViewLUTSettings = desc.skyViewLUT;
-
         if (needsMultipleScattering) {
-            frameSky.multipleScatteringLut = skyAtmosphere.GetMultipleScatteringLUT();
+            frameSky.multipleScatteringLUT = skyAtmosphere.GetMultipleScatteringLUT();
         }
 
         const BE1::Vec3 up(frameSky.planetUp.x, frameSky.planetUp.y, frameSky.planetUp.z);
@@ -2152,7 +2148,7 @@ void RenderWorld::SetupFrameAtmosphereSky(RenderCamera *renderCamera, FrameCamer
 
             FrameAtmosphereLight &atmosphereLight = frameSky.atmosphereLights[i];
             atmosphereLight.zenithCosine = BE1::Clamp(up.Dot(atmosphereLight.direction), -1.0f, 1.0f);
-            atmosphereLight.skyViewLut = renderCamera->EnsureAtmosphereSkyViewLUT(i);
+            atmosphereLight.skyViewLUT = renderCamera->EnsureAtmosphereSkyViewLUT(i);
 
             if (!BE1::HasFlag(frameCamera->flags, RenderCamera::Flag::SkipAtmosphereLightDisks)) {
                 atmosphereLight.chordRadius = skyAtmosphere.diskParams[i].chordRadius;
@@ -2161,7 +2157,7 @@ void RenderWorld::SetupFrameAtmosphereSky(RenderCamera *renderCamera, FrameCamer
         }
     }
 
-    // 천체 구성이 바뀌면 이전 하늘의 TAA history 를 폐기한다. 방향/조도 변화는 color clamping 으로 따라간다.
+    // 천체 구성, 대기 설정 또는 LUT 품질이 바뀌면 이전 하늘의 TAA history 를 폐기한다. 방향/조도 변화는 color clamping 으로 따라간다.
     const uint32_t drawnLightMask = enabled ? atmosphereLightMask : 0;
     if (drawnLightMask != renderCamera->atmosphereSkyLightMask || (enabled && renderCamera->atmosphereSkyRevision != atmosphereRevision)) {
         frameCamera->historyValid = false;

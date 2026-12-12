@@ -143,6 +143,7 @@ private:
 #ifdef ENABLE_IMGUI
     void                            BuildImGuiOverlay();
     void                            BuildImGuiTextureViewer();
+    void                            BuildImGuiAtmosphereLUTs();
     void                            BuildImGuiShadowAtlasPreview();
     void                            UpdateImGuiStatsPlotHistory();
     void                            BuildImGuiStatsPlotWindow();

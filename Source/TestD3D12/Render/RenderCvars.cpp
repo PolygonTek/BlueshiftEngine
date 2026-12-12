@@ -47,6 +47,17 @@ CVAR_MINMAX(r_specularAALimit, "0.2", BE1::CVar::Flag::Float | BE1::CVar::Flag::
 CVAR(r_lightCullingZBin, "1", BE1::CVar::Flag::Bool, "enable light Z-bin culling in forward lighting");
 CVAR_MINMAX(r_lightCullingDebug, "0", BE1::CVar::Flag::Integer, "light culling debug view (0 = off, 1 = tile mask, 2 = tile mask and Z-bin)", 0, 2);
 
+// Atmosphere LUT
+CVAR_MINMAX(r_atmosphereTransmittanceLUTWidth, "256", BE1::CVar::Flag::Integer | BE1::CVar::Flag::Archive, "transmittance LUT width in texels", 2, 512);
+CVAR_MINMAX(r_atmosphereTransmittanceLUTHeight, "64", BE1::CVar::Flag::Integer | BE1::CVar::Flag::Archive, "transmittance LUT height in texels", 2, 256);
+CVAR_MINMAX(r_atmosphereTransmittanceLUTSampleCount, "64", BE1::CVar::Flag::Integer | BE1::CVar::Flag::Archive, "integration samples per transmittance ray (1-512)", 1, 512);
+CVAR_MINMAX(r_atmosphereMultipleScatteringLUTWidth, "32", BE1::CVar::Flag::Integer | BE1::CVar::Flag::Archive, "multiple scattering LUT width in texels", 2, 64);
+CVAR_MINMAX(r_atmosphereMultipleScatteringLUTHeight, "32", BE1::CVar::Flag::Integer | BE1::CVar::Flag::Archive, "multiple scattering LUT height in texels", 2, 64);
+CVAR_MINMAX(r_atmosphereMultipleScatteringLUTSampleCount, "32", BE1::CVar::Flag::Integer | BE1::CVar::Flag::Archive, "integration samples per multiple scattering direction (1-512)", 1, 512);
+CVAR_MINMAX(r_atmosphereSkyViewLUTWidth, "200", BE1::CVar::Flag::Integer | BE1::CVar::Flag::Archive, "sky view LUT width in texels", 2, 768);
+CVAR_MINMAX(r_atmosphereSkyViewLUTHeight, "100", BE1::CVar::Flag::Integer | BE1::CVar::Flag::Archive, "sky view LUT height in texels (rounded down to an even height)", 4, 432);
+CVAR_MINMAX(r_atmosphereSkyViewLUTSampleCount, "64", BE1::CVar::Flag::Integer | BE1::CVar::Flag::Archive, "integration samples per sky view ray (1-512)", 1, 512);
+
 // Mesh LOD
 CVAR(r_meshLOD, "1", BE1::CVar::Flag::Bool, "enable mesh LOD selection (0 = force LOD0, including explicit LOD requests)");
 CVAR(r_meshLODPixelError2, "2.0", BE1::CVar::Flag::Float, "estimated mesh LOD pixel error tolerance, <= 0 uses LOD0");
@@ -227,6 +238,16 @@ RenderFrameSettings CaptureRenderFrameSettings() {
     RenderFrameSettings settings;
 
     settings.mainRTSampleCount = NormalizeMainRTSampleCount(r_msaa.GetInteger());
+
+    settings.atmosphereLUTSettings.transmittance.width = static_cast<uint32_t>(r_atmosphereTransmittanceLUTWidth.GetInteger());
+    settings.atmosphereLUTSettings.transmittance.height = static_cast<uint32_t>(r_atmosphereTransmittanceLUTHeight.GetInteger());
+    settings.atmosphereLUTSettings.transmittance.sampleCount = static_cast<uint32_t>(r_atmosphereTransmittanceLUTSampleCount.GetInteger());
+    settings.atmosphereLUTSettings.multipleScattering.width = static_cast<uint32_t>(r_atmosphereMultipleScatteringLUTWidth.GetInteger());
+    settings.atmosphereLUTSettings.multipleScattering.height = static_cast<uint32_t>(r_atmosphereMultipleScatteringLUTHeight.GetInteger());
+    settings.atmosphereLUTSettings.multipleScattering.sampleCount = static_cast<uint32_t>(r_atmosphereMultipleScatteringLUTSampleCount.GetInteger());
+    settings.atmosphereLUTSettings.skyView.width = static_cast<uint32_t>(r_atmosphereSkyViewLUTWidth.GetInteger());
+    settings.atmosphereLUTSettings.skyView.height = static_cast<uint32_t>(r_atmosphereSkyViewLUTHeight.GetInteger()) & ~1u; // 짝수여야 한다.
+    settings.atmosphereLUTSettings.skyView.sampleCount = static_cast<uint32_t>(r_atmosphereSkyViewLUTSampleCount.GetInteger());
 
     settings.fogNearDepth = r_fogNearDepth.GetFloat();
     settings.fogAnisotropy = r_fogAnisotropy.GetFloat();

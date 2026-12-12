@@ -249,6 +249,7 @@ private:
     void                        AddMeshes(RenderFrame *frame, const RenderCamera *renderCamera, FrameCamera *frameCamera);
     void                        AddTextMeshes(RenderFrame *frame, const RenderCamera *renderCamera, FrameCamera *frameCamera);
     bool                        IsSkyAtmosphereEnabled() const { return hasSkyAtmosphere && skyAtmosphere.GetDesc().enabled; }
+    void                        UpdateAtmosphereLUTSettings(const AtmosphereLUTSettings &settings);
     SkyState                    GetSkyState() const;
     void                        AddSkyBoxMeshes(RenderFrame *frame, const RenderCamera *renderCamera, FrameCamera *frameCamera);
     void                        SetupFrameAtmosphereSky(RenderCamera *renderCamera, FrameCamera *frameCamera);
@@ -291,6 +292,7 @@ private:
     bool                        hasHeightFog = false;
     SkyAtmosphere               skyAtmosphere;
     bool                        hasSkyAtmosphere = false;
+    AtmosphereLUTSettings       atmosphereLUTSettings;
     BE1::Array<LocalFogVolume *> localFogVolumes;
     OceanSurface                oceanSurface;
     bool                        hasOceanSurface = false;

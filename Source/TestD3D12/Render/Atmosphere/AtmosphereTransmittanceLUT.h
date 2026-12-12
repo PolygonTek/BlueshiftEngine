@@ -41,6 +41,7 @@ public:
         uint32_t                    sampleCount = 64;
 
         bool                        operator==(const LUTSettings &rhs) const;
+        bool                        operator!=(const LUTSettings &rhs) const { return !(*this == rhs); }
     };
 
     AtmosphereTransmittanceLUT() = default;

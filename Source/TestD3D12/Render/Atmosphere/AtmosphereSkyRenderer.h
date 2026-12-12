@@ -51,7 +51,7 @@ public:
     RHI::PipelineState *            GetPipeline(const RHI::RenderDest &renderDest, bool async = true) const;
 
                                     // 렌더 스레드에서 생성 완료된 LUT 와 프레임 입력을 상수 버퍼에 기록한다.
-    bool                            Prepare(RHI::FrameThreadData *frameThreadData, const FrameAtmosphereSky &frameSky, const AtmosphereTransmittanceLUT &transmittanceLut, PreparedDraw &draw) const;
+    bool                            Prepare(RHI::FrameThreadData *frameThreadData, const FrameAtmosphereSky &frameSky, const AtmosphereTransmittanceLUT &transmittanceLUT, PreparedDraw &draw) const;
 
                                     // HDR color/depth render pass 안에서 배경만 그린다.
     void                            Draw(RHI::CommandList *commandList, const RHI::ConstantBuffer *cameraConstants, const PreparedDraw &draw) const;

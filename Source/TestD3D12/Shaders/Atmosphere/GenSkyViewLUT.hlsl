@@ -19,7 +19,7 @@ SamplerState linearClamp : register(s0);
 [numthreads(AtmosphereSkyViewBlockSize, AtmosphereSkyViewBlockSize, 1)]
 void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
     const uint2 texelCoord = dispatchThreadId.xy;
-    if (any(texelCoord >= skyViewParams.skyViewLut.size)) {
+    if (any(texelCoord >= skyViewParams.skyViewLUT.size)) {
         return;
     }
 

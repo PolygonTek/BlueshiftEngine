@@ -14,13 +14,19 @@
 
 #include "Precompiled.h"
 #include "RenderWorld.h"
+#include "Render/RenderContext.h"
 #include "Render/RenderSystem.h"
 #include "Render/Mesh/MeshInstance.h"
 #include "Shaders/Ocean/OceanInterop.h"
 
-static bool HasAtmosphereLight(const BE1::Array<RenderLight *> &lights) {
+static bool HasAtmosphereLight(const BE1::Array<RenderLight *> &lights, bool includeMoon = true) {
     for (const RenderLight *light : lights) {
-        if (light && light->GetAtmosphereRole() != RenderLight::AtmosphereRole::None) {
+        if (!light) {
+            continue;
+        }
+
+        const auto role = light->GetAtmosphereRole();
+        if (role == RenderLight::AtmosphereRole::Sun || (includeMoon && role == RenderLight::AtmosphereRole::Moon)) {
             return true;
         }
     }
@@ -63,6 +69,11 @@ RenderWorld::~RenderWorld() {
 void RenderWorld::BeginFrame() {
     assert(BE1::Engine::IsInMainThread());
     assert(!frameActive);
+
+    if (IsSkyAtmosphereEnabled() && RenderContext::activeContext) {
+        const RenderFrame *frame = RenderContext::activeContext->GetCurrentFrontendFrame();
+        UpdateAtmosphereLUTSettings(frame->GetRenderFrameSettings().atmosphereLUTSettings);
+    }
 
     frameActive = true;
     frameIndex++;
@@ -124,6 +135,32 @@ void RenderWorld::ClearScene(ClearFlag clearFlags) {
     }
 
     if (skyChanged) {
+        RequestEnvironmentLightCubemapRegeneration(false);
+    }
+}
+
+void RenderWorld::UpdateAtmosphereLUTSettings(const AtmosphereLUTSettings &newSettings) {
+    // 태양과 달에서 공통으로 사용되는 LUT 설정이 바뀌었는지 확인한다.
+    const bool sharedLUTChanged = atmosphereLUTSettings.transmittance != newSettings.transmittance || atmosphereLUTSettings.skyView != newSettings.skyView;
+    if (!sharedLUTChanged && atmosphereLUTSettings.multipleScattering == newSettings.multipleScattering) {
+        // 모든 LUT 설정이 동일하면 업데이트를 생략한다.
+        return;
+    }
+
+    atmosphereLUTSettings = newSettings;
+
+    bool skyChanged;
+    if (sharedLUTChanged) {
+        // 공통 LUT 설정이 바뀌었다면 태양이나 달이 있을 때만 하늘과 환경광을 갱신한다.
+        skyChanged = HasAtmosphereLight(renderLights);
+    } else {
+        // 다중 산란 LUT 설정만 바뀐 경우에는 이 LUT 를 사용하는 태양이 있을 때만 하늘과 환경광을 갱신한다.
+        skyChanged = skyAtmosphere.GetDesc().sunMultipleScattering && HasAtmosphereLight(renderLights, false);
+    }
+
+    if (skyChanged) {
+        skyAtmosphere.AdvanceRevision();
+
         RequestEnvironmentLightCubemapRegeneration(false);
     }
 }

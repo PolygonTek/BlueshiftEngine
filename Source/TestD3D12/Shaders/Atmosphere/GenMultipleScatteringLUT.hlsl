@@ -45,7 +45,7 @@ MultipleScatteringIntegrals IntegrateMultipleScatteringDirection(AtmosphereMulti
             const AtmosphereSegmentFactors segment = AtmosphereComputeSegmentFactors(medium.extinction, stepLength);
             const float sampleRadius = min(atmosphere.groundRadius + h, atmosphere.topRadius);
             const float sampleSunCosine = clamp((rMuS + a * nu) / sampleRadius, -1.0f, 1.0f);
-            const float3 transmittanceToSun = SampleTransmittanceToTop(transmittanceLUT, linearClamp, atmosphere, params.transmittanceLut, sampleRadius, sampleSunCosine);
+            const float3 transmittanceToSun = SampleTransmittanceToTop(transmittanceLUT, linearClamp, atmosphere, params.transmittanceLUT, sampleRadius, sampleSunCosine);
 
             const float3 weightedScattering = transmittanceToSegment * segment.weight * (medium.rayleighScattering + medium.mieScattering);
             result.single += weightedScattering * transmittanceToSun * INV_FOUR_PI;
@@ -58,7 +58,7 @@ MultipleScatteringIntegrals IntegrateMultipleScatteringDirection(AtmosphereMulti
     if (hitsGround && any(params.groundAlbedo > 0.0f)) {
         const float groundSunCosine = clamp((rMuS + D * nu) / atmosphere.groundRadius, -1.0f, 1.0f);
         if (groundSunCosine > 0.0f) {
-            const float3 transmittanceToSun = SampleTransmittanceToTop(transmittanceLUT, linearClamp, atmosphere, params.transmittanceLut, atmosphere.groundRadius, groundSunCosine);
+            const float3 transmittanceToSun = SampleTransmittanceToTop(transmittanceLUT, linearClamp, atmosphere, params.transmittanceLUT, atmosphere.groundRadius, groundSunCosine);
             result.single += transmittanceToSegment * transmittanceToSun * groundSunCosine * params.groundAlbedo * INV_PI;
         }
     }

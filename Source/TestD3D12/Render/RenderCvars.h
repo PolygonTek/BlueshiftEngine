@@ -44,6 +44,16 @@ extern BE1::CVar    r_specularAALimit;
 extern BE1::CVar    r_lightCullingZBin;
 extern BE1::CVar    r_lightCullingDebug;
 
+extern BE1::CVar    r_atmosphereTransmittanceLUTWidth;
+extern BE1::CVar    r_atmosphereTransmittanceLUTHeight;
+extern BE1::CVar    r_atmosphereTransmittanceLUTSampleCount;
+extern BE1::CVar    r_atmosphereMultipleScatteringLUTWidth;
+extern BE1::CVar    r_atmosphereMultipleScatteringLUTHeight;
+extern BE1::CVar    r_atmosphereMultipleScatteringLUTSampleCount;
+extern BE1::CVar    r_atmosphereSkyViewLUTWidth;
+extern BE1::CVar    r_atmosphereSkyViewLUTHeight;
+extern BE1::CVar    r_atmosphereSkyViewLUTSampleCount;
+
 extern BE1::CVar    r_meshLOD;
 extern BE1::CVar    r_meshLODPixelError2;
 

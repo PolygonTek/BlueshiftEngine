@@ -42,6 +42,7 @@ public:
         uint32_t                    sampleCount = 32;   // 64개 조사 방향 각각의 경로 적분 구간 수.
 
         bool                        operator==(const LUTSettings &rhs) const;
+        bool                        operator!=(const LUTSettings &rhs) const { return !(*this == rhs); }
     };
 
     AtmosphereMultipleScatteringLUT() = default;

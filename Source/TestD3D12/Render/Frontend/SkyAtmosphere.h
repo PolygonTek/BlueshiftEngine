@@ -16,7 +16,6 @@
 
 #include "Render/Atmosphere/AtmosphereTransmittanceLUT.h"
 #include "Render/Atmosphere/AtmosphereMultipleScatteringLUT.h"
-#include "Render/Atmosphere/AtmosphereSkyViewLUT.h"
 
 class RenderWorld;
 
@@ -27,9 +26,6 @@ public:
     struct Desc {
         bool                                enabled = true;
         AtmosphereSettings                  atmosphere;             ///< Atmosphere 설정.
-        AtmosphereTransmittanceLUT::LUTSettings transmittanceLUT;   ///< Transmittance LUT 설정.
-        AtmosphereMultipleScatteringLUT::LUTSettings multipleScatteringLUT; ///< Multiple Scattering LUT 설정.
-        AtmosphereSkyViewLUT::LUTSettings   skyViewLUT;             ///< SkyView LUT 설정.
 
         BE1::Vec3                           planetCenter;           ///< 행성 중심의 월드 위치.
         float                               sunDiskAngularRadius = 0.004675f; ///< 관측점에서 본 태양 원반의 각반경 (rad).
@@ -38,6 +34,7 @@ public:
         float                               moonDiskExposureEV = -4.0f; ///< 달 원반 휘도의 EV 보정.
         bool                                drawSunDisk = true;     ///< Sun disk 를 그릴지 여부.
         bool                                drawMoonDisk = true;    ///< Moon disk 를 그릴지 여부.
+        bool                                sunMultipleScattering = true; ///< 태양의 SkyView 에 다중 산란을 포함한다.
         bool                                applyToDirectionalLight = true; ///< 표면과 fog 의 천체 광원에 대기 투과율을 적용한다.
 
         Desc();
@@ -70,6 +67,7 @@ private:
     static void                             ComputeDiskParams(float angularRadius, float exposureEV, DiskParams &out);
 
     bool                                    Update(const Desc &desc);
+    void                                    AdvanceRevision();
 
     Desc                                    desc;
     DiskParams                              diskParams[AtmosphereMaxLights] = {};

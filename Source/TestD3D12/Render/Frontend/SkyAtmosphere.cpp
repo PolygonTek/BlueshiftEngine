@@ -23,9 +23,7 @@ SkyAtmosphere::Desc::Desc() :
 }
 
 bool SkyAtmosphere::Desc::IsValid() const {
-    return AtmosphereTransmittanceLUT::ValidateSettings(atmosphere, transmittanceLUT) &&
-        AtmosphereMultipleScatteringLUT::ValidateSettings(atmosphere, multipleScatteringLUT) &&
-        AtmosphereSkyViewLUT::ValidateSettings(atmosphere, skyViewLUT) &&
+    return atmosphere.IsValid() &&
         (!drawSunDisk || (sunDiskAngularRadius > 0.0f && sunDiskAngularRadius < BE1::Math::HalfPi && std::isfinite(sunDiskExposureEV))) &&
         (!drawMoonDisk || (moonDiskAngularRadius > 0.0f && moonDiskAngularRadius < BE1::Math::HalfPi && std::isfinite(moonDiskExposureEV)));
 }
@@ -43,9 +41,7 @@ bool SkyAtmosphere::Desc::operator==(const Desc &rhs) const {
 bool SkyAtmosphere::Desc::HasSameScatteringSettings(const Desc &rhs) const {
     return enabled == rhs.enabled &&
         atmosphere == rhs.atmosphere &&
-        transmittanceLUT == rhs.transmittanceLUT &&
-        multipleScatteringLUT == rhs.multipleScatteringLUT &&
-        skyViewLUT == rhs.skyViewLUT &&
+        sunMultipleScattering == rhs.sunMultipleScattering &&
         planetCenter == rhs.planetCenter;
 }
 
@@ -84,6 +80,10 @@ void SkyAtmosphere::ComputeDiskParams(float angularRadius, float exposureEV, Dis
     out.luminanceScale = static_cast<float>(BE1::Min(luminanceScale, static_cast<double>(FLT_MAX)));
 }
 
+void SkyAtmosphere::AdvanceRevision() {
+    revision = ++skyAtmosphereRevision;
+}
+
 bool SkyAtmosphere::Update(const Desc &src) {
     assert(BE1::Engine::IsInMainThread());
 
@@ -106,7 +106,7 @@ bool SkyAtmosphere::Update(const Desc &src) {
     desc = src;
     diskParams[AtmosphereSunIndex] = sun;
     diskParams[AtmosphereMoonIndex] = moon;
-    revision = ++skyAtmosphereRevision;
+    AdvanceRevision();
 
     if (!transmittanceLUT) {
         transmittanceLUT = MakeShared<AtmosphereTransmittanceLUT>();

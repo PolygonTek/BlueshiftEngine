@@ -64,7 +64,7 @@ struct AtmosphereMultipleScatteringParams {
     float3 groundAlbedo;                // 대표 파장별 Lambertian 지표 반사율, 각 성분 [0, 1].
     float padding1;
 
-    TransmittanceLUTParams transmittanceLut;
+    TransmittanceLUTParams transmittanceLUT;
     MultipleScatteringLUTParams lut;
 };
 
@@ -92,8 +92,8 @@ struct AtmosphereSkyViewParams {
     float3 mieBaseScatteringCoeff;      // 지표면 (h = 0) 에서의 Mie 기준 산란 계수. 소멸 계수와 구분한다.
     float miePhaseG;
 
-    TransmittanceLUTParams transmittanceLut;
-    SkyViewLUTParams skyViewLut;
+    TransmittanceLUTParams transmittanceLUT;
+    SkyViewLUTParams skyViewLUT;
 
     float viewRadius;                   // 관측 위치에서 행성 중심까지의 거리 (km).
     float sunZenithCosine;              // mu_s
@@ -122,7 +122,7 @@ struct AtmosphereDiskLight {
 
 struct AtmosphereSkyRenderParams {
     AtmosphereCommonParams atmosphere;
-    TransmittanceLUTParams transmittanceLut;
+    TransmittanceLUTParams transmittanceLUT;
     float2 skyViewSizeRcp;              // 두 천체의 SkyView 는 같은 해상도와 관측점을 사용한다.
     float horizonCosine;                // 관측 위치에서 지평선의 천정각의 코사인: mu_h
     float horizonAngle;                 // 관측 위치에서 지평선의 천정각: acos(mu_h)

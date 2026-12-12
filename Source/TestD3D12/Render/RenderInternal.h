@@ -390,22 +390,19 @@ struct FrameAtmosphereLight {
     float                           zenithCosine = 1.0f; // 관측 위치의 up 과 광원 방향의 내적.
     float                           chordRadius = 0.0f; // 단위 구에서 원반 각반경에 대응하는 현 길이.
     float                           luminanceScale = 0.0f;
-    SharedPtr<AtmosphereSkyViewLUT> skyViewLut;
+    SharedPtr<AtmosphereSkyViewLUT> skyViewLUT;
 };
 
 struct FrameAtmosphereSky {
     RHI::PipelineState *            pso = nullptr;
     AtmosphereSettings              atmosphereSettings;
-    AtmosphereTransmittanceLUT::LUTSettings transmittanceLUTSettings;
-    AtmosphereMultipleScatteringLUT::LUTSettings multipleScatteringLUTSettings;
-    AtmosphereSkyViewLUT::LUTSettings skyViewLUTSettings;
     BE1::Vec3                       planetCenter = BE1::Vec3::zero; // 행성의 중심 위치.
     float3                          planetUp = float3(0.0f, 0.0f, 0.0f); // 관측 위치의 행성 바깥쪽 월드 공간 단위 방향.
     float                           viewRadius = 0.0f; // 관측 위치에서 행성 중심까지의 거리 (km).
     FrameAtmosphereLight            atmosphereLights[AtmosphereMaxLights];
     uint32_t                        atmosphereLightMask = 0;
-    SharedPtr<AtmosphereTransmittanceLUT> transmittanceLut;
-    SharedPtr<AtmosphereMultipleScatteringLUT> multipleScatteringLut;
+    SharedPtr<AtmosphereTransmittanceLUT> transmittanceLUT;
+    SharedPtr<AtmosphereMultipleScatteringLUT> multipleScatteringLUT;
     float                           maxSceneLuminance = 65504.0f;
     bool                            applyToDirectionalLight = false;
 };

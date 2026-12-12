@@ -16,6 +16,9 @@
 
 #include <cstdint>
 #include "Math/Vector3.h"
+#include "Atmosphere/AtmosphereTransmittanceLUT.h"
+#include "Atmosphere/AtmosphereMultipleScatteringLUT.h"
+#include "Atmosphere/AtmosphereSkyViewLUT.h"
 
 enum RenderBloomMode {
     Off = 0,
@@ -26,6 +29,12 @@ enum RenderBloomMode {
 enum class RenderAOMode : uint32_t {
     Off = 0,
     GTAO = 1
+};
+
+struct AtmosphereLUTSettings {
+    AtmosphereTransmittanceLUT::LUTSettings transmittance;
+    AtmosphereMultipleScatteringLUT::LUTSettings multipleScattering;
+    AtmosphereSkyViewLUT::LUTSettings skyView;
 };
 
 // 메인 스레드에서 프레임 시작 시 생성되고, 해당 프레임 동안 변경되지 않는 렌더 설정이다.
@@ -43,6 +52,7 @@ struct RenderFrameSettings {
     static constexpr uint32_t   ShadowAtlasMaxUpdateInterval = 16;          ///< 최대 shadow 갱신 간격 (프레임 수, 2의 거듭제곱).
 
     uint32_t                    mainRTSampleCount;
+    AtmosphereLUTSettings       atmosphereLUTSettings;
 
     float                       fogNearDepth;
     float                       fogAnisotropy;

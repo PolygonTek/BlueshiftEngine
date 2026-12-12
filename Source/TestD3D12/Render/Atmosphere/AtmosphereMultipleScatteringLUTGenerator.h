@@ -40,7 +40,7 @@ public:
     void                            TrackBootstrapPipelines(ShaderPipelineBootstrap &bootstrap) const;
     bool                            IsPipelineReady() const;
 
-    bool                            Generate(RenderBackend &backend, const AtmosphereTransmittanceLUT &transmittanceLut, AtmosphereMultipleScatteringLUT &lut) const;
+    bool                            Generate(RenderBackend &backend, const AtmosphereTransmittanceLUT &transmittanceLUT, AtmosphereMultipleScatteringLUT &lut) const;
 
 private:
     SharedPtr<ShaderTemplate>       shaderTemplate;

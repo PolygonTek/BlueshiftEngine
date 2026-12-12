@@ -16,7 +16,7 @@
 #include "AtmosphereSkyViewLUT.h"
 
 bool AtmosphereSkyViewLUT::LUTSettings::operator==(const LUTSettings &rhs) const {
-    return width == rhs.width && height == rhs.height && sampleCount == rhs.sampleCount && multipleScattering == rhs.multipleScattering;
+    return width == rhs.width && height == rhs.height && sampleCount == rhs.sampleCount;
 }
 
 bool AtmosphereSkyViewLUT::ValidateSettings(const AtmosphereSettings &atmosphere, const LUTSettings &lut) {
@@ -39,12 +39,11 @@ bool AtmosphereSkyViewLUT::SetSettings(const AtmosphereSettings &atmosphere, con
     atmosphereSettings = atmosphere;
     lutSettings = lut;
 
-    shaderParams.skyViewLut.size = uint2(lut.width, lut.height);
-    shaderParams.skyViewLut.sizeRcp = float2(1.0f / lut.width, 1.0f / lut.height);
-    shaderParams.skyViewLut.texelIndexScale = float2(1.0f / (lut.width - 1), 1.0f / (lut.height / 2 - 1));
-    shaderParams.skyViewLut.sampleCount = lut.sampleCount;
-    shaderParams.skyViewLut.sampleCountRcp = 1.0f / lut.sampleCount;
-    shaderParams.multipleScatteringEnabled = lut.multipleScattering ? 1u : 0u;
+    shaderParams.skyViewLUT.size = uint2(lut.width, lut.height);
+    shaderParams.skyViewLUT.sizeRcp = float2(1.0f / lut.width, 1.0f / lut.height);
+    shaderParams.skyViewLUT.texelIndexScale = float2(1.0f / (lut.width - 1), 1.0f / (lut.height / 2 - 1));
+    shaderParams.skyViewLUT.sampleCount = lut.sampleCount;
+    shaderParams.skyViewLUT.sampleCountRcp = 1.0f / lut.sampleCount;
     shaderParams.mieBaseScatteringCoeff = float3(atmosphere.mieBaseScatteringCoeff);
     shaderParams.miePhaseG = atmosphere.miePhaseG;
 

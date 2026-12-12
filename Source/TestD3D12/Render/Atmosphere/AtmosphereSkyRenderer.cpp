@@ -57,10 +57,10 @@ RHI::PipelineState *AtmosphereSkyRenderer::GetPipeline(const RHI::RenderDest &re
     return ShaderPipeline::GetReadyPSO(shaderPipelineCache.GetGraphicsPipelinePtr(shaderTemplate, {}, SkyPipelineDesc(renderDest), async));
 }
 
-bool AtmosphereSkyRenderer::Prepare(RHI::FrameThreadData *frameThreadData, const FrameAtmosphereSky &frameSky, const AtmosphereTransmittanceLUT &transmittanceLut, PreparedDraw &draw) const {
+bool AtmosphereSkyRenderer::Prepare(RHI::FrameThreadData *frameThreadData, const FrameAtmosphereSky &frameSky, const AtmosphereTransmittanceLUT &transmittanceLUT, PreparedDraw &draw) const {
     draw = {};
 
-    if (!frameSky.pso || !transmittanceLut.IsReady()) {
+    if (!frameSky.pso || !transmittanceLUT.IsReady()) {
         return false;
     }
 
@@ -69,32 +69,32 @@ bool AtmosphereSkyRenderer::Prepare(RHI::FrameThreadData *frameThreadData, const
         return false;
     }
 
-    const AtmosphereTransmittanceParams *transmittanceParams = transmittanceLut.GetShaderParams();
+    const AtmosphereTransmittanceParams *transmittanceParams = transmittanceLUT.GetShaderParams();
 
     AtmosphereSkyRenderParams &params = *reinterpret_cast<AtmosphereSkyRenderParams *>(buffer->mappedPtr);
     params = {};
     params.atmosphere = transmittanceParams->atmosphere;
-    params.transmittanceLut = transmittanceParams->lut;
+    params.transmittanceLUT = transmittanceParams->lut;
     params.planetUp = frameSky.planetUp;
     params.viewRadius = frameSky.viewRadius;
     params.maxSceneLuminance = frameSky.maxSceneLuminance;
 
-    draw.transmittanceLutTexture = transmittanceLut.GetTexture();
+    draw.transmittanceLutTexture = transmittanceLUT.GetTexture();
     for (uint32_t i = 0; i < AtmosphereMaxLights; ++i) {
         const FrameAtmosphereLight &atmosphereLight = frameSky.atmosphereLights[i];
-        if (!atmosphereLight.skyViewLut) {
+        if (!atmosphereLight.skyViewLUT) {
             // 디스크립터 테이블의 미사용 슬롯에도 유효한 SRV 가 필요하다.
             draw.skyViewLutTextures[i] = draw.transmittanceLutTexture;
             continue;
         }
 
-        if (!atmosphereLight.skyViewLut->IsReady()) {
+        if (!atmosphereLight.skyViewLUT->IsReady()) {
             return false;
         }
 
         if (params.lightMask == 0) {
-            const AtmosphereSkyViewParams *skyViewParams = atmosphereLight.skyViewLut->GetShaderParams();
-            params.skyViewSizeRcp = skyViewParams->skyViewLut.sizeRcp;
+            const AtmosphereSkyViewParams *skyViewParams = atmosphereLight.skyViewLUT->GetShaderParams();
+            params.skyViewSizeRcp = skyViewParams->skyViewLUT.sizeRcp;
             params.horizonCosine = skyViewParams->horizonCosine;
             params.horizonAngle = skyViewParams->horizonAngle;
             params.horizonAngleRcp = skyViewParams->horizonAngleRcp;
@@ -109,7 +109,7 @@ bool AtmosphereSkyRenderer::Prepare(RHI::FrameThreadData *frameThreadData, const
         disk.chordRadius = atmosphereLight.chordRadius;
         disk.luminanceScale = atmosphereLight.luminanceScale;
 
-        draw.skyViewLutTextures[i] = atmosphereLight.skyViewLut->GetTexture();
+        draw.skyViewLutTextures[i] = atmosphereLight.skyViewLUT->GetTexture();
     }
 
     draw.pso = frameSky.pso;

@@ -41,9 +41,9 @@ public:
         uint32_t                    width = 200;                // >= 2
         uint32_t                    height = 100;               // 하늘/지표면 영역을 나누므로 4 이상의 짝수여야 한다.
         uint32_t                    sampleCount = 64;
-        bool                        multipleScattering = true;
 
         bool                        operator==(const LUTSettings &rhs) const;
+        bool                        operator!=(const LUTSettings &rhs) const { return !(*this == rhs); }
     };
 
     AtmosphereSkyViewLUT() = default;

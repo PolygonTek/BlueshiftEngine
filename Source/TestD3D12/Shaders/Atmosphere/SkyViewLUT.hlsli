@@ -34,10 +34,10 @@ float SkyViewLUTCoordV(AtmosphereSkyRenderParams params, float mu, bool hitsGrou
 // 비선형 매핑의 texel x, y 정수 좌표를 mu, cosPhi 로 변환한다.
 // 지평선 양쪽의 적분 끝점은 hitsGround 로 구분한다.
 float2 SkyViewLUTMuCosPhi(AtmosphereSkyViewParams params, uint2 texelCoord, out bool hitsGround) {
-    const uint halfHeight = params.skyViewLut.size.y / 2;
+    const uint halfHeight = params.skyViewLUT.size.y / 2;
     hitsGround = texelCoord.y >= halfHeight;
     const uint indexY = hitsGround ? texelCoord.y - halfHeight : texelCoord.y;
-    const float2 q = float2(texelCoord.x, indexY) * params.skyViewLut.texelIndexScale;
+    const float2 q = float2(texelCoord.x, indexY) * params.skyViewLUT.texelIndexScale;
     const float alpha = hitsGround
         ? params.horizonAngle + params.groundAngle * q.y * q.y
         : params.horizonAngle * (1.0f - (1.0f - q.y) * (1.0f - q.y));
@@ -47,7 +47,7 @@ float2 SkyViewLUTMuCosPhi(AtmosphereSkyViewParams params, uint2 texelCoord, out 
     } else {
         mu = indexY == halfHeight - 1 ? params.horizonCosine : (indexY == 0 ? 1.0f : clamp(mu, params.horizonCosine, 1.0f));
     }
-    const float cosPhi = texelCoord.x == params.skyViewLut.size.x - 1 ? -1.0f : 1.0f - 2.0f * q.x * q.x;
+    const float cosPhi = texelCoord.x == params.skyViewLUT.size.x - 1 ? -1.0f : 1.0f - 2.0f * q.x * q.x;
     return float2(mu, cosPhi);
 }
 

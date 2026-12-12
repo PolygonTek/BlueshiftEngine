@@ -958,24 +958,25 @@ bool RenderBackend::PrepareAtmosphere() {
     currentAtmosphereSkyDraw = {};
 
     const FrameAtmosphereSky &frameSky = currentFrameCamera->atmosphereSky;
-    AtmosphereTransmittanceLUT *transmittanceLut = frameSky.transmittanceLut.get();
-    if (!transmittanceLut) {
+    AtmosphereTransmittanceLUT *transmittanceLUT = frameSky.transmittanceLUT.get();
+    if (!transmittanceLUT) {
         return false;
     }
 
     // transmittance LUT 를 생성하기 위한 설정을 한다.
-    if (!transmittanceLut->SetSettings(frameSky.atmosphereSettings, frameSky.transmittanceLUTSettings)) {
+    const AtmosphereLUTSettings &lutSettings = frame->GetRenderFrameSettings().atmosphereLUTSettings;
+    if (!transmittanceLUT->SetSettings(frameSky.atmosphereSettings, lutSettings.transmittance)) {
         return false;
     }
 
     // transmittance LUT 를 생성한다.
-    if (!renderSystem->GetAtmosphereTransmittanceLUTGenerator().Generate(*this, *transmittanceLut)) {
+    if (!renderSystem->GetAtmosphereTransmittanceLUTGenerator().Generate(*this, *transmittanceLUT)) {
         return false;
     }
 
     // directional light 에 적용할 대기 상수 데이터를 카메라 상수 버퍼에 쓴다.
     if (frameSky.applyToDirectionalLight) {
-        const AtmosphereTransmittanceParams &params = *transmittanceLut->GetShaderParams();
+        const AtmosphereTransmittanceParams &params = *transmittanceLUT->GetShaderParams();
 
         AtmosphereLightParams &lightParams = reinterpret_cast<CameraConstants *>(cameraConstantBuffer->mappedPtr)->atmosphereLight;
         lightParams.planetCenter = float3(frameSky.planetCenter);
@@ -983,7 +984,7 @@ bool RenderBackend::PrepareAtmosphere() {
         lightParams.groundRadius = params.atmosphere.groundRadius;
         lightParams.topRadius = params.atmosphere.topRadius;
         lightParams.topHorizonDistance = params.atmosphere.topHorizonDistance;
-        lightParams.transmittanceLutTextureIndex = transmittanceLut->GetTexture()->GetBindlessIndex(RHI::ViewType::SRV);
+        lightParams.transmittanceLutTextureIndex = transmittanceLUT->GetTexture()->GetBindlessIndex(RHI::ViewType::SRV);
         lightParams.transmittanceLutSizeRcp = params.lut.sizeRcp;
     }
 
@@ -991,42 +992,40 @@ bool RenderBackend::PrepareAtmosphere() {
         return false;
     }
 
-    AtmosphereMultipleScatteringLUT *sunMultipleScattering = frameSky.multipleScatteringLut.get();
+    AtmosphereMultipleScatteringLUT *sunMultipleScattering = frameSky.multipleScatteringLUT.get();
     if (sunMultipleScattering) {
         // multiple scattering LUT 를 생성하기 위한 설정을 한다.
-        if (!sunMultipleScattering->SetSettings(frameSky.atmosphereSettings, frameSky.multipleScatteringLUTSettings)) {
+        if (!sunMultipleScattering->SetSettings(frameSky.atmosphereSettings, lutSettings.multipleScattering)) {
             return false;
         }
 
         // multiple scattering LUT 를 생성한다.
-        if (!renderSystem->GetAtmosphereMultipleScatteringLUTGenerator().Generate(*this, *transmittanceLut, *sunMultipleScattering)) {
+        if (!renderSystem->GetAtmosphereMultipleScatteringLUTGenerator().Generate(*this, *transmittanceLUT, *sunMultipleScattering)) {
             return false;
         }
     }
 
     for (uint32_t i = 0; i < AtmosphereMaxLights; ++i) {
         const FrameAtmosphereLight &light = frameSky.atmosphereLights[i];
-        if (!light.skyViewLut) {
+        if (!light.skyViewLUT) {
             continue;
         }
 
         const AtmosphereMultipleScatteringLUT *multipleScattering = i == AtmosphereSunIndex ? sunMultipleScattering : nullptr;
-        AtmosphereSkyViewLUT::LUTSettings skyViewLutSettings = frameSky.skyViewLUTSettings;
-        skyViewLutSettings.multipleScattering = multipleScattering != nullptr;
 
         // sky view LUT 를 생성하기 위한 설정을 한다.
-        if (!light.skyViewLut->SetSettings(frameSky.atmosphereSettings, skyViewLutSettings) || !light.skyViewLut->SetView(frameSky.viewRadius, light.zenithCosine)) {
+        if (!light.skyViewLUT->SetSettings(frameSky.atmosphereSettings, lutSettings.skyView) || !light.skyViewLUT->SetView(frameSky.viewRadius, light.zenithCosine)) {
             return false;
         }
 
         // sky view LUT 를 생성한다.
-        if (!renderSystem->GetAtmosphereSkyViewLUTGenerator().Generate(*this, *transmittanceLut, multipleScattering, *light.skyViewLut)) {
+        if (!renderSystem->GetAtmosphereSkyViewLUTGenerator().Generate(*this, *transmittanceLUT, multipleScattering, *light.skyViewLUT)) {
             return false;
         }
     }
 
     // transmittance LUT 와 sky view LUT 를 사용해 대기 스카이 렌더링을 준비한다.
-    return renderSystem->GetAtmosphereSkyRenderer().Prepare(GetFrameThreadData(), frameSky, *transmittanceLut, currentAtmosphereSkyDraw);
+    return renderSystem->GetAtmosphereSkyRenderer().Prepare(GetFrameThreadData(), frameSky, *transmittanceLUT, currentAtmosphereSkyDraw);
 }
 
 const ShaderCSMData *RenderBackend::DrawCSMPass() {

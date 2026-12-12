@@ -21,14 +21,12 @@
 #include "Render/Frontend/EnvironmentLight.h"
 #include "Render/Frontend/HeightFog.h"
 #include "Render/Frontend/RenderWorld.h"
-#include "Render/RenderContext.h"
 #include "Render/Material/MaterialManager.h"
 #include "Render/Mesh/MeshInstance.h"
 #include "Render/Mesh/MeshManager.h"
 #include "Scene/SceneOcean.h"
 
 #ifdef ENABLE_IMGUI
-#include "Render/RenderInternal.h"
 #include "imgui/imgui.h"
 #endif
 
@@ -296,88 +294,6 @@ void SceneOcean::DrawBuoyancyPontoons() const {
 }
 
 #ifdef ENABLE_IMGUI
-enum class ImGuiAtmosphereLUT { Transmittance, MultipleScattering, SkyView };
-
-struct ImGuiAtmospherePreview {
-    const FrameAtmosphereSky *sky;
-    ImGuiAtmosphereLUT type;
-    uint32_t lightIndex;
-};
-
-static void ResolveImGuiAtmospherePreview(const ImDrawList *drawList, const ImDrawCmd *command) {
-    const auto &preview = *static_cast<const ImGuiAtmospherePreview *>(command->UserCallbackData);
-    ImDrawCmd *imageCommand = const_cast<ImDrawCmd *>(command + 1);
-    if (imageCommand >= drawList->CmdBuffer.Data + drawList->CmdBuffer.Size || imageCommand->UserCallback) {
-        return;
-    }
-
-    // LUT 는 렌더 스레드에서 생성/교체된다. 캡처된 UI 명령을 실행할 때 조회하여 메인 스레드와의 경쟁을 피한다.
-    // sky 는 이 UI 명령과 같은 RenderFrame 에 속하며, 프레임이 끝날 때까지 LUT 의 수명을 유지한다.
-    const RHI::Texture *texture = nullptr;
-    switch (preview.type) {
-    case ImGuiAtmosphereLUT::Transmittance:
-        texture = preview.sky->transmittanceLut ? preview.sky->transmittanceLut->GetTexture() : nullptr;
-        break;
-    case ImGuiAtmosphereLUT::MultipleScattering:
-        texture = preview.sky->multipleScatteringLut ? preview.sky->multipleScatteringLut->GetTexture() : nullptr;
-        break;
-    case ImGuiAtmosphereLUT::SkyView:
-        texture = preview.sky->atmosphereLights[preview.lightIndex].skyViewLut ? preview.sky->atmosphereLights[preview.lightIndex].skyViewLut->GetTexture() : nullptr;
-        break;
-    }
-    // MS 의 A 는 진단용 f_ms 이므로 기존 미리보기처럼 alpha blending 없이 RGB 를 표시한다.
-    const uint64_t textureID = texture ? RHI::renderer->GetImGuiTextureID(texture, RHI::ViewID::PrimaryID, 0, false) : 0;
-    if (textureID) {
-        imageCommand->TexRef = ImTextureRef(static_cast<ImTextureID>(textureID));
-    } else {
-        imageCommand->ElemCount = 0;
-    }
-}
-
-static void EndImGuiAtmospherePreview(const ImDrawList *, const ImDrawCmd *) {
-    // 이미지 뒤의 UI 명령과 병합되지 않도록 콜백 경계를 유지한다.
-}
-
-static void DrawImGuiAtmospherePreview(const FrameAtmosphereSky &sky, ImGuiAtmosphereLUT type, uint32_t lightIndex = AtmosphereSunIndex) {
-    uint32_t width, height;
-    const char *label;
-    switch (type) {
-    case ImGuiAtmosphereLUT::Transmittance:
-        width = sky.transmittanceLUTSettings.width;
-        height = sky.transmittanceLUTSettings.height;
-        label = "Transmittance";
-        break;
-    case ImGuiAtmosphereLUT::MultipleScattering:
-        width = sky.multipleScatteringLUTSettings.width;
-        height = sky.multipleScatteringLUTSettings.height;
-        label = "Multiple scattering (unit sunlight)";
-        break;
-    default:
-        width = sky.skyViewLUTSettings.width;
-        height = sky.skyViewLUTSettings.height;
-        label = lightIndex == AtmosphereSunIndex ? "SkyView (unit sunlight)" : "SkyView (unit moonlight)";
-        break;
-    }
-    ImGui::Text("%s: %u x %u", label, width, height);
-    const float previewWidth = BE1::Min(ImGui::GetFontSize() * 24.0f, ImGui::GetContentRegionAvail().x);
-    if (previewWidth <= 0.0f) {
-        return;
-    }
-    const ImVec2 size(previewWidth, previewWidth * height / width);
-    const ImVec2 position = ImGui::GetCursorScreenPos();
-    ImGui::Dummy(size);
-    if (ImGui::IsItemVisible()) {
-        ImDrawList *drawList = ImGui::GetWindowDrawList();
-        const ImVec2 end(position.x + size.x, position.y + size.y);
-        drawList->AddRectFilled(position, end, IM_COL32(0, 0, 0, 255));
-        ImGuiAtmospherePreview preview{&sky, type, lightIndex};
-        // 콜백 데이터는 ImGui 캡처 버퍼로 복사한다. GPU 복사나 렌더 스레드 대기 없이 기존 LUT 를 표시한다.
-        drawList->AddCallback(ResolveImGuiAtmospherePreview, &preview, sizeof(preview));
-        drawList->AddImage(ImTextureRef(static_cast<ImTextureID>(0)), position, end);
-        drawList->AddCallback(EndImGuiAtmospherePreview);
-    }
-}
-
 void SceneOcean::BuildImGuiSkyAtmosphere() {
     const SkyAtmosphere *skyAtmosphere = renderWorld->GetSkyAtmosphere();
     if (!skyAtmosphere || !ImGui::CollapsingHeader("Sky Atmosphere")) {
@@ -412,7 +328,7 @@ void SceneOcean::BuildImGuiSkyAtmosphere() {
     };
 
     bool changed = ImGui::Checkbox("Enabled", &settings.enabled);
-    changed |= ImGui::Checkbox("Sun multiple scattering", &settings.skyViewLUT.multipleScattering);
+    changed |= ImGui::Checkbox("Sun multiple scattering", &settings.sunMultipleScattering);
     ImGui::SetItemTooltip("Includes light scattered more than once. Turn off to compare with single scattering.");
     ImGui::SetNextItemWidth(fontSize * 12.0f);
     changed |= ImGui::ColorEdit3("Ground albedo", atmosphere.groundAlbedo.Ptr(), ImGuiColorEditFlags_Float);
@@ -452,86 +368,10 @@ void SceneOcean::BuildImGuiSkyAtmosphere() {
     changed |= slider("Ozone half width", atmosphere.ozoneLayerHalfWidth, 0.1f, 40.0f, "%.2f km",
         "Distance from the layer center to zero density. Changing width also changes the total ozone column.");
 
-    ImGui::SeparatorText("LUT quality");
-    struct Resolution { uint32_t width, height; };
-    static const Resolution transmittanceSizes[] = {{256, 64}, {256, 128}, {512, 256}};
-    static const Resolution multipleScatteringSizes[] = {{16, 16}, {32, 32}, {64, 64}};
-    static const Resolution skyViewSizes[] = {{192, 108}, {384, 216}, {768, 432}};
-    const auto resolution = [fontSize](const char *label, uint32_t &width, uint32_t &height, const Resolution (&sizes)[3]) {
-        char current[32];
-        BE1::Str::snPrintf(current, sizeof(current), "%u x %u", width, height);
-        ImGui::SetNextItemWidth(fontSize * 12.0f);
-        bool changed = false;
-        if (ImGui::BeginCombo(label, current)) {
-            for (const auto &size : sizes) {
-                char name[32];
-                BE1::Str::snPrintf(name, sizeof(name), "%u x %u", size.width, size.height);
-                const bool selected = width == size.width && height == size.height;
-                if (ImGui::Selectable(name, selected)) {
-                    width = size.width;
-                    height = size.height;
-                    changed = true;
-                }
-                if (selected) { ImGui::SetItemDefaultFocus(); }
-            }
-            ImGui::EndCombo();
-        }
-        return changed;
-    };
-    const auto samples = [fontSize](const char *label, uint32_t &count) {
-        char current[16];
-        BE1::Str::snPrintf(current, sizeof(current), "%u", count);
-        ImGui::SetNextItemWidth(fontSize * 12.0f);
-        bool changed = false;
-        if (ImGui::BeginCombo(label, current)) {
-            for (uint32_t value : {32u, 64u, 128u, 256u, 512u}) {
-                char name[16];
-                BE1::Str::snPrintf(name, sizeof(name), "%u", value);
-                const bool selected = count == value;
-                if (ImGui::Selectable(name, selected)) { count = value; changed = true; }
-                if (selected) { ImGui::SetItemDefaultFocus(); }
-            }
-            ImGui::EndCombo();
-        }
-        return changed;
-    };
-    changed |= resolution("Transmittance resolution", settings.transmittanceLUT.width, settings.transmittanceLUT.height, transmittanceSizes);
-    changed |= samples("Transmittance samples", settings.transmittanceLUT.sampleCount);
-    changed |= resolution("MS resolution", settings.multipleScatteringLUT.width, settings.multipleScatteringLUT.height, multipleScatteringSizes);
-    changed |= samples("MS path samples", settings.multipleScatteringLUT.sampleCount);
-    ImGui::SetItemTooltip("Integration segments along each direction. More samples improve accuracy and increase LUT generation cost.");
-    ImGui::TextDisabled("MS directions: %u", AtmosphereMultipleScatteringDirectionCount);
-    changed |= resolution("SkyView resolution", settings.skyViewLUT.width, settings.skyViewLUT.height, skyViewSizes);
-    changed |= samples("SkyView samples", settings.skyViewLUT.sampleCount);
-
     if (changed && !renderWorld->UpdateSkyAtmosphere(settings)) {
         ImGui::TextColored(ImVec4(1.0f, 1.0f, 0.0f, 1.0f), "Atmosphere settings were rejected.");
     }
 
-    if (ImGui::TreeNode("LUT previews")) {
-        const RenderFrame *frame = app.GetMainRenderContext()->GetCurrentFrontendFrame();
-        const FrameAtmosphereSky *sky = nullptr;
-        for (uint32_t i = 0; i < frame->NumFrameCameras(); ++i) {
-            const FrameCamera &camera = frame->GetFrameCameras()[i];
-            if (!camera.is2D && camera.atmosphereSky.transmittanceLut && camera.atmosphereSky.pso) {
-                sky = &camera.atmosphereSky;
-            }
-        }
-        if (sky) {
-            DrawImGuiAtmospherePreview(*sky, ImGuiAtmosphereLUT::Transmittance);
-            if (sky->multipleScatteringLut) {
-                DrawImGuiAtmospherePreview(*sky, ImGuiAtmosphereLUT::MultipleScattering);
-            }
-            for (uint32_t lightIndex = 0; lightIndex < AtmosphereMaxLights; ++lightIndex) {
-                if (sky->atmosphereLights[lightIndex].skyViewLut) {
-                    DrawImGuiAtmospherePreview(*sky, ImGuiAtmosphereLUT::SkyView, lightIndex);
-                }
-            }
-        } else {
-            ImGui::TextDisabled("No active atmosphere sky for this frame.");
-        }
-        ImGui::TreePop();
-    }
     ImGui::PopID();
 }
 

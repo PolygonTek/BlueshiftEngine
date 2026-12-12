@@ -71,7 +71,7 @@ float4 PSMain(float4 position : SV_POSITION) : SV_TARGET {
             // 천체 원반이 보이는 픽셀에서 천체 색을 더한다.
             if (coverage > 0.0f) {
                 // 천체의 illuminance 와 viewDir 에서 천체 방향으로 광선이 대기를 통과할 때의 대기 투과율을 곱하여 천체 원반의 색을 계산한다.
-                const float3 transmittance = SampleTransmittanceToTop(transmittanceLUT, linearClamp, skyRenderParams.atmosphere, skyRenderParams.transmittanceLut, skyRenderParams.viewRadius, mu);
+                const float3 transmittance = SampleTransmittanceToTop(transmittanceLUT, linearClamp, skyRenderParams.atmosphere, skyRenderParams.transmittanceLUT, skyRenderParams.viewRadius, mu);
                 const float3 diskIlluminance = light.illuminance * transmittance;
 
                 color += LimitSkyLuminance(diskIlluminance, light.luminanceScale) * coverage;

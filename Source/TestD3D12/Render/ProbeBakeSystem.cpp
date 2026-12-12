@@ -139,7 +139,6 @@ void ProbeBakeSystem::Prepare(RenderContext *renderContext) {
     }
 
     const EnvironmentLight *envLight = request.renderWorld->GetEnvironmentLight();
-    request.bakeInputRevision = envLight->GetBakeInputRevision();
     SharedPtr<Texture> radianceCubeMap = envLight->GetDesc().radianceCubeMap;
     bool radiancePrepared = true;
     bool generateRadianceMipChain = false;
@@ -156,6 +155,9 @@ void ProbeBakeSystem::Prepare(RenderContext *renderContext) {
         }
         generateRadianceMipChain = radiancePrepared;
     }
+
+    // Sky 캡처의 BeginFrame 에서 LUT 품질이 바뀔 수 있으므로 실제 캡처에 적용된 입력 버전을 기록한다.
+    request.bakeInputRevision = envLight->GetBakeInputRevision();
 
     envLightRequests.RemoveIndex(requestIndex);
 
