@@ -17,12 +17,12 @@
 #include "D3D12DescriptorPool.h"
 #include "D3D12SwapChain.h"
 
-static CVAR(d3d12_swapChainAllowTearing, "1", BE1::CVar::Flag::Bool, "allow tearing when presenting without vsync (applied when creating the swap chain)");
+static CVAR(bool, d3d12_swapChainAllowTearing, true, 0, "allow tearing when presenting without vsync (applied when creating the swap chain)");
 
 RHI::SwapChain *D3D12Renderer::CreateSwapChain(HWND hwnd, uint32_t width, uint32_t height, RHI::Format format) {
     DXGI_FORMAT dxgiFormat = RHIFormatToDXGIFormat(format);
     // Present는 렌더 스레드에서 실행되므로 스왑체인 생성 시 메인 스레드의 CVar 값을 캡처한다.
-    const bool allowTearing = supportsTearing && d3d12_swapChainAllowTearing.GetBool();
+    const bool allowTearing = supportsTearing && d3d12_swapChainAllowTearing.Get();
 
     DXGI_SWAP_CHAIN_DESC1 swapChainDesc = {};
     swapChainDesc.Width = (UINT)width;

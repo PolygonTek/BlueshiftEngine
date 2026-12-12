@@ -28,8 +28,8 @@ thread_local bool   Engine::isMainThread = false;
 static streamOutFunc_t logFuncPtr = nullptr;
 static streamOutFunc_t errFuncPtr = nullptr;
 
-static CVAR(forceGenericSIMD, "0", CVar::Flag::Bool, "Disable SIMD-optimized code path, but individual SIMD-optimized code will be applied");
-static CVAR(forceGenericSIMDForDebug, "1", CVar::Flag::Bool, "");
+static CVAR(bool, forceGenericSIMD, false, 0, "Disable SIMD-optimized code path, but individual SIMD-optimized code will be applied");
+static CVAR(bool, forceGenericSIMDForDebug, true, 0, "");
 
 void Engine::InitBase(uint32_t maxTaskCount, const char *baseDir, const streamOutFunc_t logFunc, const streamOutFunc_t errFunc) {
     // Set user-default ANSI code page obtained from the operating system
@@ -48,10 +48,10 @@ void Engine::InitBase(uint32_t maxTaskCount, const char *baseDir, const streamOu
 
     DetectCpu();
 
-    bool genericSIMD = forceGenericSIMD.GetBool();
+    bool genericSIMD = forceGenericSIMD.Get();
 #ifdef _DEBUG
     if (!genericSIMD) {
-        genericSIMD = forceGenericSIMDForDebug.GetBool();
+        genericSIMD = forceGenericSIMDForDebug.Get();
     }
 #endif
 

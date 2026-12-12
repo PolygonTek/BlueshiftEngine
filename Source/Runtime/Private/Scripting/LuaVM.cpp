@@ -17,7 +17,7 @@
 #include "Game/GameWorld.h"
 #include "IO/FileSystem.h"
 #include "IO/File.h"
-#include "Core/CVars.h"
+#include "Core/CVar.h"
 #include "Core/Cmds.h"
 
 extern "C" {
@@ -32,9 +32,9 @@ BE_NAMESPACE_BEGIN
 // MobDebug in ZeroBrane Studio https://github.com/pkulchenko/MobDebug
 // Set lua_debuggeeController to "mobdebug_controller"
 
-static CVAR(lua_debug, "0", CVar::Flag::Bool | CVar::Flag::Archive, "Enable Lua debugging");
-static CVAR(lua_debuggerServer, "localhost", CVar::Flag::Archive, "Lua debugger server address for remote debugging");
-static CVAR(lua_debuggeeController, "mobdebug_controller", 0, "Lua debuggee controller script name");
+static CVAR(bool, lua_debug, false, CVar::Flag::Archive, "Enable Lua debugging");
+static CVAR(Str, lua_debuggerServer, "localhost", CVar::Flag::Archive, "Lua debugger server address for remote debugging");
+static CVAR(Str, lua_debuggeeController, "mobdebug_controller", 0, "Lua debuggee controller script name");
 
 static int engine_print(lua_State *L) {
     int nargs = lua_gettop(L);
@@ -328,12 +328,12 @@ void LuaVM::WakeUpWaitingThreads(float currentTime) {
 }
 
 void LuaVM::StartDebuggee() {
-    if (!lua_debug.GetBool()) {
+    if (!lua_debug.Get()) {
         return;
     }
 
     if (!startDebuggee.IsValid()) {
-        Str name(lua_debuggeeController.GetString());
+        Str name(lua_debuggeeController.Get());
         Str filename = "Scripts/" + name;
         filename.DefaultFileExtension(".lua");
 
@@ -365,7 +365,7 @@ void LuaVM::StartDebuggee() {
         }
     }
 
-    Str addr = Str(lua_debuggerServer.GetString());
+    Str addr = Str(lua_debuggerServer.Get());
     startDebuggee(addr.c_str());
 
     debuggeeStarted = true;

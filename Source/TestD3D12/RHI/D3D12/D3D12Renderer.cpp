@@ -29,11 +29,11 @@ extern "C" { __declspec(dllexport) extern const UINT D3D12SDKVersion = 619; }
 extern "C" { __declspec(dllexport) extern const char *D3D12SDKPath = u8"."; }
 
 #if defined(_DEBUG)
-static CVAR(d3d12_debugLayer, "1", BE1::CVar::Flag::Bool, "enable D3D12 debug layer at renderer startup");
+static CVAR(bool, d3d12_debugLayer, true, 0, "enable D3D12 debug layer at renderer startup");
 #else
-static CVAR(d3d12_debugLayer, "0", BE1::CVar::Flag::Bool, "enable D3D12 debug layer at renderer startup");
+static CVAR(bool, d3d12_debugLayer, false, 0, "enable D3D12 debug layer at renderer startup");
 #endif
-static CVAR(d3d12_gpuValidation, "0", BE1::CVar::Flag::Bool, "enable D3D12 GPU validation when debug layer is enabled at renderer startup");
+static CVAR(bool, d3d12_gpuValidation, false, 0, "enable D3D12 GPU validation when debug layer is enabled at renderer startup");
 
 void D3D12Renderer::Init(const void *mainWindowHandle) {
     RHI::Renderer::Init(mainWindowHandle);
@@ -41,8 +41,8 @@ void D3D12Renderer::Init(const void *mainWindowHandle) {
     projectionPolicy.reverseZ = true;
 
 #if defined(_DEBUG) || defined(_DEVELOPMENT)
-    const bool requestDebugLayer = d3d12_debugLayer.GetBool();
-    const bool requestGpuValidation = requestDebugLayer && d3d12_gpuValidation.GetBool();
+    const bool requestDebugLayer = d3d12_debugLayer.Get();
+    const bool requestGpuValidation = requestDebugLayer && d3d12_gpuValidation.Get();
 #else
     const bool requestDebugLayer = false;
     const bool requestGpuValidation = false;

@@ -14,7 +14,6 @@
 
 #include "Precompiled.h"
 #include "Core/Heap.h"
-#include "Core/CVars.h"
 #include "Core/Cmds.h"
 #include "Platform/PlatformTime.h"
 #include "Sound/SoundSystem.h"
@@ -238,7 +237,7 @@ void Sound::SetVolume(float vol) {
 
     if (soundSource) {
         // The volume of each sound must be multiplied by the master volume.
-        soundSource->SetVolume(volume * SoundSystem::s_volume.GetFloat());
+        soundSource->SetVolume(volume * SoundSystem::s_volume.Get());
     }
 }
 

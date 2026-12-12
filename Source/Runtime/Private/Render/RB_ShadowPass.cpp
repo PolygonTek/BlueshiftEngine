@@ -74,8 +74,8 @@ static void RB_AlignProjectionBounds(float &xmin, float &xmax, float &ymin, floa
     xmin = Math::Floor(xmin * size.x * invAlignSize);
     ymin = Math::Floor(ymin * size.y * invAlignSize);
 
-    xmax = xmin + r_shadowMapSize.GetFloat();
-    ymax = ymin + r_shadowMapSize.GetFloat();
+    xmax = xmin + static_cast<float>(r_shadowMapSize.Get());
+    ymax = ymin + static_cast<float>(r_shadowMapSize.Get());
 
     float ax = alignSize / size.x;
     float ay = alignSize / size.y;
@@ -141,8 +141,8 @@ static bool RB_ComputeShadowCropMatrix(const OBB &lightOBB, const Sphere &viewSp
     float ymin =  cropBounds[0][AxisIndex::Up];
     float ymax =  cropBounds[1][AxisIndex::Up];
 
-    if (r_shadowMapCropAlign.GetBool()) {
-        float lengthPerTexel = viewSphere.Radius() * 2.0f / r_shadowMapSize.GetFloat();
+    if (r_shadowMapCropAlign.Get()) {
+        float lengthPerTexel = viewSphere.Radius() * 2.0f / static_cast<float>(r_shadowMapSize.Get());
 
         const Vec3 &e = lightOBB.Extents();
         RB_AlignProjectionBounds(xmin, xmax, ymin, ymax, Vec2(e.y, e.z) * 2.0f, lengthPerTexel);
@@ -332,7 +332,7 @@ static bool RB_ShadowCubeMapFacePass(const VisLight *visLight, const Mat4 &light
 }
 
 static void RB_ShadowCubeMapPass(const VisLight *visLight, const Frustum &viewFrustum) {
-    float zNear = r_shadowCubeMapZNear.GetFloat();
+    float zNear = r_shadowCubeMapZNear.Get();
     float zFar = visLight->def->GetMajorRadius();
     float zRangeInv = 1.0f / (zFar - zNear);
 
@@ -403,7 +403,7 @@ static bool RB_ShadowMapPass(const VisLight *visLight, const Frustum &viewFrustu
 
     backEnd.batch.SetCurrentLight(visLight);
 
-    if (r_CSM_pancaking.GetBool()) {
+    if (r_CSM_pancaking.Get()) {
         graphics.SetDepthClamp(true);
     }
 
@@ -503,7 +503,7 @@ static bool RB_ShadowMapPass(const VisLight *visLight, const Frustum &viewFrustu
 
     graphics.SetDepthBias(0.0f, 0.0f);
 
-    if (r_CSM_pancaking.GetBool()) {
+    if (r_CSM_pancaking.Get()) {
         graphics.SetDepthClamp(false);
     }
 
@@ -524,7 +524,7 @@ static void RB_OrthogonalShadowMapPass(const VisLight *visLight, const Frustum &
     const Vec3 &obbExtents = visLight->def->GetWorldOBB().Extents();
     backEnd.shadowProjectionMatrix.SetOrthoRH(-obbExtents[1], obbExtents[1], -obbExtents[2], obbExtents[2], dNear, dFar, true);
 
-    if (r_optimizedShadowProjection.GetInteger() == 2) {
+    if (r_optimizedShadowProjection.Get() == 2) {
         ALIGN_AS32 Mat4 shadowCropMatrix;
         ALIGN_AS32 OBB lightOBB = visLight->def->GetWorldOBB();
 
@@ -541,7 +541,7 @@ static void RB_OrthogonalShadowMapPass(const VisLight *visLight, const Frustum &
         backEnd.shadowProjectionMatrix = shadowCropMatrix * backEnd.shadowProjectionMatrix;
     }
 
-    backEnd.shadowMapFilterSize[0] = r_shadowMapFilterSize.GetFloat();
+    backEnd.shadowMapFilterSize[0] = r_shadowMapFilterSize.Get();
 
     ALIGN_AS32 static const Mat4 textureScaleBiasMatrix(Vec4(0.5, 0, 0, 0.5), Vec4(0, 0.5, 0, 0.5), Vec4(0, 0, 0.5, 0.5), Vec4(0.0, 0.0, 0.0, 1));
     backEnd.shadowViewProjectionScaleBiasMatrix[0] = textureScaleBiasMatrix * backEnd.shadowProjectionMatrix * visLight->def->GetViewMatrix();
@@ -568,14 +568,14 @@ static void RB_ProjectedShadowMapPass(const VisLight *visLight, const Frustum &v
     float aspect = Math::Tan(DEG2RAD(xFov) * 0.5f) / Math::Tan(DEG2RAD(yFov) * 0.5f);
     backEnd.shadowProjectionMatrix.SetPerspectiveRH(yFov, aspect, dNear, dFar, true);
 
-    /*if (r_optimizedShadowProjection.GetInteger() > 0) {
+    /*if (r_optimizedShadowProjection.Get() > 0) {
         ALIGN_AS32 Mat4 shadowCropMatrix;
         Frustum lightFrustum = visLight->def->frustum;
 
         lightFrustum.MoveNearDistance(dNear);
         lightFrustum.MoveFarDistance(dFar);
 
-        if (r_optimizedShadowProjection.GetInteger() == 2) {
+        if (r_optimizedShadowProjection.Get() == 2) {
             if (!RB_ComputeShadowCropMatrix(lightFrustum, OBB(visLight->shadowCastersAABB), viewFrustum, shadowCropMatrix)) {
                 return;
             }
@@ -589,7 +589,7 @@ static void RB_ProjectedShadowMapPass(const VisLight *visLight, const Frustum &v
         backEnd.shadowProjectionMatrix = shadowCropMatrix * backEnd.shadowProjectionMatrix;
     }*/
 
-    backEnd.shadowMapFilterSize[0] = r_shadowMapFilterSize.GetFloat();
+    backEnd.shadowMapFilterSize[0] = r_shadowMapFilterSize.Get();
 
     static const Mat4 textureScaleBiasMatrix(Vec4(0.5, 0, 0, 0.5), Vec4(0, 0.5, 0, 0.5), Vec4(0, 0, 0.5, 0.5), Vec4(0.0, 0.0, 0.0, 1));
     backEnd.shadowViewProjectionScaleBiasMatrix[0] = textureScaleBiasMatrix * backEnd.shadowProjectionMatrix * visLight->def->GetViewMatrix();
@@ -608,21 +608,21 @@ static bool RB_SingleCascadedShadowMapPass(const VisLight *visLight, const Frust
 
     switch (cascadeIndex) {
     case 0:
-        backEnd.shadowMapOffsetFactor = r_CSM_offsetFactor0.GetFloat();
-        backEnd.shadowMapOffsetUnits = r_CSM_offsetUnits0.GetFloat();
+        backEnd.shadowMapOffsetFactor = r_CSM_offsetFactor0.Get();
+        backEnd.shadowMapOffsetUnits = r_CSM_offsetUnits0.Get();
         break;
     case 1:
-        backEnd.shadowMapOffsetFactor = r_CSM_offsetFactor1.GetFloat();
-        backEnd.shadowMapOffsetUnits = r_CSM_offsetUnits1.GetFloat();
+        backEnd.shadowMapOffsetFactor = r_CSM_offsetFactor1.Get();
+        backEnd.shadowMapOffsetUnits = r_CSM_offsetUnits1.Get();
         break;
     case 2:
-        backEnd.shadowMapOffsetFactor = r_CSM_offsetFactor2.GetFloat();
-        backEnd.shadowMapOffsetUnits = r_CSM_offsetUnits2.GetFloat();
+        backEnd.shadowMapOffsetFactor = r_CSM_offsetFactor2.Get();
+        backEnd.shadowMapOffsetUnits = r_CSM_offsetUnits2.Get();
         break;
     case 3:
     default:
-        backEnd.shadowMapOffsetFactor = r_CSM_offsetFactor3.GetFloat();
-        backEnd.shadowMapOffsetUnits = r_CSM_offsetUnits3.GetFloat();
+        backEnd.shadowMapOffsetFactor = r_CSM_offsetFactor3.Get();
+        backEnd.shadowMapOffsetUnits = r_CSM_offsetUnits3.Get();
         break;
     }
 
@@ -634,7 +634,7 @@ static bool RB_SingleCascadedShadowMapPass(const VisLight *visLight, const Frust
     const Vec3 &obbExtents = visLight->def->GetWorldOBB().Extents();
     backEnd.shadowProjectionMatrix.SetOrthoRH(-obbExtents[1], obbExtents[1], -obbExtents[2], obbExtents[2], dNear, dFar, true);
 
-    if (r_optimizedShadowProjection.GetInteger() > 0) {
+    if (r_optimizedShadowProjection.Get() > 0) {
         ALIGN_AS32 Mat4 shadowCropMatrix;
         ALIGN_AS32 OBB lightOBB = visLight->def->GetWorldOBB();
 
@@ -643,15 +643,15 @@ static bool RB_SingleCascadedShadowMapPass(const VisLight *visLight, const Frust
         ALIGN_AS32 Vec3 extents = lightOBB.Extents();
         lightOBB.SetExtents(Vec3((dFar - dNear) * 0.5f, extents.y, extents.z));
 
-        if (r_optimizedShadowProjection.GetInteger() == 2) {
+        if (r_optimizedShadowProjection.Get() == 2) {
             if (!RB_ComputeShadowCropMatrix(lightOBB, OBB(visLight->shadowCastersAABB), splitViewFrustum, shadowCropMatrix)) {
                 return false;
             }
         } else {
             Sphere viewSphere = splitViewFrustum.ToSphere();
             float viewSize = viewSphere.Radius() * 2;
-            float texelsPerCenti = r_shadowMapSize.GetFloat() / UnitToCm(viewSize);
-            backEnd.shadowMapFilterSize[cascadeIndex] = Max(r_shadowMapFilterSize.GetFloat() * texelsPerCenti, 1.0f);
+            float texelsPerCenti = static_cast<float>(r_shadowMapSize.Get()) / UnitToCm(viewSize);
+            backEnd.shadowMapFilterSize[cascadeIndex] = Max(r_shadowMapFilterSize.Get() * texelsPerCenti, 1.0f);
 
             if (!RB_ComputeShadowCropMatrix(lightOBB, viewSphere, shadowCropMatrix)) {
                 return false;
@@ -670,14 +670,14 @@ static bool RB_SingleCascadedShadowMapPass(const VisLight *visLight, const Frust
 
 static void RB_CascadedShadowMapPass(const VisLight *visLight) {
     float dNear = backEnd.camera->def->GetFrustum().GetNearDistance();
-    float dFar = r_CSM_maxDistance.GetFloat();
-    int csmCount = r_CSM_count.GetInteger();
+    float dFar = r_CSM_maxDistance.Get();
+    int csmCount = r_CSM_count.Get();
 
-    R_ComputeSplitDistances(dNear, dFar, r_CSM_splitLambda.GetFloat(), csmCount, backEnd.csmDistances);
+    R_ComputeSplitDistances(dNear, dFar, r_CSM_splitLambda.Get(), csmCount, backEnd.csmDistances);
 
-    if (r_CSM_selectionMethod.GetInteger() == 0) {
+    if (r_CSM_selectionMethod.Get() == 0) {
         // Z-based selection shader needs shadowSplitFar value.
-        for (int cascadeIndex = 0; cascadeIndex < r_CSM_count.GetInteger(); cascadeIndex++) {
+        for (int cascadeIndex = 0; cascadeIndex < r_CSM_count.Get(); cascadeIndex++) {
             float dFar = backEnd.csmDistances[cascadeIndex + 1];
 
             backEnd.csmFar[cascadeIndex] = (backEnd.projMatrix[2][2] * -dFar + backEnd.projMatrix[2][3]) / dFar;
@@ -687,10 +687,10 @@ static void RB_CascadedShadowMapPass(const VisLight *visLight) {
 
     // Render shadow maps for each split view frustum.
     for (int cascadeIndex = 0; cascadeIndex < csmCount; cascadeIndex++) {
-        if (backEnd.csmDistances[cascadeIndex + 1] <= r_CSM_nonCachedDistance.GetFloat()) {
+        if (backEnd.csmDistances[cascadeIndex + 1] <= r_CSM_nonCachedDistance.Get()) {
             backEnd.csmUpdateRatio[cascadeIndex] = 1.0f;
         } else {
-            backEnd.csmUpdateRatio[cascadeIndex] = r_CSM_updateRatio.GetFloat() * (1.0f - ((float)cascadeIndex / (float)csmCount));
+            backEnd.csmUpdateRatio[cascadeIndex] = r_CSM_updateRatio.Get() * (1.0f - ((float)cascadeIndex / (float)csmCount));
             backEnd.csmUpdateRatio[cascadeIndex] = Clamp(backEnd.csmUpdateRatio[cascadeIndex], 0.1f, 1.0f);
         }
 
@@ -704,7 +704,7 @@ static void RB_CascadedShadowMapPass(const VisLight *visLight) {
         float dNear = backEnd.csmDistances[cascadeIndex];
         float dFar = backEnd.csmDistances[cascadeIndex + 1];
 
-        if (r_CSM_blend.GetBool() && cascadeIndex > 0) {
+        if (r_CSM_blend.Get() && cascadeIndex > 0) {
             // FIXME
             dNear -= (backEnd.csmDistances[cascadeIndex] - backEnd.csmDistances[cascadeIndex - 1]);
         }
@@ -724,7 +724,7 @@ void RB_ShadowPass(const VisLight *visLight) {
     } else if (visLight->def->GetState().type == RenderLight::Type::Spot) {
         RB_ProjectedShadowMapPass(visLight, backEnd.camera->def->GetFrustum());
     } else if (visLight->def->GetState().type == RenderLight::Type::Directional) {
-        if ((visLight->def->GetState().flags & RenderLight::Flag::PrimaryLight) && r_CSM_count.GetInteger() > 1) {
+        if ((visLight->def->GetState().flags & RenderLight::Flag::PrimaryLight) && r_CSM_count.Get() > 1) {
             RB_CascadedShadowMapPass(visLight);
         } else {
             RB_OrthogonalShadowMapPass(visLight, backEnd.camera->def->GetFrustum());

@@ -138,7 +138,7 @@ void RenderSystem::Init(void *mainWindowHandle) {
 
     shaderPipelineBootstrap.EndCollection();
 
-    if (r_renderThread.GetBool()) {
+    if (r_renderThread.Get()) {
         InitRenderThread();
     }
 }
@@ -628,11 +628,11 @@ void RenderSystem::ReleaseComputePipelines() {
 
 static ColorGradingLUTGenerator::Settings MakeColorGradingLUTSettingsFromCVars() {
     ColorGradingLUTGenerator::Settings settings;
-    settings.saturation = r_colorGradingSaturation.GetFloat();
-    settings.contrast = r_colorGradingContrast.GetFloat();
-    settings.gamma = r_colorGradingGamma.GetFloat();
-    settings.gain = r_colorGradingGain.GetFloat();
-    settings.tint.Set(r_colorGradingTintR.GetFloat(), r_colorGradingTintG.GetFloat(), r_colorGradingTintB.GetFloat());
+    settings.saturation = r_colorGradingSaturation.Get();
+    settings.contrast = r_colorGradingContrast.Get();
+    settings.gamma = r_colorGradingGamma.Get();
+    settings.gain = r_colorGradingGain.Get();
+    settings.tint.Set(r_colorGradingTintR.Get(), r_colorGradingTintG.Get(), r_colorGradingTintB.Get());
     return settings;
 }
 

@@ -620,7 +620,7 @@ static void RB_DrawDebugLights(int mode) {
     }
 
     for (VisLight *visLight = backEnd.visLights->Next(); visLight; visLight = visLight->node.Next()) {
-        if (r_useLightOcclusionQuery.GetBool() && !visLight->occlusionVisible) {
+        if (r_useLightOcclusionQuery.Get() && !visLight->occlusionVisible) {
             continue;
         }
         
@@ -652,7 +652,7 @@ static void RB_DrawDebugLights(int mode) {
 
 static void RB_DrawDebugLightScissorRects() {
     for (VisLight *visLight = backEnd.visLights->Next(); visLight; visLight = visLight->node.Next()) {
-        if (r_useLightOcclusionQuery.GetBool() && !visLight->occlusionVisible) {
+        if (r_useLightOcclusionQuery.Get() && !visLight->occlusionVisible) {
             continue;
         }
 
@@ -714,14 +714,14 @@ void RB_DebugToolsPass(int numDrawSurfs, DrawSurf **drawSurfs) {
         }
     }*/
 
-    if (r_showLights.GetInteger() != 0) {
-        RB_DrawDebugLights(r_showLights.GetInteger());
+    if (r_showLights.Get() != 0) {
+        RB_DrawDebugLights(r_showLights.Get());
     }
 
     RB_DrawDebugPrims();
     RB_DrawDebugText();
     
-    if (r_showLightScissorRects.GetBool()) {
+    if (r_showLightScissorRects.Get() != 0) {
         RB_DrawDebugLightScissorRects();
     }
 }

@@ -32,13 +32,13 @@ static const struct {
     { "LinearMipmapLinear", Graphics::TextureFilter::LinearMipmapLinear },
 };
 
-TextureManager textureManager;
+TextureManager  textureManager;
 
-CVar TextureManager::texture_filter("texture_filter", "LinearMipmapLinear", CVar::Flag::Archive, "changes texture filtering on mipmapped texture");
-CVar TextureManager::texture_anisotropy("texture_anisotropy", "8", CVar::Flag::Archive | CVar::Flag::Integer, "set the maximum texture anisotropy if available");
-CVar TextureManager::texture_lodBias("texture_lodBias", "0", CVar::Flag::Archive | CVar::Flag::Integer, "change lod bias on mipmapped images");
-CVar TextureManager::texture_useCompression("texture_useCompression", "1", CVar::Flag::Archive | CVar::Flag::Bool, "");
-CVar TextureManager::texture_useNormalCompression("texture_useNormalCompression", "1", CVar::Flag::Bool | CVar::Flag::Archive, "normal map compression");
+TCVar<Str>      TextureManager::texture_filter("texture_filter", "LinearMipmapLinear", CVar::Flag::Archive, "changes texture filtering on mipmapped texture");
+TCVar<int>      TextureManager::texture_anisotropy("texture_anisotropy", 8, CVar::Flag::Archive, "set the maximum texture anisotropy if available");
+TCVar<float>    TextureManager::texture_lodBias("texture_lodBias", 0.0f, CVar::Flag::Archive, "change lod bias on mipmapped images");
+TCVar<bool>     TextureManager::texture_useCompression("texture_useCompression", true, CVar::Flag::Archive, "");
+TCVar<bool>     TextureManager::texture_useNormalCompression("texture_useNormalCompression", true, CVar::Flag::Archive, "normal map compression");
 
 void TextureManager::Init() {
     cmdSystem.AddCommand("listTextures", Cmd_ListTextures);
@@ -49,10 +49,10 @@ void TextureManager::Init() {
     textureHashMap.Init(1024, 1024, 1024);
 
     // Set texture filtering mode.
-    SetFilter(texture_filter.GetString());//"LinearMipmapNearest");
+    SetFilter(texture_filter.Get());//"LinearMipmapNearest");
 
     // Set texture anisotropy mode.
-    SetAnisotropy(texture_anisotropy.GetFloat());
+    SetAnisotropy(static_cast<float>(texture_anisotropy.Get()));
 
     // Create pre-defined textures.
     CreateEngineTextures();

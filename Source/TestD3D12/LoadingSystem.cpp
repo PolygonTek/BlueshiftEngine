@@ -15,7 +15,7 @@
 #include "Precompiled.h"
 #include "Profiler.h"
 #include "LoadingSystem.h"
-#include "Core/CVars.h"
+#include "Core/CVar.h"
 #include "Platform/PlatformProcess.h"
 #include "Render/RenderContext.h"
 #include "Render/RenderSystem.h"
@@ -23,13 +23,13 @@
 
 LoadingSystem loadingSystem;
 
-static CVAR_MINMAX(loading_delayMsec, "0", BE1::CVar::Flag::Integer, "artificial delay per loading request in milliseconds", 0, 5000);
-static CVAR(loading_forceSynchronous, "0", BE1::CVar::Flag::Bool, "force asynchronous resource load requests to run synchronously");
+static CVAR_MINMAX(int, loading_delayMsec, 0, 0, "artificial delay per loading request in milliseconds", 0, 5000);
+static CVAR(bool, loading_forceSynchronous, false, 0, "force asynchronous resource load requests to run synchronously");
 
 void LoadingSystem::Init() {
     assert(BE1::Engine::IsInMainThread());
 
-    workerDelayMsec.store(loading_delayMsec.GetInteger(), std::memory_order_relaxed);
+    workerDelayMsec.store(loading_delayMsec.Get(), std::memory_order_relaxed);
     loading_delayMsec.ClearModified();
 
     BE1::ScopedLock lock(requestMutex);
@@ -93,7 +93,7 @@ void LoadingSystem::Shutdown() {
 bool LoadingSystem::IsAsyncAllowed() {
     assert(BE1::Engine::IsInMainThread());
 
-    return !loading_forceSynchronous.GetBool();
+    return !loading_forceSynchronous.Get();
 }
 
 bool LoadingSystem::EnqueueTextureLoad(SharedPtr<Texture> texture, const char *filename, Texture::Flag flags, bool isReload, uint32_t serial, LoadPriority priority) {
@@ -592,7 +592,7 @@ void LoadingSystem::ProcessLoadCompletions() {
     assert(BE1::Engine::IsInMainThread());
 
     if (loading_delayMsec.IsModified()) {
-        workerDelayMsec.store(loading_delayMsec.GetInteger(), std::memory_order_relaxed);
+        workerDelayMsec.store(loading_delayMsec.Get(), std::memory_order_relaxed);
         loading_delayMsec.ClearModified();
     }
 

@@ -32,10 +32,10 @@ struct Vertex3D {
 
 Application         app;
 
-static CVAR(r_colorBits, "32", BE1::CVar::Flag::Integer | BE1::CVar::Flag::Archive, "number of color bits");
-static CVAR(r_depthBits, "24", BE1::CVar::Flag::Integer | BE1::CVar::Flag::Archive, "number of depth bits");
-static CVAR(r_stencilBits, "8", BE1::CVar::Flag::Integer | BE1::CVar::Flag::Archive, "number of stencil bits");
-static CVAR(r_multiSamples, "0", BE1::CVar::Flag::Integer | BE1::CVar::Flag::Archive, "number of antialiasing samples");
+static CVAR(int, r_colorBits, 32, BE1::CVar::Flag::Archive, "number of color bits");
+static CVAR(int, r_depthBits, 24, BE1::CVar::Flag::Archive, "number of depth bits");
+static CVAR(int, r_stencilBits, 8, BE1::CVar::Flag::Archive, "number of stencil bits");
+static CVAR(int, r_multiSamples, 0, BE1::CVar::Flag::Archive, "number of antialiasing samples");
 
 void Application::InitVertexFormats() {
     const BE1::Graphics::VertexElement vertex2DElements[] = {

@@ -27,11 +27,11 @@ static const GLenum toGLTopology[] = {
     GL_POINTS,
 };
 
-GraphicsOpenGL  graphics;
+GraphicsOpenGL          graphics;
 
-Str             GLShader::programCacheDir;
+Str                     GLShader::programCacheDir;
 
-extern CVar     r_sRGB;
+extern TCVar<bool>      r_sRGB;
 
 GraphicsOpenGL::GraphicsOpenGL() {
     initialized = false;
@@ -336,7 +336,7 @@ void GraphicsOpenGL::InitGL() {
     }
     BE_LOG("default frame buffer encoding : %s\n", linearFrameBuffer ? "Linear" : "sRGB");
 
-    if (r_sRGB.GetBool()) {
+    if (r_sRGB.Get()) {
         SetSRGBWrite(true);
     }
 }
@@ -416,7 +416,7 @@ bool GraphicsOpenGL::SupportsCopyImage() const {
 void GraphicsOpenGL::Clear(int clearBits, const Color4 &color, float depth, unsigned int stencil) {
 #if 1
     if (clearBits & ClearBit::Color) {
-        if (r_sRGB.GetBool() && OpenGL::SupportsFrameBufferSRGB()) {
+        if (r_sRGB.Get() && OpenGL::SupportsFrameBufferSRGB()) {
             gglClearBufferfv(GL_COLOR, 0, color.SRGBToLinear());
         } else {
             gglClearBufferfv(GL_COLOR, 0, color);
@@ -439,7 +439,7 @@ void GraphicsOpenGL::Clear(int clearBits, const Color4 &color, float depth, unsi
 
     if (clearBits & ColorBit) {
         bits |= GL_COLOR_BUFFER_BIT;
-        if (r_sRGB.GetBool()) {
+        if (r_sRGB.Get()) {
             Vec3 linearColor = color.ToColor3().SRGBToLinear();
             gglClearColor(linearColor[0], linearColor[1], linearColor[2], color[3]);
         } else {

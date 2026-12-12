@@ -24,12 +24,13 @@
 
 #include "Core/Str.h"
 #include "Containers/HashMap.h"
-#include "Core/CVars.h"
+#include "Core/CVar.h"
 #include "Image/Image.h"
 #include "Graphics/Graphics.h"
 
 BE_NAMESPACE_BEGIN
 
+class CmdArgs;
 class RenderTarget;
 
 class Texture {
@@ -238,11 +239,11 @@ public:
     Texture *               randomRotMatTexture;
     Texture *               randomDir4x4Texture;
 
-    static CVar             texture_filter;
-    static CVar             texture_anisotropy;
-    static CVar             texture_lodBias;
-    static CVar             texture_useCompression;
-    static CVar             texture_useNormalCompression;
+    static TCVar<Str>       texture_filter;
+    static TCVar<int>       texture_anisotropy;
+    static TCVar<float>     texture_lodBias;
+    static TCVar<bool>      texture_useCompression;
+    static TCVar<bool>      texture_useNormalCompression;
 
 private:
     void                    CreateEngineTextures();

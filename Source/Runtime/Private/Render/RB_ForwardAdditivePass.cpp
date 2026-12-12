@@ -30,7 +30,7 @@ static void RB_LitPass(const VisLight *visLight) {
 
     backEnd.batch.SetCurrentLight(visLight);
 
-    if (r_useLightScissors.GetBool()) {
+    if (r_useLightScissors.Get()) {
         prevScissorRect = graphics.GetScissor();
         graphics.SetScissor(visLight->scissorRect);
     }
@@ -44,7 +44,7 @@ static void RB_LitPass(const VisLight *visLight) {
 
         if (drawSurf->material->GetPass()->renderingMode != Material::RenderingMode::AlphaBlend || 
             drawSurf->material->GetPass()->transparency == Material::Transparency::TwoPassesOneSide) {
-            if (!depthBoundTestEnabled && r_useDepthBoundTest.GetBool()) {
+            if (!depthBoundTestEnabled && r_useDepthBoundTest.Get()) {
                 depthBoundTestEnabled = true;
                 graphics.SetDepthBounds(backEnd.depthMin, backEnd.depthMax);
             }
@@ -116,14 +116,14 @@ static void RB_LitPass(const VisLight *visLight) {
         graphics.SetDepthBounds(0.0f, 1.0f);
     }
 
-    if (r_useLightScissors.GetBool()) {
+    if (r_useLightScissors.Get()) {
         graphics.SetScissor(prevScissorRect);
     }
 }
 
 // Forward lighting renders each surfaces depending on lights that affect the surface.
 void RB_ForwardAdditivePass(const LinkList<VisLight> *visLights) {
-    if (r_skipShadowAndLitPass.GetBool()) {
+    if (r_skipShadowAndLitPass.Get()) {
         return;
     }
 
@@ -137,11 +137,11 @@ void RB_ForwardAdditivePass(const LinkList<VisLight> *visLights) {
             continue;
         }
 
-        if (r_useLightOcclusionQuery.GetBool() && !visLight->occlusionVisible) {
+        if (r_useLightOcclusionQuery.Get() && !visLight->occlusionVisible) {
             continue;
         }
 
-        if (r_useDepthBoundTest.GetBool()) {
+        if (r_useDepthBoundTest.Get()) {
             float lightDepthMin, lightDepthMax;
 
             if (!backEnd.camera->def->CalcDepthBoundsFromLight(renderLight, backEnd.camera->def->GetViewProjMatrix(), &lightDepthMin, &lightDepthMax)) {
@@ -162,7 +162,7 @@ void RB_ForwardAdditivePass(const LinkList<VisLight> *visLights) {
 
         RB_SetupLight(visLight);
 
-        if (r_shadows.GetInteger() != 0) {
+        if (r_shadows.Get() != 0) {
             if ((visLight->def->GetState().flags & RenderLight::Flag::CastShadows) &&
                 !(backEnd.camera->def->GetState().flags & RenderCamera::Flag::NoShadows)) {
                 RB_ShadowPass(visLight);

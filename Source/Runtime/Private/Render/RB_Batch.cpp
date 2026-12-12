@@ -41,7 +41,7 @@ void Batch::Init() {
     if (renderGlobal.instancingMethod == Mesh::InstancingMethod::InstancedArrays) {
         indirectBuffer = graphics.CreateBuffer(Graphics::BufferType::DrawIndirect, Graphics::BufferUsage::Stream, 0);
 
-        maxInstancingCount = r_maxInstancingCount.GetInteger();
+        maxInstancingCount = r_maxInstancingCount.Get();
 
         if (maxInstancingCount > 0) {
             indirectCommands = (Graphics::DrawElementsIndirectCommand *)Mem_Alloc16(maxInstancingCount * sizeof(indirectCommands[0]));
@@ -49,7 +49,7 @@ void Batch::Init() {
     } else if (renderGlobal.instancingMethod == Mesh::InstancingMethod::UniformBuffer) {
         indirectBuffer = graphics.CreateBuffer(Graphics::BufferType::DrawIndirect, Graphics::BufferUsage::Stream, 0);
 
-        maxInstancingCount = Min(r_maxInstancingCount.GetInteger(), graphics.HWLimit().maxUniformBlockSize / renderGlobal.instanceBufferOffsetAlignment);
+        maxInstancingCount = Min(r_maxInstancingCount.Get(), graphics.HWLimit().maxUniformBlockSize / renderGlobal.instanceBufferOffsetAlignment);
 
         if (maxInstancingCount > 0) {
             instanceLocalIndexes = (int *)Mem_Alloc16(maxInstancingCount * sizeof(instanceLocalIndexes[0]));
@@ -234,7 +234,7 @@ void Batch::Flush() {
     bool polygonOffset = false;
 
     if (flushType != Flush::Shadow && (material->flags & Material::Flag::PolygonOffset)) {
-        graphics.SetDepthBias(r_offsetFactor.GetFloat(), r_offsetUnits.GetFloat());
+        graphics.SetDepthBias(r_offsetFactor.Get(), r_offsetUnits.Get());
         polygonOffset = true;
     }
 
@@ -433,17 +433,17 @@ void Batch::Flush_BasePass() {
             RenderDepth(mtrlPass);
 
             graphics.SetStateBits(stateBits | Graphics::DF_Equal);
-            RenderBase(mtrlPass, r_ambientScale.GetFloat());
+            RenderBase(mtrlPass, r_ambientScale.Get());
         } else if (mtrlPass->transparency == Material::Transparency::TwoPassesTwoSides) {
             graphics.SetStateBits(stateBits | depthTestBits);
             graphics.SetCullFace(Graphics::CullType::Front);
-            RenderBase(mtrlPass, r_ambientScale.GetFloat());
+            RenderBase(mtrlPass, r_ambientScale.Get());
 
             graphics.SetCullFace(Graphics::CullType::Back);
             DrawPrimitives();
         } else {
             graphics.SetStateBits(stateBits | depthTestBits);
-            RenderBase(mtrlPass, r_ambientScale.GetFloat());
+            RenderBase(mtrlPass, r_ambientScale.Get());
         }
     } else {
         if (backEnd.useDepthPrePass) {
@@ -454,7 +454,7 @@ void Batch::Flush_BasePass() {
         }
 
         graphics.SetStateBits(stateBits);
-        RenderBase(mtrlPass, r_ambientScale.GetFloat());
+        RenderBase(mtrlPass, r_ambientScale.Get());
     }
 }
 
@@ -566,8 +566,8 @@ void Batch::Flush_FinalPass() {
 
 void Batch::Flush_WirePass() {
     int wireframeMode;
-    if (r_showWireframe.GetInteger() > 0) {
-        wireframeMode = r_showWireframe.GetInteger();
+    if (r_showWireframe.Get() > 0) {
+        wireframeMode = r_showWireframe.Get();
     } else {
         wireframeMode = surfSpace->def->GetState().wireframeMode;
     }

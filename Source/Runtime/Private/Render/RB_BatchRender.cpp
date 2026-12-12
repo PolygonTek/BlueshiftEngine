@@ -26,9 +26,9 @@ void Batch::DrawPrimitives() const {
     if (numIndirectCommands > 0) {
         graphics.MultiDrawElementsIndirect(Graphics::Topology::TriangleList, sizeof(VertIndex), 0, numIndirectCommands, sizeof(Graphics::DrawElementsIndirectCommand));
     } else if (numInstances > 0) {
-        graphics.DrawElementsInstanced(Graphics::Topology::TriangleList, startIndex, r_singleTriangle.GetBool() ? 3 : numIndexes, sizeof(VertIndex), nullptr, numInstances);
+        graphics.DrawElementsInstanced(Graphics::Topology::TriangleList, startIndex, r_singleTriangle.Get() ? 3 : numIndexes, sizeof(VertIndex), nullptr, numInstances);
     } else {
-        graphics.DrawElements(Graphics::Topology::TriangleList, startIndex, r_singleTriangle.GetBool() ? 3 : numIndexes, sizeof(VertIndex), nullptr);
+        graphics.DrawElements(Graphics::Topology::TriangleList, startIndex, r_singleTriangle.Get() ? 3 : numIndexes, sizeof(VertIndex), nullptr);
     }
 
     int instanceCount = Max(numInstances, 1);
@@ -217,7 +217,7 @@ void Batch::SetSkinningConstants(const Shader *shader, const SkinningJointCache 
             }
         }
 
-        if (r_usePostProcessing.GetBool() && (r_motionBlur.GetInteger() & 2)) {
+        if (r_usePostProcessing.Get() && (r_motionBlur.Get() & 2)) {
             shader->SetConstant2i(shader->builtInConstantIndices[Shader::BuiltInConstant::JointIndexOffset], cache->jointIndexOffset);
         }
     }
@@ -267,7 +267,7 @@ void Batch::SetProbeConstants(const Shader *shader) const {
 
         shader->SetConstant1f(shader->builtInConstantIndices[Shader::BuiltInConstant::Probe0SpecularCubeMapMaxMipLevel], probe0->GetSpecularProbeTextureMaxMipLevel());
 
-        if (r_probeBoxProjection.GetBool()) {
+        if (r_probeBoxProjection.Get()) {
             // .w holds boolean value for box projection 
             shader->SetConstant4f(shader->builtInConstantIndices[Shader::BuiltInConstant::Probe0Position], Vec4(probe0->GetOrigin(), probe0->UseBoxProjection() ? 1.0f : 0.0f));
             shader->SetConstant3f(shader->builtInConstantIndices[Shader::BuiltInConstant::Probe0Mins], surfSpace->envProbeInfo[0].proxyAABB[0]);
@@ -275,7 +275,7 @@ void Batch::SetProbeConstants(const Shader *shader) const {
         }
     }
 
-    if (r_probeBlending.GetBool()) {
+    if (r_probeBlending.Get()) {
         shader->SetConstant1f(shader->builtInConstantIndices[Shader::BuiltInConstant::ProbeLerp], surfSpace->envProbeInfo[0].weight);
 
         if (surfSpace->envProbeInfo[1].envProbe) {
@@ -286,7 +286,7 @@ void Batch::SetProbeConstants(const Shader *shader) const {
 
             shader->SetConstant1f(shader->builtInConstantIndices[Shader::BuiltInConstant::Probe1SpecularCubeMapMaxMipLevel], probe1->GetSpecularProbeTextureMaxMipLevel());
 
-            if (r_probeBoxProjection.GetBool()) {
+            if (r_probeBoxProjection.Get()) {
                 // .w holds boolean value for box projection 
                 shader->SetConstant4f(shader->builtInConstantIndices[Shader::BuiltInConstant::Probe1Position], Vec4(probe1->GetOrigin(), probe1->UseBoxProjection() ? 1.0f : 0.0f));
                 shader->SetConstant3f(shader->builtInConstantIndices[Shader::BuiltInConstant::Probe1Mins], surfSpace->envProbeInfo[1].proxyAABB[0]);
@@ -480,7 +480,7 @@ void Batch::RenderVelocity(const Material::ShaderPass *mtrlPass) const {
     ALIGN_AS32 Mat4 prevModelViewProjMatrix = backEnd.camera->def->GetProjMatrix() * prevModelViewMatrix;
     shader->SetConstant4x4f(shader->builtInConstantIndices[Shader::BuiltInConstant::PrevModelViewProjectionMatrix], true, prevModelViewProjMatrix);
 
-    shader->SetConstant1f("shutterSpeed", r_motionBlur_ShutterSpeed.GetFloat() / MILLI2SEC(backEnd.ctx->frameMsec));
+    shader->SetConstant1f("shutterSpeed", r_motionBlur_ShutterSpeed.Get() / MILLI2SEC(backEnd.ctx->frameMsec));
     //shader->SetConstant1f("motionBlurID", (float)surfSpace->id);
 
     shader->SetTexture("depthMap", backEnd.ctx->screenDepthTexture);
@@ -691,7 +691,7 @@ void Batch::RenderAmbient_DirectLit(const Material::ShaderPass *mtrlPass, float 
     }
 
     bool useShadowMap = false;
-    if (r_shadows.GetInteger()) {
+    if (r_shadows.Get()) {
         if ((surfLight->def->GetState().flags & RenderLight::Flag::CastShadows) && (surfSpace->def->GetState().flags & RenderObject::Flag::ReceiveShadows)) {
             shader = GetShadowShader(shader, surfLight->def->GetState().type);
             useShadowMap = true;
@@ -733,7 +733,7 @@ void Batch::RenderAmbient_DirectLit(const Material::ShaderPass *mtrlPass, float 
     shader->SetConstant1f("ambientScale", ambientScale);
 
     // Requires pre-filtered DFG LUT for energy compensation even in direct lighting pass.
-    if (r_specularEnergyCompensation.GetBool()) {
+    if (r_specularEnergyCompensation.Get()) {
         shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::PrefilteredDfgMap], backEnd.dfgSumGgxTexture);
     }
 
@@ -758,7 +758,7 @@ void Batch::RenderIndirectLit_DirectLit(const Material::ShaderPass *mtrlPass) co
     }
 
     bool useShadowMap = false;
-    if (r_shadows.GetInteger()) {
+    if (r_shadows.Get()) {
         if ((surfLight->def->GetState().flags & RenderLight::Flag::CastShadows) && (surfSpace->def->GetState().flags & RenderObject::Flag::ReceiveShadows)) {
             shader = GetShadowShader(shader, surfLight->def->GetState().type);
             useShadowMap = true;
@@ -813,7 +813,7 @@ void Batch::RenderIndirectLit_DirectLit(const Material::ShaderPass *mtrlPass) co
 }
 
 void Batch::RenderBase(const Material::ShaderPass *mtrlPass, float ambientScale) const {
-    if (r_indirectLit.GetBool() && surfSpace->envProbeInfo[0].envProbe) {
+    if (r_indirectLit.Get() && surfSpace->envProbeInfo[0].envProbe) {
         if (surfLight) {
             RenderIndirectLit_DirectLit(mtrlPass);
         } else {
@@ -856,16 +856,16 @@ void Batch::SetupLightingShader(const Material::ShaderPass *mtrlPass, const Shad
             shader->SetConstant4x4f(shader->builtInConstantIndices[Shader::BuiltInConstant::ShadowProjMatrix], true, backEnd.shadowViewProjectionScaleBiasMatrix[0]);
             shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::ShadowArrayMap], backEnd.ctx->shadowMapRT->DepthStencilTexture());
         } else if (surfLight->def->GetState().type == RenderLight::Type::Directional) {
-            shader->SetConstantArray4x4f(shader->builtInConstantIndices[Shader::BuiltInConstant::ShadowCascadeProjMatrix], true, r_CSM_count.GetInteger(), backEnd.shadowViewProjectionScaleBiasMatrix);
+            shader->SetConstantArray4x4f(shader->builtInConstantIndices[Shader::BuiltInConstant::ShadowCascadeProjMatrix], true, r_CSM_count.Get(), backEnd.shadowViewProjectionScaleBiasMatrix);
 
-            if (r_CSM_selectionMethod.GetInteger() == 0) {
+            if (r_CSM_selectionMethod.Get() == 0) {
                 shader->SetConstant4f(shader->builtInConstantIndices[Shader::BuiltInConstant::ShadowSplitFar], backEnd.csmFar);
             }
-            shader->SetConstantArray1f("shadowMapFilterSize", r_CSM_count.GetInteger(), backEnd.shadowMapFilterSize);
+            shader->SetConstantArray1f("shadowMapFilterSize", r_CSM_count.Get(), backEnd.shadowMapFilterSize);
             shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::ShadowArrayMap], backEnd.ctx->shadowMapRT->DepthStencilTexture());
         }
 
-        if (r_shadowMapQuality.GetInteger() == 3) {
+        if (r_shadowMapQuality.Get() == 3) {
             shader->SetTexture("randomRotMatMap", textureManager.randomRotMatTexture);
         }
 
@@ -883,12 +883,12 @@ void Batch::SetupLightingShader(const Material::ShaderPass *mtrlPass, const Shad
     } else {
         /*
         // WARNING: for the nvidia's stupid dynamic branching... 
-        if (r_shadowMapQuality.GetInteger() == 3) {
+        if (r_shadowMapQuality.Get() == 3) {
             shader->SetTexture("randomRotMatMap", textureManager.randomRotMatTexture);
         }
 
         // WARNING: for the nvidia's stupid dynamic branching... 
-        if (r_shadows.GetInteger() == 1) {
+        if (r_shadows.Get() == 1) {
             shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::ShadowArrayMap], backEnd.ctx->shadowMapRT->DepthStencilTexture());
         }*/
     }
@@ -897,7 +897,7 @@ void Batch::SetupLightingShader(const Material::ShaderPass *mtrlPass, const Shad
 
     shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::LightProjectionMap], lightPass->texture, materialManager.GetMaterialSampler(lightPass->textureAddressMode, lightPass->textureFilter, lightPass->texture));
 
-    Color4 lightColor = surfLight->lightColor * surfLight->def->GetState().intensity * r_lightScale.GetFloat();
+    Color4 lightColor = surfLight->lightColor * surfLight->def->GetState().intensity * r_lightScale.Get();
     shader->SetConstant4f(shader->builtInConstantIndices[Shader::BuiltInConstant::LightColor], lightColor);
 
     /*bool useLightCube = lightStage->textureStage.texture->GetType() == TextureCubeMap ? true : false;
@@ -920,7 +920,7 @@ void Batch::RenderLightInteraction(const Material::ShaderPass *mtrlPass) const {
     }
 
     bool useShadowMap = false;
-    if (r_shadows.GetInteger()) {
+    if (r_shadows.Get()) {
         if ((surfLight->def->GetState().flags & RenderLight::Flag::CastShadows) && (surfSpace->def->GetState().flags & RenderObject::Flag::ReceiveShadows)) {
             shader = GetShadowShader(shader, surfLight->def->GetState().type);
             useShadowMap = true;
@@ -956,7 +956,7 @@ void Batch::RenderLightInteraction(const Material::ShaderPass *mtrlPass) const {
     }
 
     // Requires pre-filtered DFG LUT for energy compensation even in direct lighting pass.
-    if (r_specularEnergyCompensation.GetBool()) {
+    if (r_specularEnergyCompensation.Get()) {
         shader->SetTexture(shader->builtInTextureUnits[Shader::BuiltInTexture::PrefilteredDfgMap], backEnd.dfgSumGgxTexture);
     }
 

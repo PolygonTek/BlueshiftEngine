@@ -66,7 +66,7 @@ void ShaderTemplateManager::ProcessPendingGlobalDefineChanges() {
         r_specularEnergyCompensation2.ClearModified();
 
         const bool defineExists = FindGlobalDefine(SpecularEnergyCompensationDefine);
-        if (r_specularEnergyCompensation2.GetBool()) {
+        if (r_specularEnergyCompensation2.Get()) {
             if (!defineExists) {
                 AddGlobalDefine(SpecularEnergyCompensationDefine);
             }
@@ -79,7 +79,7 @@ void ShaderTemplateManager::ProcessPendingGlobalDefineChanges() {
         r_aoMultiBounce.ClearModified();
 
         const bool defineExists = FindGlobalDefine(MultiBounceAODefine);
-        if (r_aoMultiBounce.GetBool()) {
+        if (r_aoMultiBounce.Get()) {
             if (!defineExists) {
                 AddGlobalDefine(MultiBounceAODefine);
             }
@@ -92,7 +92,7 @@ void ShaderTemplateManager::ProcessPendingGlobalDefineChanges() {
         r_ssr.ClearModified();
 
         const bool defineExists = FindGlobalDefine(SSRDefine);
-        if (r_ssr.GetBool()) {
+        if (r_ssr.Get()) {
             if (!defineExists) {
                 AddGlobalDefine(SSRDefine);
             }
@@ -103,7 +103,7 @@ void ShaderTemplateManager::ProcessPendingGlobalDefineChanges() {
 
     if (r_shadowMapQuality2.IsModified()) {
         r_shadowMapQuality2.ClearModified();
-        const int quality = r_shadowMapQuality2.GetInteger();
+        const int quality = r_shadowMapQuality2.Get();
         if (shadowMapQuality != quality) {
             shadowMapQuality = quality;
             RemoveGlobalDefine("SHADOW_MAP_QUALITY");
@@ -115,7 +115,7 @@ void ShaderTemplateManager::ProcessPendingGlobalDefineChanges() {
         r_shadowMapRotationUseTexture.ClearModified();
 
         const bool defineExists = FindGlobalDefine(ShadowRotationTextureDefine);
-        if (r_shadowMapRotationUseTexture.GetBool()) {
+        if (r_shadowMapRotationUseTexture.Get()) {
             if (!defineExists) {
                 AddGlobalDefine(ShadowRotationTextureDefine);
             }
@@ -126,7 +126,7 @@ void ShaderTemplateManager::ProcessPendingGlobalDefineChanges() {
 
     if (r_shadowDebug.IsModified()) {
         r_shadowDebug.ClearModified();
-        const int debugMode = r_shadowDebug.GetInteger();
+        const int debugMode = r_shadowDebug.Get();
         if (shadowDebugMode != debugMode) {
             shadowDebugMode = debugMode;
             RemoveGlobalDefine("DEBUG_CASCADED_SHADOW_MAP");
@@ -238,26 +238,26 @@ void ShaderTemplateManager::InitGlobalDefines() {
     AddGlobalDefine(BE1::va("CSM_COUNT=%i", static_cast<int>(RenderContext::CSMCascadeMaxCount)));
     AddGlobalDefine(BE1::va("CASCADE_SELECTION_METHOD=%i", 1));
 
-    shadowMapQuality = r_shadowMapQuality2.GetInteger();
+    shadowMapQuality = r_shadowMapQuality2.Get();
     AddGlobalDefine(BE1::va("SHADOW_MAP_QUALITY=%i", shadowMapQuality));
 
-    if (r_shadowMapRotationUseTexture.GetBool()) {
+    if (r_shadowMapRotationUseTexture.Get()) {
         AddGlobalDefine(ShadowRotationTextureDefine);
     }
 
-    if (r_specularEnergyCompensation2.GetBool()) {
+    if (r_specularEnergyCompensation2.Get()) {
         AddGlobalDefine(SpecularEnergyCompensationDefine);
     }
 
-    if (r_aoMultiBounce.GetBool()) {
+    if (r_aoMultiBounce.Get()) {
         AddGlobalDefine(MultiBounceAODefine);
     }
 
-    if (r_ssr.GetBool()) {
+    if (r_ssr.Get()) {
         AddGlobalDefine(SSRDefine);
     }
 
-    shadowDebugMode = r_shadowDebug.GetInteger();
+    shadowDebugMode = r_shadowDebug.Get();
     AddGlobalDefine(BE1::va("DEBUG_CASCADED_SHADOW_MAP=%i", shadowDebugMode));
 }
 

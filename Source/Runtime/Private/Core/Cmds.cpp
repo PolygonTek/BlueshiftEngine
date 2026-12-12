@@ -16,7 +16,7 @@
 #include "Core/Str.h"
 #include "Core/Heap.h"
 #include "IO/FileSystem.h"
-#include "Core/CVars.h"
+#include "Core/CVarSystem.h"
 #include "Core/Cmds.h"
 
 BE_NAMESPACE_BEGIN
@@ -404,7 +404,7 @@ void CmdSystem::Cmd_Inc(const CmdArgs &args) {
         return;
     }
 
-    cvarSystem.SetCVarFloat(args.Argv(1), cvarSystem.GetCVarFloat(args.Argv(1)) + atof(args.Argv(2)));
+    cvarSystem.IncrementCVar(args.Argv(1), args.Argv(2));
 }
 
 void CmdSystem::Cmd_Dec(const CmdArgs &args) {
@@ -413,7 +413,7 @@ void CmdSystem::Cmd_Dec(const CmdArgs &args) {
         return;
     }
 
-    cvarSystem.SetCVarFloat(args.Argv(1), cvarSystem.GetCVarFloat(args.Argv(1)) - atof(args.Argv(2)));
+    cvarSystem.DecrementCVar(args.Argv(1), args.Argv(2));
 }
 
 void CmdSystem::Cmd_Echo(const CmdArgs &args) {

@@ -712,10 +712,10 @@ void PP_CopyCocToAlpha(const Texture *depthTexture, float zFar, RenderTarget *ds
    
     shader->Bind();
     shader->SetTexture("depthMap", depthTexture);
-    shader->SetConstant2f("maxBlurDistance", Vec2(r_DOF_maxBlurNear.GetFloat(), r_DOF_maxBlurFar.GetFloat()));
-    shader->SetConstant1f("focalDistance", r_DOF_focalDistance.GetFloat());
-    shader->SetConstant1f("noBlurFraction", r_DOF_noBlurFraction.GetFloat());
-    shader->SetConstant1f("cocScale", r_DOF_cocScale.GetFloat());
+    shader->SetConstant2f("maxBlurDistance", Vec2(r_DOF_maxBlurNear.Get(), r_DOF_maxBlurFar.Get()));
+    shader->SetConstant1f("focalDistance", r_DOF_focalDistance.Get());
+    shader->SetConstant1f("noBlurFraction", r_DOF_noBlurFraction.Get());
+    shader->SetConstant1f("cocScale", r_DOF_cocScale.Get());
     shader->SetConstant1f("zFar", zFar);
 
     RB_DrawClipRect(0.0f, 0.0f, 1.0f, 1.0f);
@@ -737,10 +737,10 @@ void PP_CopyColorAndCoc(const Texture *colorTexture, const Texture *depthTexture
     shader->Bind();
     shader->SetTexture("colorMap", colorTexture);
     shader->SetTexture("depthMap", depthTexture);
-    shader->SetConstant2f("maxBlurDistance", Vec2(r_DOF_maxBlurNear.GetFloat(), r_DOF_maxBlurFar.GetFloat()));
-    shader->SetConstant1f("focalDistance", r_DOF_focalDistance.GetFloat());
-    shader->SetConstant1f("noBlurFraction", r_DOF_noBlurFraction.GetFloat());
-    shader->SetConstant1f("cocScale", r_DOF_cocScale.GetFloat());
+    shader->SetConstant2f("maxBlurDistance", Vec2(r_DOF_maxBlurNear.Get(), r_DOF_maxBlurFar.Get()));
+    shader->SetConstant1f("focalDistance", r_DOF_focalDistance.Get());
+    shader->SetConstant1f("noBlurFraction", r_DOF_noBlurFraction.Get());
+    shader->SetConstant1f("cocScale", r_DOF_cocScale.Get());
     shader->SetConstant1f("zFar", zFar);
 
     RB_DrawClipRect(0.0f, 0.0f, 1.0f, 1.0f);
@@ -849,8 +849,8 @@ void PP_ObjectMotionBlur(const Texture *srcTexture, const Texture *velocityTextu
     shader->SetTexture("colorMap", srcTexture);
     //shader->SetTexture("depthMap", backEnd.ctx->screenDepthTexture);
     shader->SetTexture("velocityMap", velocityTexture);
-    shader->SetConstant1f("motionBlurScale", r_motionBlur_Scale.GetFloat());
-    shader->SetConstant1f("motionBlurMax", r_motionBlur_MaxBlur.GetFloat());
+    shader->SetConstant1f("motionBlurScale", r_motionBlur_Scale.Get());
+    shader->SetConstant1f("motionBlurMax", r_motionBlur_MaxBlur.Get());
 
     RB_DrawClipRect(0.0, 0.0, 1.0, 1.0);
 
@@ -872,9 +872,9 @@ void PP_CameraMotionBlur(const Texture *srcTexture, const Texture *depthTexture,
     shader->SetTexture("colorMap", srcTexture);
     shader->SetTexture("depthMap", depthTexture);
     shader->SetConstant3f("worldViewPos", cameraPos);
-    shader->SetConstant1f("shutterSpeed", r_motionBlur_ShutterSpeed.GetFloat() / frameTime);
+    shader->SetConstant1f("shutterSpeed", r_motionBlur_ShutterSpeed.Get() / frameTime);
     shader->SetConstant1f("blurScale", blurScale);
-    shader->SetConstant1f("maxBlur", r_motionBlur_MaxBlur.GetFloat());
+    shader->SetConstant1f("maxBlur", r_motionBlur_MaxBlur.Get());
     
     shader->SetConstant4x4f("currViewProjectionMatrix", true, viewProjectionMatrix[0]);
     shader->SetConstant4x4f("prevViewProjectionMatrix", true, viewProjectionMatrix[1]);
@@ -960,10 +960,10 @@ void PP_BrightFilter(const Texture *srcTexture, const Texture *luminanceTexture,
     shader->Bind();
     shader->SetTexture("tex0", srcTexture);
     shader->SetTexture("luminanceMap", luminanceTexture);
-    shader->SetConstant1f("brightLevel", r_HDR_brightLevel.GetFloat());
-    shader->SetConstant1f("brightThreshold", r_HDR_brightThreshold.GetFloat());
-    shader->SetConstant1f("brightOffset", r_HDR_brightOffset.GetFloat());
-    shader->SetConstant1f("brightMax", r_HDR_brightMax.GetFloat());
+    shader->SetConstant1f("brightLevel", r_HDR_brightLevel.Get());
+    shader->SetConstant1f("brightThreshold", r_HDR_brightThreshold.Get());
+    shader->SetConstant1f("brightOffset", r_HDR_brightOffset.Get());
+    shader->SetConstant1f("brightMax", r_HDR_brightMax.Get());
 
     RB_DrawClipRect(0.0f, 0.0f, 1.0f, 1.0f);
 
@@ -1010,11 +1010,11 @@ void PP_SSAO(const Texture *depthTexture, const Texture *downscaledDepthTexture,
     shader->SetConstant2f("screenTanHalfFov", Vec2(camera->def->GetFrustum().GetLeft() / camera->def->GetFrustum().GetFarDistance(), camera->def->GetFrustum().GetUp() / camera->def->GetFrustum().GetFarDistance()));
     shader->SetConstant4f("projComp1", Vec4(camera->def->GetProjMatrix()[0][0], camera->def->GetProjMatrix()[1][1], camera->def->GetProjMatrix()[0][2], camera->def->GetProjMatrix()[1][2]));
     shader->SetConstant4f("projComp2", Vec4(camera->def->GetProjMatrix()[2][2], camera->def->GetProjMatrix()[2][3], 0.0f, 0.0f));
-    shader->SetConstant1f("radius", CmToUnit(r_SSAO_radius.GetFloat()));
-    shader->SetConstant1f("validRange", CmToUnit(r_SSAO_validRange.GetFloat()));
-    shader->SetConstant1f("threshold", CmToUnit(r_SSAO_threshold.GetFloat()));
-    shader->SetConstant1f("power", r_SSAO_power.GetFloat());
-    shader->SetConstant1f("intensity", r_SSAO_intensity.GetFloat());
+    shader->SetConstant1f("radius", CmToUnit(r_SSAO_radius.Get()));
+    shader->SetConstant1f("validRange", CmToUnit(r_SSAO_validRange.Get()));
+    shader->SetConstant1f("threshold", CmToUnit(r_SSAO_threshold.Get()));
+    shader->SetConstant1f("power", r_SSAO_power.Get());
+    shader->SetConstant1f("intensity", r_SSAO_intensity.Get());
 
     RB_DrawClipRect(0.0f, 0.0f, 1.0f, 1.0f);
 

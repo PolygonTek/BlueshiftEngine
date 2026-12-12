@@ -210,7 +210,7 @@ void RB_DepthPrePass(int numDrawSurfs, DrawSurf **drawSurfs) {
     BE_PROFILE_CPU_SCOPE_STATIC("RB_DepthPrePass");
     BE_PROFILE_GPU_SCOPE_STATIC("RB_DepthPrePass");
 
-    if (r_usePostProcessing.GetBool() && r_SSAO.GetBool()) {
+    if (r_usePostProcessing.Get() && r_SSAO.Get()) {
         backEnd.ctx->screenRT->SetMRTMask(3);
     }
 
@@ -300,13 +300,13 @@ void RB_DepthPrePass(int numDrawSurfs, DrawSurf **drawSurfs) {
         graphics.SetDepthRange(0.0f, 1.0f);
     }
 
-    if (r_usePostProcessing.GetBool() && r_SSAO.GetBool()) {
+    if (r_usePostProcessing.Get() && r_SSAO.Get()) {
         backEnd.ctx->screenRT->SetMRTMask(1);
     }
 }
 
 void RB_BlendPass(int numDrawSurfs, DrawSurf **drawSurfs) {
-    if (r_skipBlendPass.GetBool()) {
+    if (r_skipBlendPass.Get()) {
         return;
     }
 
@@ -394,7 +394,7 @@ void RB_BlendPass(int numDrawSurfs, DrawSurf **drawSurfs) {
 
 void RB_VelocityMapPass(int numDrawSurfs, DrawSurf **drawSurfs) {
     if ((backEnd.camera->def->GetState().flags & RenderCamera::Flag::SkipPostProcess) ||
-        !r_usePostProcessing.GetBool() || !(r_motionBlur.GetInteger() & 2)) {
+        !r_usePostProcessing.Get() || !(r_motionBlur.Get() & 2)) {
         return;
     }
 
@@ -494,7 +494,7 @@ void RB_VelocityMapPass(int numDrawSurfs, DrawSurf **drawSurfs) {
 }
 
 void RB_FinalPass(int numDrawSurfs, DrawSurf **drawSurfs) {
-    if (r_skipFinalPass.GetBool()) {
+    if (r_skipFinalPass.Get()) {
         return;
     }
 

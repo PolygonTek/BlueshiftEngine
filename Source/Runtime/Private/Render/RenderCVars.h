@@ -14,7 +14,7 @@
 
 #pragma once
 
-#include "Core/CVars.h"
+#include "Core/CVar.h"
 
 BE_NAMESPACE_BEGIN
 
@@ -26,139 +26,139 @@ BE_NAMESPACE_BEGIN
 -------------------------------------------------------------------------------
 */
 
-extern CVar     r_colorBits;
-extern CVar     r_depthBits;
-extern CVar     r_stencilBits;
-extern CVar     r_multiSamples;
+extern TCVar<int>           r_colorBits;
+extern TCVar<int>           r_depthBits;
+extern TCVar<int>           r_stencilBits;
+extern TCVar<int>           r_multiSamples;
 
-extern CVar     r_sRGB;
-extern CVar     r_gamma;
-extern CVar     r_swapInterval;
+extern TCVar<bool>          r_sRGB;
+extern TCVar<float>         r_gamma;
+extern TCVar<int>           r_swapInterval;
 
-extern CVar     r_dynamicVertexCacheSize;
-extern CVar     r_dynamicIndexCacheSize;
-extern CVar     r_dynamicUniformCacheSize;
+extern TCVar<int>           r_dynamicVertexCacheSize;
+extern TCVar<int>           r_dynamicIndexCacheSize;
+extern TCVar<int>           r_dynamicUniformCacheSize;
 
-extern CVar     r_fastSkinning;
-extern CVar     r_vertexTextureUpdate;
+extern TCVar<int>           r_fastSkinning;
+extern TCVar<int>           r_vertexTextureUpdate;
 
-extern CVar     r_shadows;
-extern CVar     r_shadowMapSize;
-extern CVar     r_shadowMapFilterSize;
-extern CVar     r_shadowCubeMapSize;
-extern CVar     r_shadowCubeMapZNear;
-extern CVar     r_shadowCubeMapFloat;
-extern CVar     r_shadowMapQuality;
-extern CVar     r_shadowMapCropAlign;
+extern TCVar<int>           r_shadows;
+extern TCVar<int>           r_shadowMapSize;
+extern TCVar<float>         r_shadowMapFilterSize;
+extern TCVar<int>           r_shadowCubeMapSize;
+extern TCVar<float>         r_shadowCubeMapZNear;
+extern TCVar<bool>          r_shadowCubeMapFloat;
+extern TCVar<int>           r_shadowMapQuality;
+extern TCVar<bool>          r_shadowMapCropAlign;
 
-extern CVar     r_CSM_count;
-extern CVar     r_CSM_maxDistance;
-extern CVar     r_CSM_pancaking;
-extern CVar     r_CSM_nonCachedDistance;
-extern CVar     r_CSM_updateRatio;
-extern CVar     r_CSM_selectionMethod;
-extern CVar     r_CSM_splitLambda;
-extern CVar     r_CSM_blend;
-extern CVar     r_CSM_offsetFactor0;
-extern CVar     r_CSM_offsetFactor1;
-extern CVar     r_CSM_offsetFactor2;
-extern CVar     r_CSM_offsetFactor3;
-extern CVar     r_CSM_offsetUnits0;
-extern CVar     r_CSM_offsetUnits1;
-extern CVar     r_CSM_offsetUnits2;
-extern CVar     r_CSM_offsetUnits3;
-extern CVar     r_optimizedShadowProjection;
+extern TCVar<int>           r_CSM_count;
+extern TCVar<float>         r_CSM_maxDistance;
+extern TCVar<bool>          r_CSM_pancaking;
+extern TCVar<float>         r_CSM_nonCachedDistance;
+extern TCVar<float>         r_CSM_updateRatio;
+extern TCVar<int>           r_CSM_selectionMethod;
+extern TCVar<float>         r_CSM_splitLambda;
+extern TCVar<bool>          r_CSM_blend;
+extern TCVar<float>         r_CSM_offsetFactor0;
+extern TCVar<float>         r_CSM_offsetFactor1;
+extern TCVar<float>         r_CSM_offsetFactor2;
+extern TCVar<float>         r_CSM_offsetFactor3;
+extern TCVar<float>         r_CSM_offsetUnits0;
+extern TCVar<float>         r_CSM_offsetUnits1;
+extern TCVar<float>         r_CSM_offsetUnits2;
+extern TCVar<float>         r_CSM_offsetUnits3;
+extern TCVar<int>           r_optimizedShadowProjection;
 
-extern CVar     r_HOM;
-extern CVar     r_HOM_debug;
+extern TCVar<bool>          r_HOM;
+extern TCVar<bool>          r_HOM_debug;
 
-extern CVar     r_ambientScale;
-extern CVar     r_lightScale;
-extern CVar     r_indirectLit;
-extern CVar     r_specularEnergyCompensation;
+extern TCVar<float>         r_ambientScale;
+extern TCVar<float>         r_lightScale;
+extern TCVar<bool>          r_indirectLit;
+extern TCVar<bool>          r_specularEnergyCompensation;
 
-extern CVar     r_probeBlending;
-extern CVar     r_probeBoxProjection;
-extern CVar     r_probeBakeBounces;
+extern TCVar<bool>          r_probeBlending;
+extern TCVar<bool>          r_probeBoxProjection;
+extern TRangedCVar<int>     r_probeBakeBounces;
 
-extern CVar     r_offsetFactor;
-extern CVar     r_offsetUnits;
-extern CVar     r_queryWaitFrames;
-extern CVar     r_instancing;
-extern CVar     r_maxInstancingCount;
-extern CVar     r_meshLODPixelError;
+extern TCVar<float>         r_offsetFactor;
+extern TCVar<float>         r_offsetUnits;
+extern TCVar<int>           r_queryWaitFrames;
+extern TCVar<int>           r_instancing;
+extern TCVar<int>           r_maxInstancingCount;
+extern TCVar<float>         r_meshLODPixelError;
 
-extern CVar     r_HDR;
-extern CVar     r_HDR_debug;
-extern CVar     r_HDR_toneMapping;
-extern CVar     r_HDR_toneMapOp;
-extern CVar     r_HDR_middleGray;
-extern CVar     r_HDR_brightLevel;
-extern CVar     r_HDR_brightMax;
-extern CVar     r_HDR_brightThreshold;
-extern CVar     r_HDR_brightOffset;
-extern CVar     r_HDR_bloomScale;
+extern TCVar<int>           r_HDR;
+extern TCVar<int>           r_HDR_debug;
+extern TCVar<bool>          r_HDR_toneMapping;
+extern TCVar<int>           r_HDR_toneMapOp;
+extern TCVar<float>         r_HDR_middleGray;
+extern TCVar<float>         r_HDR_brightLevel;
+extern TCVar<float>         r_HDR_brightMax;
+extern TCVar<float>         r_HDR_brightThreshold;
+extern TCVar<float>         r_HDR_brightOffset;
+extern TCVar<float>         r_HDR_bloomScale;
 
-extern CVar     r_sunShafts;
-extern CVar     r_sunShafts_scale;
+extern TCVar<bool>          r_sunShafts;
+extern TRangedCVar<float>   r_sunShafts_scale;
 
-extern CVar     r_SSAO;
-extern CVar     r_SSAO_quality;
-extern CVar     r_SSAO_blur;
-extern CVar     r_SSAO_radius;
-extern CVar     r_SSAO_validRange;
-extern CVar     r_SSAO_threshold;
-extern CVar     r_SSAO_power;
-extern CVar     r_SSAO_intensity;
+extern TCVar<bool>          r_SSAO;
+extern TCVar<int>           r_SSAO_quality;
+extern TCVar<int>           r_SSAO_blur;
+extern TCVar<float>         r_SSAO_radius;
+extern TCVar<float>         r_SSAO_validRange;
+extern TCVar<float>         r_SSAO_threshold;
+extern TCVar<float>         r_SSAO_power;
+extern TCVar<float>         r_SSAO_intensity;
 
-extern CVar     r_DOF;
-extern CVar     r_DOF_cocScale;
-extern CVar     r_DOF_focalDistance;
-extern CVar     r_DOF_maxBlurNear;
-extern CVar     r_DOF_maxBlurFar;
-extern CVar     r_DOF_noBlurFraction;
+extern TCVar<bool>          r_DOF;
+extern TCVar<float>         r_DOF_cocScale;
+extern TCVar<float>         r_DOF_focalDistance;
+extern TCVar<float>         r_DOF_maxBlurNear;
+extern TCVar<float>         r_DOF_maxBlurFar;
+extern TCVar<float>         r_DOF_noBlurFraction;
 
-extern CVar     r_motionBlur;
-extern CVar     r_motionBlur_ShutterSpeed;
-extern CVar     r_motionBlur_Scale;
-extern CVar     r_motionBlur_MaxBlur;
-extern CVar     r_motionBlur_CameraAngleThreshold;
+extern TCVar<int>           r_motionBlur;
+extern TCVar<float>         r_motionBlur_ShutterSpeed;
+extern TCVar<float>         r_motionBlur_Scale;
+extern TCVar<float>         r_motionBlur_MaxBlur;
+extern TCVar<float>         r_motionBlur_CameraAngleThreshold;
 
-extern CVar     r_useDepthClamp;
-extern CVar     r_useDepthBoundTest;
-extern CVar     r_useDepthPrePass;
-extern CVar     r_useDeferredLighting;
-extern CVar     r_useTwoSidedStencil;
-extern CVar     r_useLightScissors;
-extern CVar     r_useLightOcclusionQuery;
-extern CVar     r_usePostProcessing;
+extern TCVar<bool>          r_useDepthClamp;
+extern TCVar<bool>          r_useDepthBoundTest;
+extern TCVar<bool>          r_useDepthPrePass;
+extern TCVar<bool>          r_useDeferredLighting;
+extern TCVar<bool>          r_useTwoSidedStencil;
+extern TCVar<bool>          r_useLightScissors;
+extern TCVar<bool>          r_useLightOcclusionQuery;
+extern TCVar<bool>          r_usePostProcessing;
 
-extern CVar     r_skipBackEnd;
-extern CVar     r_skipBasePass;
-extern CVar     r_skipShadowAndLitPass;
-extern CVar     r_skipFogLights;
-extern CVar     r_skipBlendPass;
-extern CVar     r_skipFinalPass;
+extern TCVar<bool>          r_skipBackEnd;
+extern TCVar<bool>          r_skipBasePass;
+extern TCVar<bool>          r_skipShadowAndLitPass;
+extern TCVar<bool>          r_skipFogLights;
+extern TCVar<bool>          r_skipBlendPass;
+extern TCVar<bool>          r_skipFinalPass;
 
-extern CVar     r_showBufferCache;
-extern CVar     r_showBufferCacheTiming;
-extern CVar     r_showAABB;
-extern CVar     r_showDynamicAABBTree;
-extern CVar     r_showDynamicAABBTreeMinDepth;
-extern CVar     r_showDynamicAABBTreeMaxDepth;
-extern CVar     r_showWireframe;
-extern CVar     r_showSkeleton;
-extern CVar     r_showTextures;
-extern CVar     r_showRenderTarget;
-extern CVar     r_showRenderTarget_fullscreen;
-extern CVar     r_showShadows;
-extern CVar     r_showBloom;
-extern CVar     r_showLights;
-extern CVar     r_showLightScissorRects;
+extern TCVar<bool>          r_showBufferCache;
+extern TCVar<bool>          r_showBufferCacheTiming;
+extern TCVar<int>           r_showAABB;
+extern TCVar<int>           r_showDynamicAABBTree;
+extern TCVar<int>           r_showDynamicAABBTreeMinDepth;
+extern TCVar<int>           r_showDynamicAABBTreeMaxDepth;
+extern TCVar<int>           r_showWireframe;
+extern TCVar<int>           r_showSkeleton;
+extern TCVar<int>           r_showTextures;
+extern TCVar<int>           r_showRenderTarget;
+extern TCVar<bool>          r_showRenderTarget_fullscreen;
+extern TCVar<int>           r_showShadows;
+extern TCVar<bool>          r_showBloom;
+extern TCVar<int>           r_showLights;
+extern TCVar<int>           r_showLightScissorRects;
 
-extern CVar     r_drawEntities;
-extern CVar     r_noSubView;
-extern CVar     r_subViewOnly;
-extern CVar     r_singleTriangle;
+extern TCVar<bool>          r_drawEntities;
+extern TCVar<bool>          r_noSubView;
+extern TCVar<bool>          r_subViewOnly;
+extern TCVar<bool>          r_singleTriangle;
 
 BE_NAMESPACE_END

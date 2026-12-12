@@ -22,14 +22,14 @@ BE_NAMESPACE_BEGIN
 
 void RB_PostProcessDepth() {
     return;
-    if (r_SSAO.GetBool() || r_DOF.GetBool()) {
+    if (r_SSAO.Get() || r_DOF.Get()) {
         PP_Downscale2x2(backEnd.ctx->screenRT->DepthStencilTexture(), backEnd.ctx->ppRTs[PP_RT_DEPTH_2X]);
         
-        if (r_SSAO.GetBool()) {
-            const Texture *depthMap2 = r_SSAO_quality.GetInteger() == 2 ? backEnd.ctx->screenRT->DepthStencilTexture() : backEnd.ctx->ppRTs[PP_RT_DEPTH_2X]->ColorTexture();
+        if (r_SSAO.Get()) {
+            const Texture *depthMap2 = r_SSAO_quality.Get() == 2 ? backEnd.ctx->screenRT->DepthStencilTexture() : backEnd.ctx->ppRTs[PP_RT_DEPTH_2X]->ColorTexture();
             PP_SSAO(backEnd.ctx->screenRT->DepthStencilTexture(), depthMap2, backEnd.camera, backEnd.ctx->ppRTs[PP_RT_AO]);
 
-            if (r_SSAO_blur.GetBool()) {
+            if (r_SSAO_blur.Get() != 0) {
                 //PP_LinearizeDepth(backEnd.ctx->screenRT->DepthStencilTexture(), backEnd.camera->def->zNear, backEnd.camera->def->zFar, backEnd.ctx->ppRTs[PP_RT_LINEAR_DEPTH]);
                 PP_AoBlur(backEnd.ctx->ppRTs[PP_RT_AO]->ColorTexture(), backEnd.ctx->screenRT->DepthStencilTexture(), backEnd.ctx->ppRTs[PP_RT_AO_TEMP], backEnd.camera->def->GetProjMatrix(), backEnd.ctx->ppRTs[PP_RT_AO]);
             }
@@ -67,12 +67,12 @@ void RB_PostProcess() {
 
     bool linearizeDepth = false;
 
-    if (r_DOF.GetBool()) {
+    if (r_DOF.Get()) {
         PP_LinearizeDepth(bc->screenRT->DepthStencilTexture(), backEnd.camera->def->GetZNear(), backEnd.camera->def->GetZFar(), bc->ppRTs[PP_RT_LINEAR_DEPTH]);
         linearizeDepth = true;
     }
 
-    if (r_sunShafts.GetBool() && backEnd.primaryLight) {
+    if (r_sunShafts.Get() && backEnd.primaryLight) {
         const RenderLight *sunLight = backEnd.primaryLight->def;
         if (sunLight->GetState().axis[0].Dot(backEnd.camera->def->GetState().axis[0]) < 0.0f) {
             if (!linearizeDepth) {
@@ -84,7 +84,7 @@ void RB_PostProcess() {
 
             // shafts blur 8x -> 64x -> 512x
             ALIGN_AS32 Mat4 viewProjectionMatrix = backEnd.camera->def->GetProjMatrix() * backEnd.camera->def->GetViewMatrix().ToMat3().ToMat4();
-            float invShaftsScale = 1.0f / r_sunShafts_scale.GetFloat();
+            float invShaftsScale = 1.0f / r_sunShafts_scale.Get();
             PP_SunShaftsGen(bc->ppRTs[PP_RT_2X]->ColorTexture(), viewProjectionMatrix, sunLight->GetState().origin, invShaftsScale * 0.25f, bc->ppRTs[PP_RT_TEMP_2X]);
             PP_SunShaftsGen(bc->ppRTs[PP_RT_TEMP_2X]->ColorTexture(), viewProjectionMatrix, sunLight->GetState().origin, invShaftsScale * 0.5f, bc->ppRTs[PP_RT_2X]);
             PP_SunShaftsGen(bc->ppRTs[PP_RT_2X]->ColorTexture(), viewProjectionMatrix, sunLight->GetState().origin, invShaftsScale, bc->ppRTs[PP_RT_TEMP_2X]);
@@ -102,13 +102,13 @@ void RB_PostProcess() {
         }
     }
 
-    if (r_motionBlur.GetInteger() & 2) {
+    if (r_motionBlur.Get() & 2) {
         PP_PassThruPass(bc->screenRT->ColorTexture(), 0.0f, 0.0f, 1.0f, 1.0f, bc->ppRTs[PP_RT_TEMP]);
 
         PP_ObjectMotionBlur(bc->ppRTs[PP_RT_TEMP]->ColorTexture(), bc->ppRTs[PP_RT_VEL]->ColorTexture(), screenTc[0], screenTc[1], screenTc[2], screenTc[3], bc->screenRT);
     }
 
-    if (r_DOF.GetBool()) {
+    if (r_DOF.Get()) {
         PP_Downscale2x2(bc->ppRTs[PP_RT_DEPTH_2X]->ColorTexture(), bc->ppRTs[PP_RT_DEPTH_4X]);
 
         PP_Downscale4x4(bc->screenRT->ColorTexture(), bc->ppRTs[PP_RT_4X]);
@@ -122,7 +122,7 @@ void RB_PostProcess() {
         PP_ApplyDOF(bc->ppRTs[PP_RT_TEMP]->ColorTexture(), bc->ppRTs[PP_RT_BLUR]->ColorTexture(), bc->screenRT);
     }
 
-    if (r_motionBlur.GetInteger() & 1) {
+    if (r_motionBlur.Get() & 1) {
         Mat3 prevAxis;
         float minCos = 1.0f;
 
@@ -136,7 +136,7 @@ void RB_PostProcess() {
         }
 
         // camera motion blur 를 적용할지 결정
-        float thresholdCos = Math::CosFast(DEG2RAD(r_motionBlur_CameraAngleThreshold.GetFloat()));
+        float thresholdCos = Math::CosFast(DEG2RAD(r_motionBlur_CameraAngleThreshold.Get()));
         if (minCos < thresholdCos) {
             // 카메라의 rotation 에 대해서만 적용, translation 은 적용하지 않는다
             backEnd.viewMatrixPrev[0][3] = -(backEnd.camera->def->GetState().origin.Dot(prevAxis[0]));
@@ -165,10 +165,10 @@ void RB_PostProcess() {
         }
     }
 
-    if (r_HDR.GetInteger() > 0) {
+    if (r_HDR.Get() > 0) {
         RenderTarget *luminanceRT;
 
-        if (!r_HDR_toneMapping.GetBool() || (backEnd.camera->def->GetState().flags & RenderCamera::Flag::ConstantToneMapping)) {
+        if (!r_HDR_toneMapping.Get() || (backEnd.camera->def->GetState().flags & RenderCamera::Flag::ConstantToneMapping)) {
             luminanceRT = bc->hdrLuminanceRT[0];
 
             PP_WriteDefaultLuminance(luminanceRT);
@@ -192,8 +192,8 @@ void RB_PostProcess() {
             }
         }
 
-        if (r_HDR_bloomScale.GetFloat() > 0) {
-            if (!r_HDR_toneMapping.GetBool() || (backEnd.camera->def->GetState().flags & RenderCamera::Flag::ConstantToneMapping)) {
+        if (r_HDR_bloomScale.Get() > 0) {
+            if (!r_HDR_toneMapping.Get() || (backEnd.camera->def->GetState().flags & RenderCamera::Flag::ConstantToneMapping)) {
                 PP_Downscale4x4(bc->screenRT->ColorTexture(), bc->ppRTs[PP_RT_4X]);
             }
 
@@ -204,7 +204,7 @@ void RB_PostProcess() {
             PP_KawaseBlur(bc->hdrBloomRT[0]->ColorTexture(), 2, bc->hdrBloomRT[1]);
             PP_KawaseBlur(bc->hdrBloomRT[1]->ColorTexture(), 3, bc->hdrBloomRT[0]);
 
-            bloomScale = r_HDR_bloomScale.GetFloat();
+            bloomScale = r_HDR_bloomScale.Get();
         } else {
             bloomScale = 0.0f;
         }
@@ -220,9 +220,9 @@ void RB_PostProcess() {
         shader->SetTexture("bloomSampler", bc->hdrBloomRT[0]->ColorTexture());
         shader->SetTexture("lumaSampler", luminanceRT->ColorTexture());
         //shader->SetTexture("randomDir4x4Sampler", textureManager.randomDir4x4Texture);
-        shader->SetConstant1f("middleGray", r_HDR_middleGray.GetFloat());
+        shader->SetConstant1f("middleGray", r_HDR_middleGray.Get());
         shader->SetConstant1f("bloomScale", bloomScale);
-        shader->SetConstant1f("colorScale", r_showBloom.GetBool() ? 0.0f : 1.0f);
+        shader->SetConstant1f("colorScale", r_showBloom.Get() ? 0.0f : 1.0f);
         //shader->SetConstant2f("frameRand", Vec2(renderConfig.random.RandomFloat(), renderConfig.random.RandomFloat()));
 
         RB_DrawClipRect(screenTc[0], screenTc[1], screenTc[2], screenTc[3]);

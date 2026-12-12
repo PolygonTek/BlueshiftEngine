@@ -321,7 +321,7 @@ void BloomResources::CalcConvolutionBloomKernelParams(const BE1::Image &kernelIm
 
     const float averageLuminance = luminanceSum / pixelCount;
 
-    if (r_convolutionBloomDebug.GetBool()) {
+    if (r_convolutionBloomDebug.Get()) {
         // 계산된 kernel bounds 를 원본 HDR 범위를 유지한 채 확인할 수 있도록 디버그 이미지에 표시한다.
         WriteConvolutionBloomKernelBoundsDebugImage(kernelImage, bounds);
     }

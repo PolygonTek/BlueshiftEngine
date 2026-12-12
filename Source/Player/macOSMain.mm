@@ -15,13 +15,14 @@
 #include "Precompiled.h"
 #include "Application.h"
 
-static BE1::CVar    disp_width("disp_width", "1280", BE1::CVar::Flag::Integer | BE1::CVar::Flag::Archive, "");
-static BE1::CVar    disp_height("disp_height", "720", BE1::CVar::Flag::Integer | BE1::CVar::Flag::Archive, "");
-static BE1::CVar    disp_fullscreen("disp_fullscreen", "0", BE1::CVar::Flag::Bool | BE1::CVar::Flag::Archive, "");
-static BE1::CVar    disp_bpp("disp_bpp", "0", BE1::CVar::Flag::Integer | BE1::CVar::Flag::Flag::Archive, "");
-static BE1::CVar    disp_frequency("disp_frequency", "0", BE1::CVar::Flag::Integer | BE1::CVar::Flag::Archive, "");
-static int          startupArgc = 0;
-static const char * const *startupArgv = nullptr;
+static BE1::TCVar<int>      disp_width("disp_width", 1280, BE1::CVar::Flag::Archive, "");
+static BE1::TCVar<int>      disp_height("disp_height", 720, BE1::CVar::Flag::Archive, "");
+static BE1::TCVar<bool>     disp_fullscreen("disp_fullscreen", false, BE1::CVar::Flag::Archive, "");
+static BE1::TCVar<int>      disp_bpp("disp_bpp", 0, BE1::CVar::Flag::Archive, "");
+static BE1::TCVar<int>      disp_frequency("disp_frequency", 0, BE1::CVar::Flag::Archive, "");
+
+static int                  startupArgc = 0;
+static const char * const * startupArgv = nullptr;
 
 @interface MyWindow : NSWindow
 @end
@@ -464,9 +465,9 @@ static void DisplayContext(BE1::Graphics::Handle contextHandle, void *dataPtr) {
 
     [mainWindow makeKeyAndOrderFront:nil];
 
-    if (disp_fullscreen.GetBool()) {
+    if (disp_fullscreen.Get()) {
         [mainWindow toggleFullScreen:nil];
-        //app.mainRenderContext->SetFullscreen(disp_width.GetInteger(), disp_height.GetInteger());
+        //app.mainRenderContext->SetFullscreen(disp_width.Get(), disp_height.Get());
     }
 
     BE1::platform->AppActivate(true, false);

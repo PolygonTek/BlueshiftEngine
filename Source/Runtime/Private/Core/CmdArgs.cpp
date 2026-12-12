@@ -15,7 +15,7 @@
 #include "Precompiled.h"
 #include "Core/Str.h"
 #include "Core/Lexer.h"
-#include "Core/CVars.h"
+#include "Core/CVarSystem.h"
 #include "Core/CmdArgs.h"
 
 BE_NAMESPACE_BEGIN
@@ -88,10 +88,15 @@ void CmdArgs::TokenizeString(const char *text, bool keepAsStrings) {
             break;
         }
 
-        // check for negative numbers
-        if (!keepAsStrings && (token == "-")) {
-            if (lexer.GetTokenType() & Lexer::TokenType::Number) {
-                token = "-" + token;
+        // Keep an adjacent sign with its number, including unquoted console values such as -0.5.
+        if (keepAsStrings && lexer.GetTokenType() == Lexer::TokenType::Punctuation && (token == "-" || token == "+")) {
+            const char *next = text + lexer.GetCurrentOffset();
+            if (Str::CharIsNumeric(next[0]) || (next[0] == '.' && Str::CharIsNumeric(next[1]))) {
+                const char sign = token[0];
+                if (!lexer.ReadToken(&token)) {
+                    return;
+                }
+                token.Insert(sign, 0);
             }
         }
 

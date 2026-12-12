@@ -462,21 +462,21 @@ static bool ImGui_ImplOSX_HandleEvent(NSEvent *event, NSView *view) {
 
 BE_NAMESPACE_BEGIN
 
-static int          majorVersion = 0;
-static int          minorVersion = 0;
+static int                      majorVersion = 0;
+static int                      minorVersion = 0;
 
-static uint32_t     availVRAM = 0;
+static uint32_t                 availVRAM = 0;
 
-static CGDisplayModeRef desktopDisplayMode = nullptr;
+static CGDisplayModeRef         desktopDisplayMode = nullptr;
 
-static NSOpenGLPixelFormat *mainContextPixelFormat;
+static NSOpenGLPixelFormat *    mainContextPixelFormat;
 
-static CVar         gl_debug("gl_debug", "0", CVar::Flag::Bool, "");
-static CVar         gl_debugLevel("gl_debugLevel", "3", CVar::Flag::Integer, "");
-static CVar         gl_ignoreError("gl_ignoreError", "0", CVar::Flag::Bool, "");
-static CVar         gl_finish("gl_finish", "0", CVar::Flag::Bool, "");
-static CVar         gl_screen("gl_screen", "-1", CVar::Flag::Integer, "");
-static CVar         gl_useMacMTEngine("gl_useMacMTEngine", "1", CVar::Flag::Bool, "");
+static TCVar<bool>              gl_debug("gl_debug", false, 0, "");
+static TCVar<int>               gl_debugLevel("gl_debugLevel", 3, 0, "");
+static TCVar<bool>              gl_ignoreError("gl_ignoreError", false, 0, "");
+static TCVar<bool>              gl_finish("gl_finish", false, 0, "");
+static TCVar<int>               gl_screen("gl_screen", -1, 0, "");
+static TCVar<bool>              gl_useMacMTEngine("gl_useMacMTEngine", true, 0, "");
 
 #define MAX_DISPLAYS 32
 
@@ -500,7 +500,7 @@ static CGDirectDisplayID MacOS_DisplayToUse() {
     }
 
     // -1, the default, means to use the main screen
-    int displayIndex = gl_screen.GetInteger();
+    int displayIndex = gl_screen.Get();
 
     if (displayIndex < 0 || displayIndex >= displayCount) {
         // This is documented (in CGDirectDisplay.h) to be the main display. 
@@ -784,7 +784,7 @@ void GraphicsOpenGL::InitMainContext(WindowHandle windowHandle, const Settings *
     CGLEnable(mainContext->cglContext, kCGLCECrashOnRemovedFunctions);
 #endif
 
-    if (gl_useMacMTEngine.GetBool()) {
+    if (gl_useMacMTEngine.Get()) {
         CGLEnable(mainContext->cglContext, kCGLCEMPEngine);
     }
 
@@ -801,10 +801,10 @@ void GraphicsOpenGL::InitMainContext(WindowHandle windowHandle, const Settings *
     }
 
     // gglXXX 함수 바인딩 및 확장 flag 초기화
-    ggl_init(gl_debug.GetBool() && !gglext._GL_ARB_debug_output);
+    ggl_init(gl_debug.Get() && !gglext._GL_ARB_debug_output);
 
     // Enable debug callback
-    if (gl_debug.GetBool() && gglext._GL_ARB_debug_output) {
+    if (gl_debug.Get() && gglext._GL_ARB_debug_output) {
         gglDebugMessageCallbackARB(OpenGL::DebugCallback, nullptr);
         gglEnable(GL_DEBUG_OUTPUT_SYNCHRONOUS_ARB);
     }
@@ -885,7 +885,7 @@ Graphics::Handle GraphicsOpenGL::CreateContext(Graphics::WindowHandle windowHand
         CGLEnable(mainContext->cglContext, kCGLCECrashOnRemovedFunctions);
 #endif
 
-        if (gl_useMacMTEngine.GetBool()) {
+        if (gl_useMacMTEngine.Get()) {
             CGLEnable(ctx->cglContext, kCGLCEMPEngine);
         }
 
@@ -1110,11 +1110,11 @@ void GraphicsOpenGL::SetGammaRamp(unsigned short ramp[768]) const {
 }
 
 bool GraphicsOpenGL::SwapBuffers() {
-    if (!gl_ignoreError.GetBool()) {
+    if (!gl_ignoreError.Get()) {
         CheckError("GLRenderer::SwapBuffers");
     }
 
-    if (gl_finish.GetBool()) {
+    if (gl_finish.Get()) {
         glFinish();
     }
 
@@ -1125,7 +1125,7 @@ bool GraphicsOpenGL::SwapBuffers() {
 
     if (gl_debug.IsModified()) {
         if (gglext._GL_ARB_debug_output) {
-            if (gl_debug.GetBool()) {
+            if (gl_debug.Get()) {
                 gglDebugMessageCallbackARB(OpenGL::DebugCallback, nullptr);
                 gglEnable(GL_DEBUG_OUTPUT_SYNCHRONOUS_ARB);
             } else {
@@ -1133,7 +1133,7 @@ bool GraphicsOpenGL::SwapBuffers() {
                 gglDisable(GL_DEBUG_OUTPUT_SYNCHRONOUS_ARB);
             }
         } else {
-            ggl_rebind(gl_debug.GetBool());
+            ggl_rebind(gl_debug.Get());
         }
         gl_debug.ClearModified();
     }

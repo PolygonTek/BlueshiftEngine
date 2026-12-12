@@ -209,14 +209,14 @@ void TextureManager::UnregisterStreamingTexture(Texture *texture) {
 uint32_t TextureManager::GetStreamingTextureMinResidentMaxDimension() const {
     assert(BE1::Engine::IsInMainThread());
 
-    return static_cast<uint32_t>(BE1::Max(1, r_textureStreamingMinResidentMaxDimension.GetInteger()));
+    return static_cast<uint32_t>(BE1::Max(1, r_textureStreamingMinResidentMaxDimension.Get()));
 }
 
 void TextureManager::UpdateStreamingTextures() {
     int requestedStreamingTextureCount = 0;
-    const uint32_t streamInDelay = static_cast<uint32_t>(BE1::Max(0, r_textureStreamingStreamInDelay.GetInteger()));
-    const int maxStreamingRequests = BE1::Max(0, r_textureStreamingMaxRequestsPerFrame.GetInteger());
-    const int maxStreamingLevelReduction = BE1::Max(0, r_textureStreamingMaxLevelReduction.GetInteger());
+    const uint32_t streamInDelay = static_cast<uint32_t>(BE1::Max(0, r_textureStreamingStreamInDelay.Get()));
+    const int maxStreamingRequests = BE1::Max(0, r_textureStreamingMaxRequestsPerFrame.Get());
+    const int maxStreamingLevelReduction = BE1::Max(0, r_textureStreamingMaxLevelReduction.Get());
     const uint32_t minResidentStreamingTextureMaxDimension = GetStreamingTextureMinResidentMaxDimension();
 
     ComputeStreamingTextureMemoryUsage();

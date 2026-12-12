@@ -291,7 +291,7 @@ static Texture::Flag GetTextureFlags(const ShaderPropertyDesc &propertyDesc) {
 RHI::TextureFilter Material::GetEffectiveTextureFilter() const {
     switch (internalData.textureFilter) {
     case TextureFilter::Default:
-        return static_cast<RHI::TextureFilter>(r_textureFilter.GetInteger());
+        return static_cast<RHI::TextureFilter>(r_textureFilter.Get());
     case TextureFilter::Nearest:
         return RHI::TextureFilter::NearestMipmapNearest;
     case TextureFilter::Bilinear:
@@ -317,7 +317,7 @@ bool Material::NeedsSamplerUpdate() const {
     }
 
     if (filter == RHI::TextureFilter::Anisotropic) {
-        const uint32_t maxAnisotropy = r_textureMaxAnisotropy.GetInteger();
+        const uint32_t maxAnisotropy = r_textureMaxAnisotropy.Get();
         if (sampler->GetMaxAnisotropy() != maxAnisotropy) {
             return true;
         }
@@ -332,7 +332,7 @@ void Material::UpdateSampler() {
     }
 
     const RHI::TextureFilter filter = GetEffectiveTextureFilter();
-    const uint8_t maxAnisotropy = filter == RHI::TextureFilter::Anisotropic ? static_cast<uint8_t>(r_textureMaxAnisotropy.GetInteger()) : 1;
+    const uint8_t maxAnisotropy = filter == RHI::TextureFilter::Anisotropic ? static_cast<uint8_t>(r_textureMaxAnisotropy.Get()) : 1;
 
     Sampler *newSampler = samplerManager.GetSampler(filter, internalData.textureAddressMode, internalData.textureAddressMode, internalData.textureAddressMode, maxAnisotropy, RHI::TextureBorderColor::OpaqueBlack);
     if (!newSampler) {

@@ -44,7 +44,8 @@ set(COMMON_ENGINE_FILES
     Public/Core/ByteOrder.h
     Public/Core/CmdArgs.h
     Public/Core/Cmds.h
-    Public/Core/CVars.h
+    Public/Core/CVar.h
+    Public/Core/CVarSystem.h
     Public/Core/Timespan.h
     Public/Core/DateTime.h
     Public/Core/ScopedCpuTimer.h
@@ -314,7 +315,8 @@ set(COMMON_ENGINE_FILES
     Private/Core/ByteOrder.cpp
     Private/Core/CmdArgs.cpp
     Private/Core/Cmds.cpp
-    Private/Core/CVars.cpp
+    Private/Core/CVar.cpp
+    Private/Core/CVarSystem.cpp
     Private/Core/Timespan.cpp
     Private/Core/DateTime.cpp
     Private/Core/LinearSamplingKernel.cpp

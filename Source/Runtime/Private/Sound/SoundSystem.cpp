@@ -14,7 +14,7 @@
 
 #include "Precompiled.h"
 #include "Core/Heap.h"
-#include "Core/CVars.h"
+#include "Core/CVar.h"
 #include "Core/Cmds.h"
 #include "Platform/PlatformTime.h"
 #include "Sound/SoundSystem.h"
@@ -24,13 +24,13 @@ BE_NAMESPACE_BEGIN
 
 SoundSystem     soundSystem;
 
-CVar            SoundSystem::s_nosound("s_nosound", "0", 0, "");
-CVar            SoundSystem::s_volume("s_volume", "0.8", CVar::Flag::Float | CVar::Flag::Archive, "");
+TCVar<bool>     SoundSystem::s_nosound("s_nosound", false, 0, "");
+TCVar<float>    SoundSystem::s_volume("s_volume", 0.8f, CVar::Flag::Archive, "");
 
 void SoundSystem::Init(void *windowHandle) {
     BE_LOG("Initializing SoundSystem...\n");
 
-    if (s_nosound.GetBool()) {
+    if (s_nosound.Get()) {
         BE_LOG("s_nosound is on, sound system cannot be initialized.\n");
         return; // FIXME
     }
@@ -172,11 +172,11 @@ void SoundSystem::StopAllSounds() {
 }
 
 float SoundSystem::GetMasterVolume() const {
-    return s_volume.GetFloat();
+    return s_volume.Get();
 }
 
 void SoundSystem::SetMasterVolume(float volume) {
-    s_volume.SetFloat(volume);
+    s_volume.Set(volume);
 }
 
 Sound *SoundSystem::AllocSound(const char *hashName) {

@@ -80,15 +80,15 @@ void RenderContext::Shutdown() {
 }
 
 static Image::Format GetScreenImageFormat() {
-    if (r_HDR.GetInteger() == 0) {
+    if (r_HDR.Get() == 0) {
         return Image::Format::R8G8B8A8;
     }
     
-    if (r_HDR.GetInteger() == 1 && graphics.SupportsPackedFloat()) {
+    if (r_HDR.Get() == 1 && graphics.SupportsPackedFloat()) {
         return Image::Format::R11G11B10_FLOAT;
     }
     
-    if (r_HDR.GetInteger() == 3) {
+    if (r_HDR.Get() == 3) {
         return Image::Format::R32G32B32A32_FLOAT;
     }
 
@@ -112,7 +112,7 @@ void RenderContext::InitScreenMapRT() {
     screenDepthTexture = textureManager.AllocTexture(va("_%i_screenDepthStencil", (int)contextHandle));
     screenDepthTexture->CreateEmpty(Graphics::TextureType::Texture2D, renderingWidth, renderingHeight, 1, 1, 1, Image::Format::D24X8, screenTextureFlags | Texture::Flag::Nearest);
 
-    if (r_useDeferredLighting.GetBool()) {
+    if (r_useDeferredLighting.Get()) {
         screenNormalTexture = textureManager.AllocTexture(va("_%i_screenNormal", (int)contextHandle));
         screenNormalTexture->CreateEmpty(Graphics::TextureType::Texture2D, renderingWidth, renderingHeight, 1, 1, 1, Image::Format::R16G16_FLOAT, screenTextureFlags | Texture::Flag::Nearest);
 
@@ -124,7 +124,7 @@ void RenderContext::InitScreenMapRT() {
         screenLitAccTexture = textureManager.AllocTexture(va("_%i_screenLitAcc", (int)contextHandle));
         screenLitAccTexture->CreateEmpty(Graphics::TextureType::Texture2D, renderingWidth, renderingHeight, 1, 1, 1, screenImageFormat, screenTextureFlags | Texture::Flag::Nearest | Texture::Flag::SRGBColorSpace);
         screenLitAccRT = RenderTarget::Create(screenLitAccTexture, nullptr, Graphics::RenderTargetFlag::SRGBWrite);
-    } else if (r_usePostProcessing.GetBool() && r_SSAO.GetBool()) {
+    } else if (r_usePostProcessing.Get() && r_SSAO.Get()) {
         screenNormalTexture = textureManager.AllocTexture(va("_%i_screenNormal", (int)contextHandle));
         screenNormalTexture->CreateEmpty(Graphics::TextureType::Texture2D, renderingWidth, renderingHeight, 1, 1, 1, Image::Format::R8G8B8A8, screenTextureFlags | Texture::Flag::Nearest);
 
@@ -145,7 +145,7 @@ void RenderContext::InitScreenMapRT() {
         screenSelectionRT = RenderTarget::Create(screenSelectionTexture, nullptr, Graphics::RenderTargetFlag::HasDepthBuffer);
     }
 
-    if (r_HOM.GetBool()) {
+    if (r_HOM.Get()) {
         int w = static_cast<int>(Math::RoundDownPowerOfTwo(static_cast<uint32_t>(renderingWidth >> 1)));
         int h = static_cast<int>(Math::RoundDownPowerOfTwo(static_cast<uint32_t>(renderingHeight >> 1)));
 
@@ -301,7 +301,7 @@ void RenderContext::FreeScreenMapRT() {
 void RenderContext::InitHdrMapRT() {
     FreeHdrMapRT();
 
-    if (r_HDR.GetInteger() == 0) {
+    if (r_HDR.Get() == 0) {
         return;
     }
 
@@ -324,7 +324,7 @@ void RenderContext::InitHdrMapRT() {
     }
 
     Image::Format lumImageFormat = Image::Format::L16_FLOAT;
-    if (r_HDR.GetInteger() == 3) {
+    if (r_HDR.Get() == 3) {
         lumImageFormat = Image::Format::L32_FLOAT;
     }
 
@@ -390,26 +390,26 @@ void RenderContext::FreeHdrMapRT() {
 void RenderContext::InitShadowMapRT() {
     FreeShadowMapRT();
 
-    if (r_shadows.GetInteger() == 0) {
+    if (r_shadows.Get() == 0) {
         return;
     }
 
     Image::Format shadowImageFormat = Image::Format::D24X8;
-    Image::Format shadowCubeImageFormat = (r_shadowCubeMapFloat.GetBool() && graphics.SupportsDepthBufferFloat()) ? Image::Format::D32_FLOAT : Image::Format::D24X8;
+    Image::Format shadowCubeImageFormat = (r_shadowCubeMapFloat.Get() && graphics.SupportsDepthBufferFloat()) ? Image::Format::D32_FLOAT : Image::Format::D24X8;
 
     Graphics::TextureType::Enum textureType = Graphics::TextureType::Texture2DArray;
 
-    int csmCount = r_CSM_count.GetInteger();
+    int csmCount = r_CSM_count.Get();
 
     // Create cascaded shadow map.
     shadowRenderTexture = textureManager.AllocTexture(va("_%i_shadowRender", (int)contextHandle));
-    shadowRenderTexture->CreateEmpty(textureType, r_shadowMapSize.GetInteger(), r_shadowMapSize.GetInteger(), 1, csmCount, 1, shadowImageFormat,
+    shadowRenderTexture->CreateEmpty(textureType, r_shadowMapSize.Get(), r_shadowMapSize.Get(), 1, csmCount, 1, shadowImageFormat,
         Texture::Flag::Shadow | Texture::Flag::Clamp | Texture::Flag::NoMipmaps | Texture::Flag::HighQuality | Texture::Flag::HighPriority);
     shadowMapRT = RenderTarget::Create(nullptr, shadowRenderTexture, 0);
 
     // Create virtual shadow cube map.
     vscmTexture = textureManager.AllocTexture(va("_%i_vscmRender", (int)contextHandle));
-    vscmTexture->CreateEmpty(Graphics::TextureType::Texture2D, r_shadowCubeMapSize.GetInteger(), r_shadowCubeMapSize.GetInteger(), 1, 1, 1, shadowCubeImageFormat,
+    vscmTexture->CreateEmpty(Graphics::TextureType::Texture2D, r_shadowCubeMapSize.Get(), r_shadowCubeMapSize.Get(), 1, 1, 1, shadowCubeImageFormat,
         Texture::Flag::Shadow | Texture::Flag::Clamp | Texture::Flag::NoMipmaps | Texture::Flag::HighQuality | Texture::Flag::HighPriority);
     vscmRT = RenderTarget::Create(nullptr, vscmTexture, 0);
     vscmRT->Clear(Color4(0, 0, 0, 0), 1.0f, 0);

@@ -16,20 +16,20 @@
 #include "Profiler.h"
 #include "ShaderPipelineBuildSystem.h"
 #include "ShaderPipeline.h"
-#include "Core/CVars.h"
+#include "Core/CVar.h"
 #include "Platform/PlatformProcess.h"
 #include "Render/RenderContext.h"
 #include "Render/RenderSystem.h"
 
 ShaderPipelineBuildSystem shaderPipelineBuildSystem;
 
-static CVAR_MINMAX(shaderPipelineBuild_delayMsec, "0", BE1::CVar::Flag::Integer, "artificial delay per shader pipeline build in milliseconds", 0, 5000);
-static CVAR(shaderPipelineBuild_forceSynchronous, "0", BE1::CVar::Flag::Bool, "force shader pipeline build requests to run synchronously");
+static CVAR_MINMAX(int, shaderPipelineBuild_delayMsec, 0, 0, "artificial delay per shader pipeline build in milliseconds", 0, 5000);
+static CVAR(bool, shaderPipelineBuild_forceSynchronous, false, 0, "force shader pipeline build requests to run synchronously");
 
 void ShaderPipelineBuildSystem::Init() {
     assert(BE1::Engine::IsInMainThread());
 
-    workerDelayMsec.store(shaderPipelineBuild_delayMsec.GetInteger(), std::memory_order_relaxed);
+    workerDelayMsec.store(shaderPipelineBuild_delayMsec.Get(), std::memory_order_relaxed);
     shaderPipelineBuild_delayMsec.ClearModified();
 
     BE1::ScopedLock lock(requestMutex);
@@ -93,7 +93,7 @@ void ShaderPipelineBuildSystem::Shutdown() {
 bool ShaderPipelineBuildSystem::IsAsyncAllowed() {
     assert(BE1::Engine::IsInMainThread());
 
-    return !shaderPipelineBuild_forceSynchronous.GetBool();
+    return !shaderPipelineBuild_forceSynchronous.Get();
 }
 
 bool ShaderPipelineBuildSystem::EnqueueBuild(SharedPtr<ShaderPipeline> shaderPipeline, ShaderCompileData &&compileData, bool isRebuild, uint32_t serial, BuildPriority priority) {
@@ -213,7 +213,7 @@ void ShaderPipelineBuildSystem::ProcessBuildCompletions() {
     assert(BE1::Engine::IsInMainThread());
 
     if (shaderPipelineBuild_delayMsec.IsModified()) {
-        workerDelayMsec.store(shaderPipelineBuild_delayMsec.GetInteger(), std::memory_order_relaxed);
+        workerDelayMsec.store(shaderPipelineBuild_delayMsec.Get(), std::memory_order_relaxed);
         shaderPipelineBuild_delayMsec.ClearModified();
     }
 

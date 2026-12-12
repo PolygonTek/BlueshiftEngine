@@ -23,15 +23,16 @@
 #include "Platform/PlatformProcess.h"
 #include "SIMD/SIMD.h"
 #include "Core/StrColor.h"
-#include "Core/CVars.h"
+#include "Core/CVar.h"
+#include "Core/CVarSystem.h"
 #include "Core/Cmds.h"
 #include "IO/FileSystem.h"
 #include "Game/GameSettings.h"
 
 BE_NAMESPACE_BEGIN
 
-static CVAR(developer, "0", CVar::Flag::Bool, "");
-static CVAR(logFile, "0", CVar::Flag::Bool, "");
+static CVAR(bool, developer, false, 0, "");
+static CVAR(bool, logFile, false, 0, "");
 
 static File *   consoleLogFile;
 
@@ -43,7 +44,7 @@ static void Common_Log(const int logLevel, const char *msg) {
 
     if (logLevel == LogLevel::Dev) {
 #ifndef DEVELOPMENT
-        if (!developer.GetBool()) {
+        if (!developer.Get()) {
             return;
         }
 #endif
@@ -62,7 +63,7 @@ static void Common_Log(const int logLevel, const char *msg) {
         bufptr = msg;
     }
 
-    if (logFile.GetBool()) {
+    if (logFile.Get()) {
         if (!consoleLogFile) {
             consoleLogFile = fileSystem.OpenFile("console.log", File::Mode::Write);
             if (consoleLogFile) {
@@ -71,7 +72,7 @@ static void Common_Log(const int logLevel, const char *msg) {
                 tm *local_time = localtime(&t);
                 BE_LOG("logFile opened on %s\n", asctime(local_time));
             } else {
-                logFile.SetBool(false);
+                logFile.Set(false);
                 BE_WARNLOG("Can't open the log file\n");
             }
         } else {

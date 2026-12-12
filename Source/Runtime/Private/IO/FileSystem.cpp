@@ -14,7 +14,7 @@
 
 #include "Precompiled.h"
 #include "Core/Heap.h"
-#include "Core/CVars.h"
+#include "Core/CVar.h"
 #include "Core/Cmds.h"
 #include "Platform/PlatformSystem.h"
 #include "Platform/PlatformProcess.h"
@@ -26,7 +26,7 @@ BE_NAMESPACE_BEGIN
 
 #define FILEHASH_SIZE   1024
 
-static CVar             fs_baseDir("fs_baseDir", ".", 0, "");
+static TCVar<Str>       fs_baseDir("fs_baseDir", ".", 0, "");
 
 FileSystem              fileSystem;
 
@@ -314,7 +314,7 @@ void FileSystem::Shutdown() {
 
 void FileSystem::Restart(const char *baseDir) {
     if (!baseDir) {
-        baseDir = fs_baseDir.GetString();
+        baseDir = fs_baseDir.Get();
     }
     
     Shutdown();
@@ -326,7 +326,7 @@ const char *FileSystem::GetBaseDir() const {
 }
 
 void FileSystem::SetBaseDir(const char *baseDir) {
-    fs_baseDir.SetString(baseDir);
+    fs_baseDir.Set(baseDir);
     
     PlatformFile::SetBasePath(baseDir);
 }

@@ -32,13 +32,13 @@
 #include "Scene/SceneRegistry.h"
 #include "App.h"
 
-BE1::CVar       app_showFps("app_showFps", "1", BE1::CVar::Flag::Bool, "show FPS");
-BE1::CVar       app_showStats("app_showStats", "0", BE1::CVar::Flag::Bool, "show render statistics");
-BE1::CVar       app_convolutionBloomKernelSource("app_convolutionBloomKernelSource", "1", BE1::CVar::Flag::Integer | BE1::CVar::Flag::Archive, "convolution bloom kernel source", static_cast<int>(App::ConvolutionBloomKernelSource::Preset), static_cast<int>(App::ConvolutionBloomKernelSource::GenerateFromAperture));
-BE1::CVar       app_convolutionBloomKernelPreset("app_convolutionBloomKernelPreset", "0", BE1::CVar::Flag::Integer | BE1::CVar::Flag::Archive, "convolution bloom kernel preset", 0, App::ConvolutionBloomKernelPresetCount - 1);
-BE1::CVar       app_convolutionBloomAperturePreset("app_convolutionBloomAperturePreset", "5", BE1::CVar::Flag::Integer | BE1::CVar::Flag::Archive, "convolution bloom aperture preset", static_cast<int>(App::AperturePreset::Triangle), static_cast<int>(App::AperturePreset::Pupil2));
+BE1::TCVar<bool>        app_showFps("app_showFps", true, 0, "show FPS");
+BE1::TCVar<bool>        app_showStats("app_showStats", false, 0, "show render statistics");
+BE1::TRangedCVar<int>   app_convolutionBloomKernelSource("app_convolutionBloomKernelSource", 1, BE1::CVar::Flag::Archive, "convolution bloom kernel source", static_cast<int>(App::ConvolutionBloomKernelSource::Preset), static_cast<int>(App::ConvolutionBloomKernelSource::GenerateFromAperture));
+BE1::TRangedCVar<int>   app_convolutionBloomKernelPreset("app_convolutionBloomKernelPreset", 0, BE1::CVar::Flag::Archive, "convolution bloom kernel preset", 0, App::ConvolutionBloomKernelPresetCount - 1);
+BE1::TRangedCVar<int>   app_convolutionBloomAperturePreset("app_convolutionBloomAperturePreset", 5, BE1::CVar::Flag::Archive, "convolution bloom aperture preset", static_cast<int>(App::AperturePreset::Triangle), static_cast<int>(App::AperturePreset::Pupil2));
 
-App             app;
+App                     app;
 
 void App::Init(void *mainWindowHandle) {
     PROFILER_INIT();
@@ -270,12 +270,12 @@ void App::CheckModifiedCVars() {
         app_convolutionBloomAperturePreset.ClearModified();
     }
 
-    if (app_convolutionBloomKernelSource.GetInteger() == static_cast<int>(App::ConvolutionBloomKernelSource::Preset) && (kernelSourceModified || kernelPresetModified)) {
-        SetConvolutionBloomKernelPreset(app_convolutionBloomKernelPreset.GetInteger());
+    if (app_convolutionBloomKernelSource.Get() == static_cast<int>(App::ConvolutionBloomKernelSource::Preset) && (kernelSourceModified || kernelPresetModified)) {
+        SetConvolutionBloomKernelPreset(app_convolutionBloomKernelPreset.Get());
     }
 
-    if (app_convolutionBloomKernelSource.GetInteger() == static_cast<int>(App::ConvolutionBloomKernelSource::GenerateFromAperture) && (kernelSourceModified || aperturePresetModified)) {
-        SetConvolutionBloomAperturePreset((App::AperturePreset)app_convolutionBloomAperturePreset.GetInteger());
+    if (app_convolutionBloomKernelSource.Get() == static_cast<int>(App::ConvolutionBloomKernelSource::GenerateFromAperture) && (kernelSourceModified || aperturePresetModified)) {
+        SetConvolutionBloomAperturePreset((App::AperturePreset)app_convolutionBloomAperturePreset.Get());
         RegenerateConvolutionBloomKernel();
     }
 
@@ -302,7 +302,7 @@ void App::RenderRunningFrame(uint64_t frameUsec) {
     ProcessConvolutionBloomKernelGenerationResult();
     RenderPendingCaptureRequests();
 
-    bool statEnabled = app_showStats.GetBool();
+    bool statEnabled = app_showStats.Get();
 #ifdef ENABLE_IMGUI
     statEnabled |= imguiShowStatsPlotWindow;
 #endif
@@ -757,13 +757,13 @@ void App::RenderGUI() {
     int x = 4;
     int y = 4;
 
-    if (app_showFps.GetBool()) {
+    if (app_showFps.Get()) {
         const float statFps = statFrameAverageMsec > 0.0f ? 1000.0f / statFrameAverageMsec : 0.0f;
 
         mainRenderContext->DrawString(x, y, BE1::va("FPS: %.1f", statFps), DrawTextFlag::Right | DrawTextFlag::AddOutlines); y += textLineHeight;
     }
 
-    if (app_showStats.GetBool()) {
+    if (app_showStats.Get()) {
         const uint64_t videoMemBudgetBytes = renderSystem->GetVideoMemoryUsage().budgetBytes;
         const uint64_t videoMemUsageBytes = renderSystem->GetVideoMemoryUsage().usageBytes;
 
@@ -854,7 +854,7 @@ void App::SetConvolutionBloomAperturePreset(App::AperturePreset aperturePreset) 
 }
 
 void App::RegenerateConvolutionBloomKernel() {
-    if (app_convolutionBloomKernelSource.GetInteger() != static_cast<int>(App::ConvolutionBloomKernelSource::GenerateFromAperture)) {
+    if (app_convolutionBloomKernelSource.Get() != static_cast<int>(App::ConvolutionBloomKernelSource::GenerateFromAperture)) {
         return;
     }
 
@@ -863,7 +863,7 @@ void App::RegenerateConvolutionBloomKernel() {
         return;
     }
 
-    const uint64_t requestSerial = renderSystem->RequestConvolutionBloomKernelGeneration(convolutionBloomApertureTexture, r_convolutionBloomApertureScale.GetFloat(), r_convolutionBloomDispersionAmount.GetFloat());
+    const uint64_t requestSerial = renderSystem->RequestConvolutionBloomKernelGeneration(convolutionBloomApertureTexture, r_convolutionBloomApertureScale.Get(), r_convolutionBloomDispersionAmount.Get());
     if (requestSerial == 0) {
         return;
     }
@@ -877,7 +877,7 @@ void App::ProcessConvolutionBloomKernelGenerationResult() {
         return;
     }
 
-    if (app_convolutionBloomKernelSource.GetInteger() != static_cast<int>(App::ConvolutionBloomKernelSource::GenerateFromAperture)) {
+    if (app_convolutionBloomKernelSource.Get() != static_cast<int>(App::ConvolutionBloomKernelSource::GenerateFromAperture)) {
         convolutionBloomKernelNeedsRegeneration = false;
         convolutionBloomKernelGenerationRequestSerial = 0;
         return;

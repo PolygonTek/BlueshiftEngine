@@ -33,18 +33,18 @@ enum GLContextProfile {
     ES2Profile      // ES2 profile including ES3
 };
 
-static int          majorVersion;
-static int          minorVersion;
+static int              majorVersion;
+static int              minorVersion;
 
-static bool         deviceFullscreen = false;
-static int          deviceBpp = 0;
-static int          deviceHz = 0;
-static HGLRC        hrcMain;
+static bool             deviceFullscreen = false;
+static int              deviceBpp = 0;
+static int              deviceHz = 0;
+static HGLRC            hrcMain;
 
-static CVar         gl_debug("gl_debug", "0", CVar::Flag::Bool, "");
-static CVar         gl_debugLevel("gl_debugLevel", "3", CVar::Flag::Integer, "");
-static CVar         gl_ignoreError("gl_ignoreError", "0", CVar::Flag::Bool, "");
-static CVar         gl_finish("gl_finish", "0", CVar::Flag::Bool, "");
+static TCVar<bool>      gl_debug("gl_debug", false, 0, "");
+static TCVar<int>       gl_debugLevel("gl_debugLevel", 3, 0, "");
+static TCVar<bool>      gl_ignoreError("gl_ignoreError", false, 0, "");
+static TCVar<bool>      gl_finish("gl_finish", false, 0, "");
 
 static LRESULT CALLBACK FakeWndProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
     return DefWindowProc(hwnd, uMsg, wParam, lParam);
@@ -365,7 +365,7 @@ static int ChooseBestPixelFormat(HDC hDC, int inColorBits, int inAlphaBits, int 
 
 static HGLRC CreateContextAttribs(HDC hdc, HGLRC hSharedContext, GLContextProfile contextProfile, int majorVersion, int minorVersion) {
     int contextFlags = WGL_CONTEXT_FORWARD_COMPATIBLE_BIT_ARB;
-    if (gl_debug.GetBool()) {
+    if (gl_debug.Get()) {
         if (gglext._GL_ARB_debug_output) {
             contextFlags |= WGL_CONTEXT_DEBUG_BIT_ARB;
         }
@@ -454,7 +454,7 @@ static void InitGLFunctions() {
     gwgl_init(hdcFake, false);
 
     // gglXXX function bindings & check GL extensions
-    ggl_init(gl_debug.GetBool());
+    ggl_init(gl_debug.Get());
 
     wglMakeCurrent(nullptr, nullptr);
 
@@ -504,7 +504,7 @@ void GraphicsOpenGL::InitMainContext(WindowHandle windowHandle, const Settings *
     }
 
     // Enable debug callback
-    if (gl_debug.GetBool()) {
+    if (gl_debug.Get()) {
         if (gglext._GL_ARB_debug_output) {
             gglDebugMessageCallbackARB(OpenGL::DebugCallback, nullptr);
             gglEnable(GL_DEBUG_OUTPUT_SYNCHRONOUS_ARB);
@@ -1118,11 +1118,11 @@ bool GraphicsOpenGL::SwapBuffers() {
     BE_PROFILE_CPU_SCOPE_STATIC("GraphicsOpenGL::SwapBuffers");
     BE_PROFILE_GPU_SCOPE_STATIC("GraphicsOpenGL::SwapBuffers");
 
-    if (!gl_ignoreError.GetBool()) {
+    if (!gl_ignoreError.Get()) {
         CheckError("GraphicsOpenGL::SwapBuffers");
     }
 
-    if (gl_finish.GetBool()) {
+    if (gl_finish.Get()) {
         gglFinish();
     }
 
@@ -1137,7 +1137,7 @@ bool GraphicsOpenGL::SwapBuffers() {
         gl_debug.ClearModified();
 
         if (gglext._GL_ARB_debug_output) {
-            if (gl_debug.GetBool()) {
+            if (gl_debug.Get()) {
                 gglDebugMessageCallbackARB(OpenGL::DebugCallback, nullptr);
                 gglEnable(GL_DEBUG_OUTPUT_SYNCHRONOUS_ARB);
             } else {
@@ -1145,8 +1145,8 @@ bool GraphicsOpenGL::SwapBuffers() {
                 gglDisable(GL_DEBUG_OUTPUT_SYNCHRONOUS_ARB);
             }
         } else {
-            ggl_rebind(gl_debug.GetBool());
-            gwgl_rebind(gl_debug.GetBool());
+            ggl_rebind(gl_debug.Get());
+            gwgl_rebind(gl_debug.Get());
         }
     }
 

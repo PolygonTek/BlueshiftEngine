@@ -30,7 +30,7 @@ void PhysDebugDraw::drawLine(const btVector3 &from, const btVector3 &to, const b
     Color4 _color = Color4(ToVec3(fromColor).ToColor3(), 1.0f);
 
     renderSystem.GetRenderWorld()->SetDebugColor(_color, Color4::zero);
-    renderSystem.GetRenderWorld()->DebugLine(start, end, 1, physics_showWireframe.GetInteger() == 2 ? false : true);
+    renderSystem.GetRenderWorld()->DebugLine(start, end, 1, physics_showWireframe.Get() == 2 ? false : true);
 }
 
 void PhysDebugDraw::drawLine(const btVector3 &from, const btVector3 &to, const btVector3 &color) {
@@ -39,7 +39,7 @@ void PhysDebugDraw::drawLine(const btVector3 &from, const btVector3 &to, const b
     Color4 _color = Color4(ToVec3(color).ToColor3(), 1.0f);
 
     renderSystem.GetRenderWorld()->SetDebugColor(_color, Color4::zero);
-    renderSystem.GetRenderWorld()->DebugLine(start, end, 1, physics_showWireframe.GetInteger() == 2 ? false : true);
+    renderSystem.GetRenderWorld()->DebugLine(start, end, 1, physics_showWireframe.Get() == 2 ? false : true);
 }
 
 void PhysDebugDraw::drawSphere(btScalar radius, const btTransform &transform, const btVector3 &color) {
@@ -48,7 +48,7 @@ void PhysDebugDraw::drawSphere(btScalar radius, const btTransform &transform, co
     Color4 _color = Color4(ToVec3(color).ToColor3(), 1.0f);
 
     renderSystem.GetRenderWorld()->SetDebugColor(_color, Color4::zero);
-    renderSystem.GetRenderWorld()->DebugSphereSimple(origin, axis, PhysicsUnitToSystemUnit(radius), 1, physics_showWireframe.GetInteger() == 2 ? false : true);
+    renderSystem.GetRenderWorld()->DebugSphereSimple(origin, axis, PhysicsUnitToSystemUnit(radius), 1, physics_showWireframe.Get() == 2 ? false : true);
 }
 
 void PhysDebugDraw::drawSphere(const btVector3 &p, btScalar radius, const btVector3 &color) {
@@ -61,7 +61,7 @@ void PhysDebugDraw::drawCapsule(btScalar radius, btScalar halfHeight, int upAxis
     Color4 _color = Color4(ToVec3(color).ToColor3(), 1.0f);
 
     renderSystem.GetRenderWorld()->SetDebugColor(_color, Color4::zero);
-    renderSystem.GetRenderWorld()->DebugCapsuleSimple(origin, axis, PhysicsUnitToSystemUnit(halfHeight * 2.0f), PhysicsUnitToSystemUnit(radius), 1, true, physics_showWireframe.GetInteger() == 2 ? false : true);
+    renderSystem.GetRenderWorld()->DebugCapsuleSimple(origin, axis, PhysicsUnitToSystemUnit(halfHeight * 2.0f), PhysicsUnitToSystemUnit(radius), 1, true, physics_showWireframe.Get() == 2 ? false : true);
 }
 
 void PhysDebugDraw::drawCone(btScalar radius, btScalar height, int upAxis, const btTransform &transform, const btVector3 &color) {
@@ -70,7 +70,7 @@ void PhysDebugDraw::drawCone(btScalar radius, btScalar height, int upAxis, const
     Color4 _color = Color4(ToVec3(color).ToColor3(), 1.0f);
 
     renderSystem.GetRenderWorld()->SetDebugColor(_color, Color4::zero);
-    renderSystem.GetRenderWorld()->DebugConeSimple(origin, axis, PhysicsUnitToSystemUnit(height), 0, PhysicsUnitToSystemUnit(radius), true, 1, true, physics_showWireframe.GetInteger() == 2 ? false : true);
+    renderSystem.GetRenderWorld()->DebugConeSimple(origin, axis, PhysicsUnitToSystemUnit(height), 0, PhysicsUnitToSystemUnit(radius), true, 1, true, physics_showWireframe.Get() == 2 ? false : true);
 }
 
 void PhysDebugDraw::drawTriangle(const btVector3 &a, const btVector3 &b, const btVector3 &c, const btVector3 &color, btScalar alpha) {
@@ -80,7 +80,7 @@ void PhysDebugDraw::drawTriangle(const btVector3 &a, const btVector3 &b, const b
     Color4 _color = Color4(ToVec3(color).ToColor3(), alpha);
 
     renderSystem.GetRenderWorld()->SetDebugColor(_color, Color4::zero);
-    renderSystem.GetRenderWorld()->DebugTriangle(_a, _b, _c, 1, true, physics_showWireframe.GetInteger() == 2 ? false : true);
+    renderSystem.GetRenderWorld()->DebugTriangle(_a, _b, _c, 1, true, physics_showWireframe.Get() == 2 ? false : true);
 }
 
 void PhysDebugDraw::drawContactPoint(const btVector3 &pointOnB, const btVector3 &normalOnB, btScalar distance, int lifeTime, const btVector3 &color) {
@@ -89,7 +89,7 @@ void PhysDebugDraw::drawContactPoint(const btVector3 &pointOnB, const btVector3 
     Color4 _color = Color4(ToVec3(color).ToColor3(), 1.0f);
 
     renderSystem.GetRenderWorld()->SetDebugColor(_color, Color4::zero);
-    renderSystem.GetRenderWorld()->DebugLine(p, p + n, 2, physics_showWireframe.GetInteger() == 2 ? false : true, lifeTime);
+    renderSystem.GetRenderWorld()->DebugLine(p, p + n, 2, physics_showWireframe.Get() == 2 ? false : true, lifeTime);
 }
 
 void PhysDebugDraw::reportErrorWarning(const char *warningString) {

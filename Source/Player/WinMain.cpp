@@ -28,11 +28,11 @@ static TCHAR                szTitle[100];    // The title bar text
 
 LRESULT CALLBACK            WndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
 
-static BE1::CVar            disp_width("disp_width", "1280", BE1::CVar::Flag::Integer | BE1::CVar::Flag::Archive, "");
-static BE1::CVar            disp_height("disp_height", "720", BE1::CVar::Flag::Integer | BE1::CVar::Flag::Archive, "");
-static BE1::CVar            disp_fullscreen("disp_fullscreen", "0", BE1::CVar::Flag::Bool | BE1::CVar::Flag::Archive, "");
-static BE1::CVar            disp_bpp("disp_bpp", "0", BE1::CVar::Flag::Integer | BE1::CVar::Flag::Archive, "");
-static BE1::CVar            disp_frequency("disp_frequency", "0", BE1::CVar::Flag::Integer | BE1::CVar::Flag::Archive, "");
+static BE1::TCVar<int>      disp_width("disp_width", 1280, BE1::CVar::Flag::Archive, "");
+static BE1::TCVar<int>      disp_height("disp_height", 720, BE1::CVar::Flag::Archive, "");
+static BE1::TCVar<bool>     disp_fullscreen("disp_fullscreen", false, BE1::CVar::Flag::Archive, "");
+static BE1::TCVar<int>      disp_bpp("disp_bpp", 0, BE1::CVar::Flag::Archive, "");
+static BE1::TCVar<int>      disp_frequency("disp_frequency", 0, BE1::CVar::Flag::Archive, "");
 
 static HWND CreateRenderWindow(const TCHAR *title, const TCHAR *classname, int width, int height, bool fullscreen) {
     int style = WS_VISIBLE;
@@ -136,13 +136,13 @@ static void DestroyRenderWindow(HWND hwnd) {
 
 static void ToggleFullscreen(HWND hwnd) {
     if (!BE1::graphics.IsFullscreen()) {
-        ChangeRenderWindow(hwnd, disp_width.GetInteger(), disp_height.GetInteger(), true);
+        ChangeRenderWindow(hwnd, disp_width.Get(), disp_height.Get(), true);
 
-        BE1::graphics.SetFullscreen(app.mainRenderContext->GetContextHandle(), disp_width.GetInteger(), disp_height.GetInteger());
+        BE1::graphics.SetFullscreen(app.mainRenderContext->GetContextHandle(), disp_width.Get(), disp_height.Get());
     } else {
         BE1::graphics.ResetFullscreen(app.mainRenderContext->GetContextHandle());
         
-        ChangeRenderWindow(hwnd, disp_width.GetInteger(), disp_height.GetInteger(), false);
+        ChangeRenderWindow(hwnd, disp_width.Get(), disp_height.Get(), false);
     }
 }
 
@@ -209,7 +209,7 @@ static void InitInstance(HINSTANCE hInstance, LPCTSTR lpCmdLine, int nCmdShow) {
     wchar_t szFullTitle[128];
     BE1::PlatformWinUtils::UTF8ToUCS2(temp, szFullTitle, COUNT_OF(szFullTitle));
 
-    hmainWnd = CreateRenderWindow(szFullTitle, mainWindowClassName, disp_width.GetInteger(), disp_height.GetInteger(), disp_fullscreen.GetBool());
+    hmainWnd = CreateRenderWindow(szFullTitle, mainWindowClassName, disp_width.Get(), disp_height.Get(), disp_fullscreen.Get());
 
     BE1::renderSystem.InitGraphics(hmainWnd);
 
@@ -222,8 +222,8 @@ static void InitInstance(HINSTANCE hInstance, LPCTSTR lpCmdLine, int nCmdShow) {
 
     app.OnApplicationResize(1280, 720);
      
-    if (disp_fullscreen.GetBool()) {
-        BE1::graphics.SetFullscreen(app.mainRenderContext->GetContextHandle(), disp_width.GetInteger(), disp_height.GetInteger());
+    if (disp_fullscreen.Get()) {
+        BE1::graphics.SetFullscreen(app.mainRenderContext->GetContextHandle(), disp_width.Get(), disp_height.Get());
     }
 
     app.Init();

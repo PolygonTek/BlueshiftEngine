@@ -14,7 +14,7 @@
 
 #pragma once
 
-#include "Core/CVars.h"
+#include "Core/CVar.h"
 
 BE_NAMESPACE_BEGIN
 
@@ -26,13 +26,13 @@ BE_NAMESPACE_BEGIN
 -------------------------------------------------------------------------------
 */
 
-extern CVar         physics_enable;
-extern CVar         physics_showWireframe;
-extern CVar         physics_showAABB;
-extern CVar         physics_showContactPoints;
-extern CVar         physics_showNormals;
-extern CVar         physics_showConstraints;
-extern CVar         physics_noDeactivation;
-extern CVar         physics_enableCCD;
+extern TCVar<bool>      physics_enable;
+extern TCVar<int>       physics_showWireframe;
+extern TCVar<int>       physics_showAABB;
+extern TCVar<int>       physics_showContactPoints;
+extern TCVar<int>       physics_showNormals;
+extern TCVar<int>       physics_showConstraints;
+extern TCVar<bool>      physics_noDeactivation;
+extern TCVar<bool>      physics_enableCCD;
 
 BE_NAMESPACE_END

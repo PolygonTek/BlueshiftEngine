@@ -181,7 +181,7 @@ void ShaderManager::InitGlobalDefines() {
         shaderManager.AddGlobalHeader("#define PACKED_TANGENT_FRAME_DIAMOND_ENCODING\n");
     #endif
 #endif
-    if (textureManager.texture_useNormalCompression.GetBool()) {
+    if (textureManager.texture_useNormalCompression.Get()) {
         if (graphics.SupportsTextureCompressionRGTC()) {
             shaderManager.AddGlobalHeader("#define RGTC_NORMAL\n");
         } else if (graphics.SupportsTextureCompressionETC2()) {
@@ -191,12 +191,12 @@ void ShaderManager::InitGlobalDefines() {
         }
     }
 
-    if (r_usePostProcessing.GetBool()) {
-        if (r_motionBlur.GetInteger() == 2) {
+    if (r_usePostProcessing.Get()) {
+        if (r_motionBlur.Get() == 2) {
             shaderManager.AddGlobalHeader("#define OBJECT_MOTION_BLUR\n");
         }
 
-        if (r_SSAO_quality.GetInteger() > 0) {
+        if (r_SSAO_quality.Get() > 0) {
             shaderManager.AddGlobalHeader("#define HIGH_QUALITY_SSAO\n");
         }
     }
@@ -204,10 +204,10 @@ void ShaderManager::InitGlobalDefines() {
     if (renderGlobal.instancingMethod == Mesh::InstancingMethod::InstancedArrays) {
         shaderManager.AddGlobalHeader("#define INSTANCED_ARRAY\n");
         shaderManager.AddGlobalHeader(va("#define INSTANCE_DATA_SIZE %i\n", renderGlobal.instanceBufferOffsetAlignment));
-        shaderManager.AddGlobalHeader(va("#define MAX_INSTANCE_COUNT %i\n", r_maxInstancingCount.GetInteger()));
+        shaderManager.AddGlobalHeader(va("#define MAX_INSTANCE_COUNT %i\n", r_maxInstancingCount.Get()));
     } else if (renderGlobal.instancingMethod == Mesh::InstancingMethod::UniformBuffer) {
         shaderManager.AddGlobalHeader(va("#define INSTANCE_DATA_SIZE %i\n", renderGlobal.instanceBufferOffsetAlignment));
-        shaderManager.AddGlobalHeader(va("#define MAX_INSTANCE_COUNT %i\n", Min(r_maxInstancingCount.GetInteger(), graphics.HWLimit().maxUniformBlockSize / renderGlobal.instanceBufferOffsetAlignment)));
+        shaderManager.AddGlobalHeader(va("#define MAX_INSTANCE_COUNT %i\n", Min(r_maxInstancingCount.Get(), graphics.HWLimit().maxUniformBlockSize / renderGlobal.instanceBufferOffsetAlignment)));
     }
 
     if (renderGlobal.skinningMethod == SkinningJointCache::SkinningMethod::VertexTextureFetch) {
@@ -218,39 +218,39 @@ void ShaderManager::InitGlobalDefines() {
         shaderManager.AddGlobalHeader("#define USE_BUFFER_TEXTURE\n");
     }
 
-    shaderManager.AddGlobalHeader(va("#define USE_GAMMA_SPACE %i\n", r_sRGB.GetBool() ? 0 : 1));
+    shaderManager.AddGlobalHeader(va("#define USE_GAMMA_SPACE %i\n", r_sRGB.Get() ? 0 : 1));
 
-    if (r_probeBoxProjection.GetBool()) {
+    if (r_probeBoxProjection.Get()) {
         shaderManager.AddGlobalHeader("#define SPECULAR_PROBE_BOX_PROJECTION\n");
     }
 
-    if (r_probeBlending.GetBool()) {
+    if (r_probeBlending.Get()) {
         shaderManager.AddGlobalHeader("#define PROBE_BLENDING\n");
     }
 
-    if (r_shadows.GetInteger() == 1) {
+    if (r_shadows.Get() == 1) {
         shaderManager.AddGlobalHeader("#define USE_SHADOW_MAP\n");
     }
 
-    shaderManager.AddGlobalHeader(va("#define TONE_MAPPING_OPERATOR %i\n", r_HDR_toneMapOp.GetInteger()));
+    shaderManager.AddGlobalHeader(va("#define TONE_MAPPING_OPERATOR %i\n", r_HDR_toneMapOp.Get()));
 
-    if (r_specularEnergyCompensation.GetBool()) {
+    if (r_specularEnergyCompensation.Get()) {
         shaderManager.AddGlobalHeader("#define USE_MULTIPLE_SCATTERING_COMPENSATION\n");
     }
 
-    shaderManager.AddGlobalHeader(va("#define SHADOW_MAP_QUALITY %i\n", r_shadowMapQuality.GetInteger()));
+    shaderManager.AddGlobalHeader(va("#define SHADOW_MAP_QUALITY %i\n", r_shadowMapQuality.Get()));
 
     int maxShaderJoints = (graphics.HWLimit().maxVertexUniformComponents - 256) / (4 * 3);
     shaderManager.AddGlobalHeader(va("#define MAX_SHADER_JOINTSX3 %i\n", maxShaderJoints * 3));
 
-    shaderManager.AddGlobalHeader(va("#define CSM_COUNT %i\n", r_CSM_count.GetInteger()));
-    shaderManager.AddGlobalHeader(va("#define CASCADE_SELECTION_METHOD %i\n", r_CSM_selectionMethod.GetInteger()));
+    shaderManager.AddGlobalHeader(va("#define CSM_COUNT %i\n", r_CSM_count.Get()));
+    shaderManager.AddGlobalHeader(va("#define CASCADE_SELECTION_METHOD %i\n", r_CSM_selectionMethod.Get()));
 
-    if (r_CSM_blend.GetBool()) {
+    if (r_CSM_blend.Get()) {
         shaderManager.AddGlobalHeader("#define CASCADE_BLENDING\n");
     }
 
-    if (r_showShadows.GetInteger() == 1) {
+    if (r_showShadows.Get() == 1) {
         shaderManager.AddGlobalHeader("#define DEBUG_CASCADE_SHADOW_MAP\n");
     }
 

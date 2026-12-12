@@ -31,7 +31,7 @@ SkinningJointCache::SkinningJointCache(int numJoints) {
 
     // Object motion blur is available when VTF skinning is enabled.
     if (renderGlobal.skinningMethod == SkinningJointCache::SkinningMethod::VertexTextureFetch) {
-        if (r_motionBlur.GetInteger() == 2) {
+        if (r_motionBlur.Get() == 2) {
             numBufferJoints *= 2;
         }
     }
@@ -52,7 +52,7 @@ void SkinningJointCache::Update(const Skeleton *skeleton, const Mat3x4 *jointMat
 
     viewFrameCount = renderSystem.GetCurrentRenderContext()->frameCount;
 
-    if (r_usePostProcessing.GetBool() && (r_motionBlur.GetInteger() & 2)) {
+    if (r_usePostProcessing.Get() && (r_motionBlur.Get() & 2)) {
         if (viewFrameCount == renderSystem.GetCurrentRenderContext()->frameCount) {
             jointIndexOffset[1] = jointIndexOffset[0];
             jointIndexOffset[0] = jointIndexOffset[0] == 0 ? numJoints : 0;

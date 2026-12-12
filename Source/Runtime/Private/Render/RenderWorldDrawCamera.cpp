@@ -196,7 +196,7 @@ void RenderWorld::FindVisLightsAndObjects(VisCamera *camera) {
 
         if (renderObject->state.flags & RenderObject::Flag::EnvProbeLit) {
             Array<EnvProbeBlendInfo> localEnvProbes;
-            GetClosestProbes(proxy->worldAABB, r_probeBlending.GetBool() ? EnvProbeBlending::Blending : EnvProbeBlending::Simple, localEnvProbes);
+            GetClosestProbes(proxy->worldAABB, r_probeBlending.Get() ? EnvProbeBlending::Blending : EnvProbeBlending::Simple, localEnvProbes);
 
             if (localEnvProbes.Count() > 0) {
                 visObject->envProbeInfo[0] = localEnvProbes[0];
@@ -216,13 +216,13 @@ void RenderWorld::FindVisLightsAndObjects(VisCamera *camera) {
             visObject->envProbeInfo[1].envProbe = nullptr;
         }
 
-        if (r_showAABB.GetInteger() > 0) {
+        if (r_showAABB.Get() > 0) {
             SetDebugColor(Color4(0.0f, 0.0f, 1.0f, 1.0f), Color4::zero);
-            DebugAABB(proxy->worldAABB, 1, true, r_showAABB.GetInteger() == 1 ? true : false);
+            DebugAABB(proxy->worldAABB, 1, true, r_showAABB.Get() == 1 ? true : false);
         }
 
-        if (visObject->def->state.numJoints > 0 && r_showSkeleton.GetInteger() > 0) {
-            DebugJoints(visObject->def, r_showSkeleton.GetInteger() == 2, camera->def->GetState().axis);
+        if (visObject->def->state.numJoints > 0 && r_showSkeleton.Get() > 0) {
+            DebugJoints(visObject->def, r_showSkeleton.Get() == 2, camera->def->GetState().axis);
         }
 
         return true;
@@ -274,7 +274,7 @@ void RenderWorld::AddStaticMeshes(VisCamera *camera) {
 #endif
 
         int flags = DrawSurf::Flag::Visible;
-        if (proxy->renderObject->state.wireframeMode != RenderObject::WireframeMode::ShowNone || r_showWireframe.GetInteger() > 0) {
+        if (proxy->renderObject->state.wireframeMode != RenderObject::WireframeMode::ShowNone || r_showWireframe.Get() > 0) {
             flags |= DrawSurf::Flag::ShowWires;
         }
 
@@ -320,7 +320,7 @@ void RenderWorld::AddDynamicAndSkinnedMeshes(VisCamera *camera) {
 #endif
 
         int flags = DrawSurf::Flag::Visible;
-        if (renderObjectDef.wireframeMode != RenderObject::WireframeMode::ShowNone || r_showWireframe.GetInteger() > 0) {
+        if (renderObjectDef.wireframeMode != RenderObject::WireframeMode::ShowNone || r_showWireframe.Get() > 0) {
             flags |= DrawSurf::Flag::ShowWires;
         }
 
@@ -357,7 +357,7 @@ void RenderWorld::AddRawMeshes(VisCamera *camera) {
         }
 
         int flags = DrawSurf::Flag::Visible;
-        if (renderObjectDef.wireframeMode != RenderObject::WireframeMode::ShowNone || r_showWireframe.GetInteger() > 0) {
+        if (renderObjectDef.wireframeMode != RenderObject::WireframeMode::ShowNone || r_showWireframe.Get() > 0) {
             flags |= DrawSurf::Flag::ShowWires;
         }
 
@@ -419,7 +419,7 @@ void RenderWorld::AddParticleMeshes(VisCamera *camera) {
         }
 
         int flags = DrawSurf::Flag::Visible | DrawSurf::Flag::SkipSelection;
-        if (renderObjectDef.wireframeMode != RenderObject::WireframeMode::ShowNone || r_showWireframe.GetInteger() > 0) {
+        if (renderObjectDef.wireframeMode != RenderObject::WireframeMode::ShowNone || r_showWireframe.Get() > 0) {
             flags |= DrawSurf::Flag::ShowWires;
         }
 
@@ -470,7 +470,7 @@ void RenderWorld::AddTextMeshes(VisCamera *camera) {
         }
 
         int flags = DrawSurf::Flag::Visible;
-        if (renderObjectDef.wireframeMode != RenderObject::WireframeMode::ShowNone || r_showWireframe.GetInteger() > 0) {
+        if (renderObjectDef.wireframeMode != RenderObject::WireframeMode::ShowNone || r_showWireframe.Get() > 0) {
             flags |= DrawSurf::Flag::ShowWires;
         }
 
@@ -1010,7 +1010,7 @@ void RenderWorld::AddSubCamera(VisCamera *camera) {
 
             DrawSubCamera(drawSurf->space, drawSurf, drawSurf->material);
 
-            if (r_subViewOnly.GetBool()) {
+            if (r_subViewOnly.Get()) {
                 break;
             }
         }
@@ -1041,7 +1041,7 @@ static int SelectMeshLOD(const RenderCamera &camera, VisObject &visObject, const
 
     // 동일한 카메라/객체의 여러 SubMesh 에서 허용 오차 계산을 공유하기 위해서 한번만 계산한다.
     if (visObject.squaredLODErrorLimit < 0.0f) {
-        visObject.squaredLODErrorLimit = camera.CalcLocalLODErrorLimitSqr(visObject.def->GetWorldMatrix(), visObject.def->GetWorldAABB(), r_meshLODPixelError.GetFloat());
+        visObject.squaredLODErrorLimit = camera.CalcLocalLODErrorLimitSqr(visObject.def->GetWorldMatrix(), visObject.def->GetWorldAABB(), r_meshLODPixelError.Get());
     }
 
     if (visObject.squaredLODErrorLimit <= 0.0f) {

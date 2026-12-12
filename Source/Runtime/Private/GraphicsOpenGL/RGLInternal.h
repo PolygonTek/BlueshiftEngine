@@ -45,7 +45,7 @@ OBJC_CLASS(EAGLView);
 
 #include "imgui/imgui.h"
 
-#include "Core/CVars.h"
+#include "Core/CVar.h"
 
 struct ImGuiContext;
 

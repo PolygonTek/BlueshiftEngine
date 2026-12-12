@@ -14,6 +14,7 @@
 
 #include "Precompiled.h"
 #include "Core/Heap.h"
+#include "Core/CVarSystem.h"
 #include "Render/Render.h"
 #include "Input/KeyCmd.h"
 #include "Platform/PlatformTime.h"

@@ -22,15 +22,15 @@
 
 BE_NAMESPACE_BEGIN
 
-static int          majorVersion = 0;
-static int          minorVersion = 0;
+static int              majorVersion = 0;
+static int              minorVersion = 0;
 
-static CVar         gl_debug("gl_debug", "0", CVar::Flag::Bool, "");
-static CVar         gl_debugLevel("gl_debugLevel", "3", CVar::Flag::Integer, "");
-static CVar         gl_ignoreError("gl_ignoreError", "0", CVar::Flag::Bool, "");
-static CVar         gl_finish("gl_finish", "0", CVar::Flag::Bool, "");
+static TCVar<bool>      gl_debug("gl_debug", false, 0, "");
+static TCVar<int>       gl_debugLevel("gl_debugLevel", 3, 0, "");
+static TCVar<bool>      gl_ignoreError("gl_ignoreError", false, 0, "");
+static TCVar<bool>      gl_finish("gl_finish", false, 0, "");
 
-extern CVar         r_sRGB;
+extern TCVar<bool>      r_sRGB;
 
 BE_NAMESPACE_END
 
@@ -71,7 +71,7 @@ static const float userContentScaleFactor = 2.0f;
     eaglLayer.opaque = YES;
     NSMutableDictionary *dict = [NSMutableDictionary dictionary];
     [dict setValue:[NSNumber numberWithBool:NO] forKey:kEAGLDrawablePropertyRetainedBacking];
-    const NSString *colorFormat = BE1::r_sRGB.GetBool() ? kEAGLColorFormatSRGBA8 : kEAGLColorFormatRGBA8;
+    const NSString *colorFormat = BE1::r_sRGB.Get() ? kEAGLColorFormatSRGBA8 : kEAGLColorFormatRGBA8;
     [dict setValue:colorFormat forKey:kEAGLDrawablePropertyColorFormat];
     eaglLayer.drawableProperties = dict;
 
@@ -321,7 +321,7 @@ void GraphicsOpenGL::InitMainContext(WindowHandle windowHandle, const Settings *
     }
 
     // gglXXX 함수 바인딩 및 확장 flag 초기화
-    ggl_init(gl_debug.GetBool());
+    ggl_init(gl_debug.Get());
     
     // default FBO
     mainContext->defaultFramebuffer = 0;
@@ -524,11 +524,11 @@ void GraphicsOpenGL::SetGammaRamp(unsigned short ramp[768]) const {
 }
 
 bool GraphicsOpenGL::SwapBuffers() {
-    if (!gl_ignoreError.GetBool()) {
+    if (!gl_ignoreError.Get()) {
         CheckError("GraphicsOpenGL::SwapBuffers");
     }
 
-    if (gl_finish.GetBool()) {
+    if (gl_finish.Get()) {
         glFinish();
     }
 
@@ -538,7 +538,7 @@ bool GraphicsOpenGL::SwapBuffers() {
     }
     
     if (gl_debug.IsModified()) {
-        ggl_rebind(gl_debug.GetBool());
+        ggl_rebind(gl_debug.Get());
         gl_debug.ClearModified();
     }
 

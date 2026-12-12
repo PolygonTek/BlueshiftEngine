@@ -50,7 +50,7 @@ void SoundSource::Init(Sound *sound) {
     }
 
     if (sound->NumChannels() > 1 || sound->localSound) {
-        SetVolume(sound->volume * SoundSystem::s_volume.GetFloat());
+        SetVolume(sound->volume * SoundSystem::s_volume.Get());
     }
 
     Update();
@@ -72,7 +72,7 @@ void SoundSource::Update() {
         // Do linear attenuation
         const float distance = soundSystem.listenerPosition.Distance(sound->origin);
         const float gain = Math::RemapRangeClamped(distance, sound->minDistance, sound->maxDistance, 1.0f, 0.0f);
-        SetVolume(sound->volume * gain * SoundSystem::s_volume.GetFloat());
+        SetVolume(sound->volume * gain * SoundSystem::s_volume.Get());
     }
 }
 

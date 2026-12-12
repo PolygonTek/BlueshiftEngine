@@ -84,7 +84,7 @@ void RB_Init() {
     backEnd.dfgSumGgxTexture->Load("Data/EngineTextures/DFGSumGGX.dds",
         Texture::Flag::Clamp | Texture::Flag::Nearest | Texture::Flag::NoMipmaps | Texture::Flag::HighQuality);
 
-    if (r_HOM.GetBool()) {
+    if (r_HOM.Get()) {
         // TODO: create one for each context
         backEnd.homCullingOutputTexture = textureManager.AllocTexture("_homCullingOutput");
         backEnd.homCullingOutputTexture->CreateEmpty(Graphics::TextureType::Texture2D, HOM_CULL_TEXTURE_WIDTH, HOM_CULL_TEXTURE_HEIGHT, 1, 1, 1,
@@ -221,7 +221,7 @@ static void RB_MarkOcclusionVisibleLights(int numLights, VisLight **lights) {
     int     numQueryResult = 0;
     int     numVisLights = 0;
 
-    if (r_useLightScissors.GetBool()) {
+    if (r_useLightScissors.Get()) {
         prevScissorRect = graphics.GetScissor();
     }
 
@@ -236,7 +236,7 @@ static void RB_MarkOcclusionVisibleLights(int numLights, VisLight **lights) {
         // light 가 query 중이었다면..
         if (lightQuery->light) {
             // 아직 query result 를 사용할 수 없고, query wait frame 한도를 넘지 않았다면..
-            if (!graphics.QueryResultAvailable(lightQuery->queryHandle) && renderConfig.frameCount - lightQuery->frameCount < r_queryWaitFrames.GetInteger()) {
+            if (!graphics.QueryResultAvailable(lightQuery->queryHandle) && renderConfig.frameCount - lightQuery->frameCount < r_queryWaitFrames.Get()) {
                 // 이전 result sample 로 visibility 를 판단한다
                 if (lightQuery->resultSamples >= 10) {
                     light->occlusionVisible = true;
@@ -266,7 +266,7 @@ static void RB_MarkOcclusionVisibleLights(int numLights, VisLight **lights) {
 
         graphics.Clear(ClearStencil, Vec4::zero, 0.0f, 0);
 
-        if (r_useLightScissors.GetBool()) {
+        if (r_useLightScissors.Get()) {
             graphics.SetScissor(light->scissorRect);
         }
 
@@ -301,11 +301,11 @@ static void RB_MarkOcclusionVisibleLights(int numLights, VisLight **lights) {
 
     graphics.SetStencilState(NullStencilState, 0);
 
-    if (r_useLightScissors.GetBool()) {
+    if (r_useLightScissors.Get()) {
         graphics.SetScissor(prevScissorRect);
     }
 
-    if (r_showLights.GetInteger() > 0) {
+    if (r_showLights.Get() > 0) {
         BE_LOG("lights: %i/%i (visible/total), queries: %i/%i (result/wait)\n", numVisLights, numLights, numQueryResult, numQueryWait);
     }*/
 }
@@ -518,7 +518,7 @@ static void RB_TestOccludeeBounds(int numDrawSurfs, DrawSurf **drawSurfs) {
 }
 
 static void RB_HiOcclusionPass(int numDrawSurfs, DrawSurf **drawSurfs) {
-    if (!r_HOM.GetBool()) {
+    if (!r_HOM.Get()) {
         return;
     }
 
@@ -602,7 +602,7 @@ static void RB_RenderView() {
 static void RB_DrawDebugShadowMap() {
     graphics.SetStateBits(Graphics::ColorWrite);
 
-    if (r_showShadows.GetInteger() == 1) {
+    if (r_showShadows.Get() == 1) {
         float w = 100.0f;
         float h = 100.0f;
 
@@ -622,7 +622,7 @@ static void RB_DrawDebugShadowMap() {
         shader->Bind();
         shader->SetTexture("tex0", shadowTexture);
 
-        for (int i = 0; i < r_CSM_count.GetInteger(); i++) {
+        for (int i = 0; i < r_CSM_count.Get(); i++) {
             RB_DrawScreenRectSlice(x, y, w, h, 0.0f, 0.0f, 1.0f, 1.0f, i);
             x += w + space;
         }
@@ -631,7 +631,7 @@ static void RB_DrawDebugShadowMap() {
 
         x = space;
         y += h + space;
-    } else if (r_showShadows.GetInteger() == 2) {
+    } else if (r_showShadows.Get() == 2) {
         float w = 200.0f;
         float h = 200.0f;
 
@@ -667,7 +667,7 @@ static void RB_DrawDebugShadowMap() {
 void RB_DrawRenderTargetTexture() {
     float x, y, w, h;
 
-    if (r_showRenderTarget_fullscreen.GetBool()) {
+    if (r_showRenderTarget_fullscreen.Get()) {
         x = 0.0f;
         y = 0.0f;
 
@@ -683,7 +683,7 @@ void RB_DrawRenderTargetTexture() {
 
     graphics.SetStateBits(Graphics::ColorWrite);
 
-    int index = r_showRenderTarget.GetInteger() - 1;
+    int index = r_showRenderTarget.Get() - 1;
     if (index < RenderTarget::rts.Count()) {
         const RenderTarget *rt = RenderTarget::rts[index];
         if (rt && rt->ColorTexture()) {
@@ -885,7 +885,7 @@ static void RB_DrawCamera3D() {
     upscaledRenderRect.w = Math::Round(backEnd.renderRect.w * backEnd.upscaleFactor.x);
     upscaledRenderRect.h = Math::Round(backEnd.renderRect.h * backEnd.upscaleFactor.y);
 
-    if (!(backEnd.camera->def->GetState().flags & RenderCamera::Flag::SkipPostProcess) && r_usePostProcessing.GetBool()) {
+    if (!(backEnd.camera->def->GetState().flags & RenderCamera::Flag::SkipPostProcess) && r_usePostProcessing.Get()) {
         backEnd.ctx->screenRT->Begin();
 
         graphics.SetViewport(backEnd.renderRect);
@@ -950,7 +950,7 @@ static const void *RB_ExecuteDrawCamera(const void *data) {
     backEnd.viewProjMatrix      = cmd->camera->def->GetViewProjMatrix();
     backEnd.renderRect          = cmd->camera->def->GetState().renderRect;
     backEnd.upscaleFactor       = Vec2(backEnd.ctx->GetUpscaleFactorX(), backEnd.ctx->GetUpscaleFactorY());
-    backEnd.useDepthPrePass     = r_useDepthPrePass.GetBool() &&
+    backEnd.useDepthPrePass     = r_useDepthPrePass.Get() &&
         (backEnd.camera->def->GetState().clearMethod == RenderCamera::ClearMethod::Color || backEnd.camera->def->GetState().clearMethod == RenderCamera::ClearMethod::Skybox);
 
     if (backEnd.camera->is2D) {
@@ -980,7 +980,7 @@ static const void *RB_ExecuteScreenshot(const void *data) {
     screenImage.FlipY();
 
     // Apply gamma ramp table
-    if (r_gamma.GetFloat() != 1.0) {
+    if (r_gamma.Get() != 1.0) {
         uint16_t ramp[768];
         graphics.GetGammaRamp(ramp);
         screenImage.ApplyGammaRampTableRGB888(ramp);
@@ -1038,23 +1038,23 @@ static const void *RB_ExecuteSwapBuffers(const void *data) {
     graphics.SetScissor(deviceRect);
     graphics.SetCullFace(Graphics::CullType::None);
 
-    if (r_showTextures.GetInteger() > 0) {
+    if (r_showTextures.Get() > 0) {
         RB_DrawDebugTextures();
     }
 
-    if (r_showShadows.GetInteger() > 0 && r_shadows.GetInteger() == 1) {
+    if (r_showShadows.Get() > 0 && r_shadows.Get() == 1) {
         RB_DrawDebugShadowMap();
     }
 
-    if (r_showRenderTarget.GetInteger() > 0) {
+    if (r_showRenderTarget.Get() > 0) {
         RB_DrawRenderTargetTexture();
     }
 
-    if (r_HDR.GetInteger() > 0 && r_HDR_debug.GetInteger() > 0) {
+    if (r_HDR.Get() > 0 && r_HDR_debug.Get() > 0) {
         RB_DrawDebugHdrMap();
     }
 
-    if (r_HOM.GetBool() && r_HOM_debug.GetBool()) {
+    if (r_HOM.Get() && r_HOM_debug.Get()) {
         RB_DrawDebugHOMap();
     }
 

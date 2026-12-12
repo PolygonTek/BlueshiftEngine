@@ -1,4 +1,4 @@
-﻿// Copyright(c) 2017 POLYGONTEK
+// Copyright(c) 2017 POLYGONTEK
 // 
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
@@ -18,7 +18,7 @@
 #include "Core/Str.h"
 #include "Containers/LinkList.h"
 #include "Containers/HashMap.h"
-#include "Core/CVars.h"
+#include "Core/CVar.h"
 #include "Sound/Pcm.h"
 
 #if defined(__ANDROID__)
@@ -260,8 +260,8 @@ public:
 
     Sound *                 defaultSound;
 
-    static CVar             s_nosound;
-    static CVar             s_volume;
+    static TCVar<bool>      s_nosound;
+    static TCVar<float>     s_volume;
 
 private:
     bool                    InitDevice(void *windowHandle);

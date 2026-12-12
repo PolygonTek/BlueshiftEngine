@@ -23,20 +23,20 @@
 
 BE_NAMESPACE_BEGIN
 
-static Str      eglVersion;
-static Str      eglVendor;
-static Str      eglClientAPIs;
-static Str      eglExtensions;
+static Str              eglVersion;
+static Str              eglVendor;
+static Str              eglClientAPIs;
+static Str              eglExtensions;
 
-static int      majorVersion = 0;
-static int      minorVersion = 0;
+static int              majorVersion = 0;
+static int              minorVersion = 0;
 
-static CVar     gl_debug("gl_debug", "0", CVar::Flag::Bool, "");
-static CVar     gl_debugLevel("gl_debugLevel", "3", CVar::Flag::Integer, "");
-static CVar     gl_ignoreError("gl_ignoreError", "0", CVar::Flag::Bool, "");
-static CVar     gl_finish("gl_finish", "0", CVar::Flag::Bool, "");
+static TCVar<bool>      gl_debug("gl_debug", false, 0, "");
+static TCVar<int>       gl_debugLevel("gl_debugLevel", 3, 0, "");
+static TCVar<bool>      gl_ignoreError("gl_ignoreError", false, 0, "");
+static TCVar<bool>      gl_finish("gl_finish", false, 0, "");
 
-extern CVar     r_sRGB;
+extern TCVar<bool>      r_sRGB;
 
 static EGLConfig ChooseBestConfig(EGLDisplay eglDisplay, int inColorBits, int inAlphaBits, int inDepthBits, int inStencilBits, int inMultiSamples) {
     EGLint minAttribs[32];
@@ -243,7 +243,7 @@ void GraphicsOpenGL::InitMainContext(WindowHandle windowHandle, const Settings *
     
     GetGLVersion(&majorVersion, &minorVersion);
 
-    ggl_init(gl_debug.GetBool());
+    ggl_init(gl_debug.Get());
     
     // default FBO 
     mainContext->defaultFramebuffer = 0;
@@ -391,14 +391,14 @@ void GraphicsOpenGL::ActivateSurface(Handle ctxHandle, WindowHandle windowHandle
     surfaceAttribs[numSurfaceAttribs++] = EGL_RENDER_BUFFER;
     surfaceAttribs[numSurfaceAttribs++] = EGL_BACK_BUFFER;
 
-    if (r_sRGB.GetBool()) {
+    if (r_sRGB.Get()) {
         if (geglext._EGL_KHR_gl_colorspace) {
             // NOTE: If the frame buffer color format does not contain alpha, sRGB capable buffer creation will fail !!
             // https://android.googlesource.com/platform/frameworks/native/+/63108c34ec181e923b68ee840bb7960f205466a7/opengl/libs/EGL/eglApi.cpp
             surfaceAttribs[numSurfaceAttribs++] = EGL_GL_COLORSPACE_KHR;
             surfaceAttribs[numSurfaceAttribs++] = EGL_GL_COLORSPACE_SRGB_KHR;
         } else {
-            r_sRGB.SetBool(false);
+            r_sRGB.Set(false);
         }
     }
     surfaceAttribs[numSurfaceAttribs++] = EGL_NONE;
@@ -505,11 +505,11 @@ void GraphicsOpenGL::SetGammaRamp(unsigned short ramp[768]) const {
 }
 
 bool GraphicsOpenGL::SwapBuffers() {
-    if (!gl_ignoreError.GetBool()) {
+    if (!gl_ignoreError.Get()) {
         CheckError("GraphicsOpenGL::SwapBuffers");
     }
 
-    if (gl_finish.GetBool()) {
+    if (gl_finish.Get()) {
         gglFinish();
     }
 
@@ -529,7 +529,7 @@ bool GraphicsOpenGL::SwapBuffers() {
     if (gl_debug.IsModified()) {
         gl_debug.ClearModified();
 
-        ggl_rebind(gl_debug.GetBool());
+        ggl_rebind(gl_debug.Get());
     }
 
     return true;

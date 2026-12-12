@@ -15,16 +15,16 @@
 #include "Precompiled.h"
 #include "Math/Math.h"
 #include "SIMD/SIMD.h"
-#include "Core/CVars.h"
+#include "Core/CVar.h"
 #include "Sound/SoundSystem.h"
 
 BE_NAMESPACE_BEGIN
 
-static constexpr int MaxSources = 32;
+static constexpr int    MaxSources = 32;
 
-static CVar     s_khz("s_khz", "44", CVar::Flag::Integer | CVar::Flag::Archive, "");
-static CVar     s_doppler("s_doppler", "1.0", CVar::Flag::Float | CVar::Flag::Archive, "");
-static CVar     s_rolloff("s_rolloff", "2.0", CVar::Flag::Float | CVar::Flag::Archive, "");
+static TCVar<int>       s_khz("s_khz", 44, CVar::Flag::Archive, "");
+static TCVar<float>     s_doppler("s_doppler", 1.0f, CVar::Flag::Archive, "");
+static TCVar<float>     s_rolloff("s_rolloff", 2.0f, CVar::Flag::Archive, "");
 
 bool SoundSystem::InitDevice(void *windowHandle) {
     HRESULT hr;
@@ -92,7 +92,7 @@ bool SoundSystem::InitDevice(void *windowHandle) {
     BE_LOG("ok\n");
 
     // Set the primary sound format.
-    const int khz = s_khz.GetInteger();
+    const int khz = s_khz.Get();
 
     WAVEFORMATEX fmt;
     fmt.cbSize          = 0;
@@ -141,8 +141,8 @@ bool SoundSystem::InitDevice(void *windowHandle) {
     listenerProps.vOrientTop.z = 0.0f;
     listenerProps.flDistanceFactor = UnitToMeter(1.0f);
     // no attenuation needed because we attenuate volume manually.
-    listenerProps.flRolloffFactor = DS3D_MINROLLOFFFACTOR;//s_rolloff.GetFloat();
-    listenerProps.flDopplerFactor = s_doppler.GetFloat();
+    listenerProps.flRolloffFactor = DS3D_MINROLLOFFFACTOR;//s_rolloff.Get();
+    listenerProps.flDopplerFactor = s_doppler.Get();
 
     if (dsListener3D->SetAllParameters(&listenerProps, DS3D_IMMEDIATE) != DS_OK) {
         BE_LOG("failed to set listener all parameters\n");

@@ -519,7 +519,7 @@ void PhysicsSystem::CheckModifiedCVars() {
             btDynamicsWorld *dynamicsWorld = physicsWorlds[i]->dynamicsWorld;
 
             int debugMode = dynamicsWorld->getDebugDrawer()->getDebugMode();
-            if (physics_showWireframe.GetBool()) {
+            if (physics_showWireframe.Get() != 0) {
                 debugMode |= btIDebugDraw::DBG_DrawWireframe;
             } else {
                 debugMode &= ~btIDebugDraw::DBG_DrawWireframe;
@@ -536,7 +536,7 @@ void PhysicsSystem::CheckModifiedCVars() {
              btDynamicsWorld *dynamicsWorld = physicsWorlds[i]->dynamicsWorld;
 
             int debugMode = dynamicsWorld->getDebugDrawer()->getDebugMode();
-            if (physics_showAABB.GetBool()) {
+            if (physics_showAABB.Get() != 0) {
                 debugMode |= btIDebugDraw::DBG_DrawAabb;
             } else {
                 debugMode &= ~btIDebugDraw::DBG_DrawAabb;
@@ -553,7 +553,7 @@ void PhysicsSystem::CheckModifiedCVars() {
              btDynamicsWorld *dynamicsWorld = physicsWorlds[i]->dynamicsWorld;
 
             int debugMode = dynamicsWorld->getDebugDrawer()->getDebugMode();
-            if (physics_showContactPoints.GetBool()) {
+            if (physics_showContactPoints.Get() != 0) {
                 debugMode |= btIDebugDraw::DBG_DrawContactPoints;
             } else {
                 debugMode &= ~btIDebugDraw::DBG_DrawContactPoints;
@@ -570,7 +570,7 @@ void PhysicsSystem::CheckModifiedCVars() {
              btDynamicsWorld *dynamicsWorld = physicsWorlds[i]->dynamicsWorld;
 
             int debugMode = dynamicsWorld->getDebugDrawer()->getDebugMode();
-            if (physics_showNormals.GetBool()) {
+            if (physics_showNormals.Get() != 0) {
                 debugMode |= btIDebugDraw::DBG_DrawNormals;
             } else {
                 debugMode &= ~btIDebugDraw::DBG_DrawNormals;
@@ -587,7 +587,7 @@ void PhysicsSystem::CheckModifiedCVars() {
              btDynamicsWorld *dynamicsWorld = physicsWorlds[i]->dynamicsWorld;
 
             int debugMode = dynamicsWorld->getDebugDrawer()->getDebugMode();
-            if (physics_showConstraints.GetBool()) {
+            if (physics_showConstraints.Get() != 0) {
                 debugMode |= (btIDebugDraw::DBG_DrawConstraints | btIDebugDraw::DBG_DrawConstraintLimits);
             } else {
                 debugMode &= ~(btIDebugDraw::DBG_DrawConstraints | btIDebugDraw::DBG_DrawConstraintLimits);
@@ -604,7 +604,7 @@ void PhysicsSystem::CheckModifiedCVars() {
             btDynamicsWorld *dynamicsWorld = physicsWorlds[i]->dynamicsWorld;
 
             int debugMode = dynamicsWorld->getDebugDrawer()->getDebugMode();
-            if (physics_noDeactivation.GetBool()) {
+            if (physics_noDeactivation.Get()) {
                 debugMode |= btIDebugDraw::DBG_NoDeactivation;
             } else {
                 debugMode &= ~btIDebugDraw::DBG_NoDeactivation;
@@ -621,7 +621,7 @@ void PhysicsSystem::CheckModifiedCVars() {
              btDynamicsWorld *dynamicsWorld = physicsWorlds[i]->dynamicsWorld;
 
             int debugMode = dynamicsWorld->getDebugDrawer()->getDebugMode();
-            if (physics_enableCCD.GetBool()) {
+            if (physics_enableCCD.Get()) {
                 dynamicsWorld->getDispatchInfo().m_useContinuous = true;
                 debugMode |= btIDebugDraw::DBG_EnableCCD;
             } else {

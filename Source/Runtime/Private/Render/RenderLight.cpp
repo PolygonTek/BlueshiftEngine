@@ -290,7 +290,7 @@ bool RenderLight::CullShadowCaster(const OBB &casterOBB, const Frustum &viewFrus
     if (state.type == Type::Point) {
         Frustum shadowFrustum;
         if (PointLight_ShadowBVFromCaster(casterOBB, shadowFrustum)) {
-            if (shadowFrustum.GetFarDistance() <= r_shadowCubeMapZNear.GetFloat()) {
+            if (shadowFrustum.GetFarDistance() <= r_shadowCubeMapZNear.Get()) {
                 return true;
             }
 

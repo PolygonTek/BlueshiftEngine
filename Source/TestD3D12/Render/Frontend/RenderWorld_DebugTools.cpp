@@ -24,11 +24,11 @@ static constexpr uint32_t DebugSphereRings = 11;
 static constexpr float DebugDirectionEpsilonSqr = 1e-12f;
 
 static uint32_t GetDebugDrawMaxPrimitives() {
-    return static_cast<uint32_t>(BE1::Max(r_debugDrawMaxPrimitives.GetInteger(), 1));
+    return static_cast<uint32_t>(BE1::Max(r_debugDrawMaxPrimitives.Get(), 1));
 }
 
 static uint32_t GetDebugDrawMaxVertices() {
-    return static_cast<uint32_t>(BE1::Max(r_debugDrawMaxVertices.GetInteger(), 1));
+    return static_cast<uint32_t>(BE1::Max(r_debugDrawMaxVertices.Get(), 1));
 }
 
 static constexpr uint8_t DebugBoxTriangleIndices[36] = {

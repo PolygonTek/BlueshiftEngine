@@ -538,10 +538,10 @@ void RenderWorld::RenderScene(const RenderCamera *renderCamera) {
 
     DrawCamera(currentVisCamera);
 
-    if (r_showDynamicAABBTree.GetInteger() > 0) {
+    if (r_showDynamicAABBTree.Get() > 0) {
         int totalDepth = objectDbvt.GetHeight();
-        int minDepth = Min(r_showDynamicAABBTreeMinDepth.GetInteger(), totalDepth);
-        int maxDepth = Min(r_showDynamicAABBTreeMaxDepth.GetInteger(), totalDepth);
+        int minDepth = Min(r_showDynamicAABBTreeMinDepth.Get(), totalDepth);
+        int maxDepth = Min(r_showDynamicAABBTreeMaxDepth.Get(), totalDepth);
 
         objectDbvt.QueryDepthRange(minDepth, maxDepth, [minDepth, maxDepth, this](int32_t proxyId, int depth) -> bool {
             const AABB &proxyAABB = objectDbvt.GetFatAABB(proxyId);
@@ -549,7 +549,7 @@ void RenderWorld::RenderScene(const RenderCamera *renderCamera) {
             float alpha = (float)(depth - minDepth + 1) / (maxDepth - minDepth + 1);
 
             SetDebugColor(Color4(1.0f, 0.1f, 0.0f, 1.0f) * alpha, Color4::zero);
-            DebugAABB(proxyAABB, 1, true, r_showDynamicAABBTree.GetInteger() <= 1);
+            DebugAABB(proxyAABB, 1, true, r_showDynamicAABBTree.Get() <= 1);
 
             return true;
         });

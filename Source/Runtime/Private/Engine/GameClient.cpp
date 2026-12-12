@@ -16,7 +16,8 @@
 #include "Platform/PlatformThread.h"
 #include "Core/StrColor.h"
 #include "Core/Cmds.h"
-#include "Core/CVars.h"
+#include "Core/CVar.h"
+#include "Core/CVarSystem.h"
 #include "Core/Vec4Color.h"
 #include "Render/Render.h"
 #include "Physics/Physics.h"
@@ -46,11 +47,11 @@ static const int    CONSOLE_FONT_HEIGHT = 14;
 static const int    CONSOLE_FONT_Y_SPACING = 2;
 static const int    CONSOLE_TEXT_BORDER = 8;
 
-static CVAR(cl_updateFps, "500", CVar::Flag::Integer, "FPS update duration in milliseconds");
-static CVAR(cl_conSize, "0.6", CVar::Flag::Float | CVar::Flag::Archive, "");
-static CVAR(cl_conSpeed, "5.0", CVar::Flag::Float | CVar::Flag::Archive, "");
-static CVAR(cl_conNoPrint, "1", CVar::Flag::Bool, "");
-static CVAR(cl_conNotifyTime, "3.0", CVar::Flag::Float | CVar::Flag::Archive, "");
+static CVAR(int, cl_updateFps, 500, 0, "FPS update duration in milliseconds");
+static CVAR(float, cl_conSize, 0.6f, CVar::Flag::Archive, "");
+static CVAR(float, cl_conSpeed, 5.0f, CVar::Flag::Archive, "");
+static CVAR(bool, cl_conNoPrint, true, 0, "");
+static CVAR(float, cl_conNotifyTime, 3.0f, CVar::Flag::Archive, "");
 
 GameClient          gameClient;
 
@@ -189,7 +190,7 @@ void GameClient::Shutdown() {
 void GameClient::Update() {
     BE_PROFILE_CPU_SCOPE_STATIC("GameClient::Update");
 
-    if (fpsFrametime >= cl_updateFps.GetInteger()) {
+    if (fpsFrametime >= cl_updateFps.Get()) {
         fps = fpsFrames / MILLI2SEC(fpsFrametime);
         fpsFrames = 0;
         fpsFrametime = 0;
@@ -264,8 +265,8 @@ static void AddMenuItemCVarFloat(const char *cvarName, const char *label) {
     CVar *cvar = cvarSystem.Find(cvarName);
     if (cvar) {
         float value = cvar->GetFloat();
-        if (cvar->GetMinValue() < cvar->GetMaxValue()) {
-            if (ImGui::SliderFloat(label, &value, cvar->GetMinValue(), cvar->GetMaxValue())) {
+        if (const auto *range = cvar->GetRange<float>()) {
+            if (ImGui::SliderFloat(label, &value, range->GetMinValue(), range->GetMaxValue())) {
                 cvar->SetFloat(value);
             }
         } else {
@@ -280,8 +281,8 @@ static void AddMenuItemCVarInt(const char *cvarName, const char *label) {
     CVar *cvar = cvarSystem.Find(cvarName);
     if (cvar) {
         int value = cvar->GetInteger();
-        if (cvar->GetMinValue() < cvar->GetMaxValue()) {
-            if (ImGui::SliderInt(label, &value, cvar->GetMinValue(), cvar->GetMaxValue())) {
+        if (const auto *range = cvar->GetRange<int>()) {
+            if (ImGui::SliderInt(label, &value, range->GetMinValue(), range->GetMaxValue())) {
                 cvar->SetInteger(value);
             }
         } else {
@@ -541,13 +542,13 @@ void GameClient::UpdateConsole() {
     float targetHeight;
 
     if (keyFocus == KeyFocus::Console) {
-        targetHeight = 720 * cl_conSize.GetFloat();
+        targetHeight = 720 * cl_conSize.Get();
     } else {
         targetHeight = 0.0f;
     }
 
     if (targetHeight > consoleHeight) {
-        consoleHeight += 720 * cl_conSpeed.GetFloat() * MILLI2SEC(common.frameTime);
+        consoleHeight += 720 * cl_conSpeed.Get() * MILLI2SEC(common.frameTime);
         if (targetHeight < consoleHeight) {
             consoleHeight = targetHeight;
         }
@@ -913,7 +914,7 @@ void GameClient::DrawConsoleCmdLine() {
 
 void GameClient::DrawConsoleNotify() {
     /*
-    if (cl_conNoPrint.GetBool()) {
+    if (cl_conNoPrint.Get()) {
         return;
     }
 
@@ -930,7 +931,7 @@ void GameClient::DrawConsoleNotify() {
         }
 
         t = time - t;
-        if (t > cl_conNotifyTime.GetFloat() * 1000) {
+        if (t > cl_conNotifyTime.Get() * 1000) {
             continue;
         }
 

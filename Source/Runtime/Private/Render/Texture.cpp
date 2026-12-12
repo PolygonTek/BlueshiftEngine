@@ -514,9 +514,9 @@ void Texture::Upload(const Image *srcImage, bool preserveSourceData) {
     }
 
     bool useNormalMap = (flags & Flag::NormalMap) ? true : false;
-    bool useCompression = !preserveSourceData && !(flags & Flag::NoCompression) && TextureManager::texture_useCompression.GetBool();
+    bool useCompression = !preserveSourceData && !(flags & Flag::NoCompression) && TextureManager::texture_useCompression.Get();
     bool useNPOT = type == Graphics::TextureType::Texture3D || (flags & Flag::NonPowerOfTwo);
-    bool sRGB = ((flags & Flag::SRGBColorSpace) && r_sRGB.GetBool()) ? true : false;
+    bool sRGB = ((flags & Flag::SRGBColorSpace) && r_sRGB.Get()) ? true : false;
 
     Image::Format dstFormat;
     if (forceFormat != Image::Format::Unknown) {

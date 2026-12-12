@@ -101,7 +101,7 @@ static void RB_BasePass(int numDrawSurfs, DrawSurf **drawSurfs, const VisLight *
 }
 
 void RB_ForwardBasePass(int numDrawSurfs, DrawSurf **drawSurfs) {
-    if (r_skipBasePass.GetBool()) {
+    if (r_skipBasePass.Get()) {
         return;
     }
 
@@ -111,7 +111,7 @@ void RB_ForwardBasePass(int numDrawSurfs, DrawSurf **drawSurfs) {
     if (backEnd.primaryLight) {
         RB_SetupLight(backEnd.primaryLight);
 
-        if (r_shadows.GetInteger() != 0) {
+        if (r_shadows.Get() != 0) {
             if ((backEnd.primaryLight->def->GetState().flags & RenderLight::Flag::CastShadows) &&
                 !(backEnd.camera->def->GetState().flags & RenderCamera::Flag::NoShadows)) {
                 RB_ShadowPass(backEnd.primaryLight);

@@ -34,9 +34,9 @@ void BufferCacheManager::Init() {
     usePersistentMappedBuffers = graphics.SupportsBufferStorage();
     useFlushMappedBuffers = true;
 
-    int vcSize = r_dynamicVertexCacheSize.GetInteger();
-    int icSize = r_dynamicIndexCacheSize.GetInteger();
-    int ucSize = r_dynamicUniformCacheSize.GetInteger();
+    int vcSize = r_dynamicVertexCacheSize.Get();
+    int icSize = r_dynamicIndexCacheSize.Get();
+    int ucSize = r_dynamicUniformCacheSize.Get();
 
     // Create dynamic buffer to use for dynamic batching.
     for (int frameDataIndex = 0; frameDataIndex < COUNT_OF(frameData); frameDataIndex++) {
@@ -240,7 +240,7 @@ void BufferCacheManager::BeginBackEnd() {
     mostUsedUniformMem = Max(mostUsedUniformMem, (int)frameData[mappedNum].uniformMemUsed.load());
     mostUsedTexelMem = Max(mostUsedTexelMem, (int)frameData[mappedNum].texelMemUsed.load());
 
-    if (r_showBufferCache.GetBool()) {
+    if (r_showBufferCache.Get()) {
         BE_LOG("%08d: %d alloc, vMem(%s), iMem(%s), uMem(%s), tMem(%s) : vMem(%s), iMem(%s), uMem(%s), tMem(%s)\n",
             frameCount, frameData[mappedNum].allocations,
             Str::FormatBytes(frameData[mappedNum].vertexMemUsed.load()).c_str(),
@@ -259,7 +259,7 @@ void BufferCacheManager::BeginBackEnd() {
         const double startUnmap = PlatformTime::Seconds();
         UnmapBufferSet(frameData[mappedNum], useFlushMappedBuffers);
         const double endUnmap = PlatformTime::Seconds();
-        if (r_showBufferCacheTiming.GetBool() && endUnmap - startUnmap > 1.0) {
+        if (r_showBufferCacheTiming.Get() && endUnmap - startUnmap > 1.0) {
             BE_DLOG("BufferCacheManager::BeginBackEnd: unmap took %.3f seconds\n", endUnmap - startUnmap);
         }
     }
@@ -288,7 +288,7 @@ void BufferCacheManager::BeginBackEnd() {
         const double startMap = PlatformTime::Seconds();
         MapBufferSet(frameData[mappedNum]);
         const double endMap = PlatformTime::Seconds();
-        if (r_showBufferCacheTiming.GetBool() && endMap - startMap > 1.0) {
+        if (r_showBufferCacheTiming.Get() && endMap - startMap > 1.0) {
             BE_DLOG("BufferCacheManager::BeginBackEnd: map took %.3f seconds\n", endMap - startMap);
         }
     }

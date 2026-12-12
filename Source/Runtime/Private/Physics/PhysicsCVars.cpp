@@ -13,17 +13,17 @@
 // limitations under the License.
 
 #include "Precompiled.h"
-#include "Core/CVars.h"
+#include "Core/CVar.h"
 
 BE_NAMESPACE_BEGIN
 
-CVAR(physics_enable, "1", CVar::Flag::Bool, "");
-CVAR(physics_showWireframe, "0", CVar::Flag::Integer, "show debug wireframe in physics engine");
-CVAR(physics_showAABB, "0", CVar::Flag::Integer, "show debug AABB in physics engine");
-CVAR(physics_showContactPoints, "0", CVar::Flag::Integer, "");
-CVAR(physics_showNormals, "0", CVar::Flag::Integer, "");
-CVAR(physics_showConstraints, "0", CVar::Flag::Integer, "");
-CVAR(physics_noDeactivation, "0", CVar::Flag::Bool, "");
-CVAR(physics_enableCCD, "1", CVar::Flag::Bool, "");
+CVAR(bool, physics_enable, true, 0, "");
+CVAR(int, physics_showWireframe, 0, 0, "show debug wireframe in physics engine");
+CVAR(int, physics_showAABB, 0, 0, "show debug AABB in physics engine");
+CVAR(int, physics_showContactPoints, 0, 0, "");
+CVAR(int, physics_showNormals, 0, 0, "");
+CVAR(int, physics_showConstraints, 0, 0, "");
+CVAR(bool, physics_noDeactivation, false, 0, "");
+CVAR(bool, physics_enableCCD, true, 0, "");
 
 BE_NAMESPACE_END

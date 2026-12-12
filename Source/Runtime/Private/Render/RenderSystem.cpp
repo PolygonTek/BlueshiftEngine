@@ -19,6 +19,7 @@
 #include "RBackEnd.h"
 #include "Render/Font.h"
 #include "Core/Cmds.h"
+#include "Core/CVarSystem.h"
 #include "IO/FileSystem.h"
 #include "Platform/PlatformTime.h"
 #include "Profiler/Profiler.h"
@@ -47,26 +48,26 @@ void RenderSystem::Init() {
     // Save current gamma ramp table.
     graphics.GetGammaRamp(savedGammaRamp);
 
-    if (r_fastSkinning.GetInteger() == 2 && graphics.HWLimit().maxVertexTextureImageUnits > 0) {
+    if (r_fastSkinning.Get() == 2 && graphics.HWLimit().maxVertexTextureImageUnits > 0) {
         renderGlobal.skinningMethod = SkinningJointCache::SkinningMethod::VertexTextureFetch;
-    } else if (r_fastSkinning.GetInteger() >= 1) {
+    } else if (r_fastSkinning.Get() >= 1) {
         renderGlobal.skinningMethod = SkinningJointCache::SkinningMethod::VertexShader;
     } else {
         renderGlobal.skinningMethod = SkinningJointCache::SkinningMethod::Cpu;
     }
 
-    if (r_vertexTextureUpdate.GetInteger() == 2 && graphics.SupportsTextureBuffer()) {
+    if (r_vertexTextureUpdate.Get() == 2 && graphics.SupportsTextureBuffer()) {
         renderGlobal.vertexTextureMethod = BufferCacheManager::VertexTextureMethod::Tbo;
-    } else if (r_vertexTextureUpdate.GetInteger() >= 1 && graphics.SupportsPixelBuffer()) {
+    } else if (r_vertexTextureUpdate.Get() >= 1 && graphics.SupportsPixelBuffer()) {
         renderGlobal.vertexTextureMethod = BufferCacheManager::VertexTextureMethod::Pbo;
     } else {
         renderGlobal.vertexTextureMethod = BufferCacheManager::VertexTextureMethod::DirectCopy;
     }
 
-    if (r_instancing.GetInteger() == 2 && graphics.SupportsInstancedArrays() && graphics.SupportsMultiDrawIndirect()) {
+    if (r_instancing.Get() == 2 && graphics.SupportsInstancedArrays() && graphics.SupportsMultiDrawIndirect()) {
         renderGlobal.instancingMethod = Mesh::InstancingMethod::InstancedArrays;
         renderGlobal.instanceBufferOffsetAlignment = 64;
-    } else if (r_instancing.GetInteger() >= 1) {
+    } else if (r_instancing.Get() >= 1) {
         renderGlobal.instancingMethod = Mesh::InstancingMethod::UniformBuffer;
         renderGlobal.instanceBufferOffsetAlignment = graphics.HWLimit().uniformBufferOffsetAlignment;
     } else {
@@ -299,7 +300,7 @@ void RenderSystem::IssueCommands() {
     // Clear it out, in case this is a sync and not a buffer flip.
     cmds->used = 0;
 
-    if (!r_skipBackEnd.GetBool()) {
+    if (!r_skipBackEnd.Get()) {
         RB_Execute(cmds->data);
     }
 }
@@ -329,7 +330,7 @@ void RenderSystem::CheckModifiedCVars() {
     if (r_gamma.IsModified()) {
         r_gamma.ClearModified();
 
-        SetGamma(r_gamma.GetFloat());
+        SetGamma(r_gamma.Get());
     }
     
     const bool textureFilterModified = TextureManager::texture_filter.IsModified();
@@ -337,13 +338,13 @@ void RenderSystem::CheckModifiedCVars() {
     if (textureFilterModified) {
         TextureManager::texture_filter.ClearModified();
 
-        textureManager.SetFilter(TextureManager::texture_filter.GetString());
+        textureManager.SetFilter(TextureManager::texture_filter.Get());
     }
 
     if (textureAnisotropyModified) {
         TextureManager::texture_anisotropy.ClearModified();
 
-        textureManager.SetAnisotropy(TextureManager::texture_anisotropy.GetFloat());
+        textureManager.SetAnisotropy(static_cast<float>(TextureManager::texture_anisotropy.Get()));
     }
 
     if (textureFilterModified || textureAnisotropyModified) {
@@ -353,13 +354,13 @@ void RenderSystem::CheckModifiedCVars() {
     if (TextureManager::texture_lodBias.IsModified()) {
         TextureManager::texture_lodBias.ClearModified();
 
-        textureManager.SetLodBias(TextureManager::texture_lodBias.GetFloat());
+        textureManager.SetLodBias(TextureManager::texture_lodBias.Get());
     }
 
     if (r_swapInterval.IsModified()) {
         r_swapInterval.ClearModified();
 
-        graphics.SwapInterval(r_swapInterval.GetInteger());
+        graphics.SwapInterval(r_swapInterval.Get());
     }
 
     if (r_useDeferredLighting.IsModified()) {
@@ -367,7 +368,7 @@ void RenderSystem::CheckModifiedCVars() {
 
         bool foundDefine = shaderManager.FindGlobalHeader("#define USE_DEFERRED_LIGHTING\n");
 
-        if (r_useDeferredLighting.GetBool()) {
+        if (r_useDeferredLighting.Get()) {
             if (!foundDefine) {
                 shaderManager.AddGlobalHeader("#define USE_DEFERRED_LIGHTING\n");
                 shaderManager.ReloadShaders();
@@ -395,7 +396,7 @@ void RenderSystem::CheckModifiedCVars() {
     if (r_HDR.IsModified()) {
         r_HDR.ClearModified();
 
-        /*if (r_usePostProcessing.GetBool() && r_HDR.GetInteger() == 1) {
+        /*if (r_usePostProcessing.Get() && r_HDR.Get() == 1) {
             if (!shaderManager.FindGlobalHeader("#define LOGLUV_HDR\n")) {
                 shaderManager.AddGlobalHeader("#define LOGLUV_HDR\n");
                 shaderManager.ReloadShaders();
@@ -416,7 +417,7 @@ void RenderSystem::CheckModifiedCVars() {
 
         shaderManager.RemoveGlobalHeader(va("#define TONE_MAPPING_OPERATOR"));
 
-        shaderManager.AddGlobalHeader(va("#define TONE_MAPPING_OPERATOR %i\n", r_HDR_toneMapOp.GetInteger()));
+        shaderManager.AddGlobalHeader(va("#define TONE_MAPPING_OPERATOR %i\n", r_HDR_toneMapOp.Get()));
         
         shaderManager.originalShaders[ShaderManager::HdrFinalShader]->Reload();
     }
@@ -426,7 +427,7 @@ void RenderSystem::CheckModifiedCVars() {
 
         bool foundDefine = shaderManager.FindGlobalHeader("#define OBJECT_MOTION_BLUR\n");
         
-        if (r_usePostProcessing.GetBool() && (r_motionBlur.GetInteger() & 2)) {
+        if (r_usePostProcessing.Get() && (r_motionBlur.Get() & 2)) {
             if (!foundDefine) {
                 shaderManager.AddGlobalHeader("#define OBJECT_MOTION_BLUR\n");
                 shaderManager.ReloadShaders();
@@ -448,7 +449,7 @@ void RenderSystem::CheckModifiedCVars() {
 
         bool foundDefine = shaderManager.FindGlobalHeader("#define HIGH_QUALITY_SSAO\n");
         
-        if (r_usePostProcessing.GetBool() && r_SSAO_quality.GetInteger() > 0) {
+        if (r_usePostProcessing.Get() && r_SSAO_quality.Get() > 0) {
             if (!foundDefine) {
                 shaderManager.AddGlobalHeader("#define HIGH_QUALITY_SSAO\n");
                 shaderManager.ReloadShaders();
@@ -466,7 +467,7 @@ void RenderSystem::CheckModifiedCVars() {
 
         bool foundDefine = shaderManager.FindGlobalHeader("#define SPECULAR_PROBE_BOX_PROJECTION\n");
 
-        if (r_probeBoxProjection.GetBool()) {
+        if (r_probeBoxProjection.Get()) {
             if (!foundDefine) {
                 shaderManager.AddGlobalHeader("#define SPECULAR_PROBE_BOX_PROJECTION\n");
                 shaderManager.ReloadLitSurfaceShaders();
@@ -484,7 +485,7 @@ void RenderSystem::CheckModifiedCVars() {
 
         bool foundDefine = shaderManager.FindGlobalHeader("#define PROBE_BLENDING\n");
 
-        if (r_probeBlending.GetBool()) {
+        if (r_probeBlending.Get()) {
             if (!foundDefine) {
                 shaderManager.AddGlobalHeader("#define PROBE_BLENDING\n");
                 shaderManager.ReloadLitSurfaceShaders();
@@ -502,7 +503,7 @@ void RenderSystem::CheckModifiedCVars() {
 
         bool foundDefine = shaderManager.FindGlobalHeader("#define USE_MULTIPLE_SCATTERING_COMPENSATION\n");
 
-        if (r_specularEnergyCompensation.GetBool()) {
+        if (r_specularEnergyCompensation.Get()) {
             if (!foundDefine) {
                 shaderManager.AddGlobalHeader("#define USE_MULTIPLE_SCATTERING_COMPENSATION\n");
                 shaderManager.ReloadLitSurfaceShaders();
@@ -535,7 +536,7 @@ void RenderSystem::CheckModifiedCVars() {
 
         bool foundDefine = shaderManager.FindGlobalHeader("#define USE_SHADOW_MAP\n");
 
-        if (r_shadows.GetInteger() == 1) {
+        if (r_shadows.Get() == 1) {
             if (!foundDefine) {
                 shaderManager.AddGlobalHeader("#define USE_SHADOW_MAP\n");
                 shaderManager.ReloadLitSurfaceShaders();
@@ -554,7 +555,7 @@ void RenderSystem::CheckModifiedCVars() {
 
         bool foundDefine = shaderManager.FindGlobalHeader("#define DEBUG_CASCADE_SHADOW_MAP\n");
 
-        if (r_showShadows.GetInteger() == 1) {
+        if (r_showShadows.Get() == 1) {
             if (!foundDefine) {
                 shaderManager.AddGlobalHeader("#define DEBUG_CASCADE_SHADOW_MAP\n");
                 shaderManager.ReloadLitSurfaceShaders();
@@ -572,7 +573,7 @@ void RenderSystem::CheckModifiedCVars() {
 
         shaderManager.RemoveGlobalHeader(va("#define CSM_COUNT "));
         
-        shaderManager.AddGlobalHeader(va("#define CSM_COUNT %i\n", r_CSM_count.GetInteger()));
+        shaderManager.AddGlobalHeader(va("#define CSM_COUNT %i\n", r_CSM_count.Get()));
         shaderManager.ReloadLitSurfaceShaders();
 
         RecreateShadowMapRT();
@@ -583,7 +584,7 @@ void RenderSystem::CheckModifiedCVars() {
 
         shaderManager.RemoveGlobalHeader(va("#define CASCADE_SELECTION_METHOD "));
         
-        shaderManager.AddGlobalHeader(va("#define CASCADE_SELECTION_METHOD %i\n", r_CSM_selectionMethod.GetInteger()));
+        shaderManager.AddGlobalHeader(va("#define CASCADE_SELECTION_METHOD %i\n", r_CSM_selectionMethod.Get()));
         shaderManager.ReloadLitSurfaceShaders();
 
         RecreateShadowMapRT();
@@ -594,7 +595,7 @@ void RenderSystem::CheckModifiedCVars() {
 
         bool foundDefine = shaderManager.FindGlobalHeader("#define CASCADE_BLENDING\n");
 
-        if (r_CSM_blend.GetBool()) {
+        if (r_CSM_blend.Get()) {
             if (!foundDefine) {
                 shaderManager.AddGlobalHeader("#define CASCADE_BLENDING\n");
                 shaderManager.ReloadLitSurfaceShaders();
@@ -612,8 +613,8 @@ void RenderSystem::CheckModifiedCVars() {
         
         shaderManager.RemoveGlobalHeader(va("#define SHADOW_MAP_QUALITY "));
         
-        if (r_shadowMapQuality.GetInteger() >= 0) {
-            shaderManager.AddGlobalHeader(va("#define SHADOW_MAP_QUALITY %i\n", r_shadowMapQuality.GetInteger()));
+        if (r_shadowMapQuality.Get() >= 0) {
+            shaderManager.AddGlobalHeader(va("#define SHADOW_MAP_QUALITY %i\n", r_shadowMapQuality.Get()));
             shaderManager.ReloadLitSurfaceShaders();
         }
     }
@@ -661,7 +662,7 @@ void RenderSystem::ForceToRefreshEnvProbe(RenderWorld *renderWorld, int probeHan
 
     job.envProbe->bounces = 0;
 
-    int numPasses = r_probeBakeBounces.GetInteger();
+    int numPasses = r_probeBakeBounces.Get();
     while (numPasses--) {
         job.Refresh(EnvProbe::TimeSlicing::NoTimeSlicing);
 

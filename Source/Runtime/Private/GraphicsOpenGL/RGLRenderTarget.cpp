@@ -18,7 +18,7 @@
 
 BE_NAMESPACE_BEGIN
 
-extern CVar     r_sRGB;
+extern TCVar<bool>      r_sRGB;
 
 static bool CheckFBOStatus() {
     GLenum status = gglCheckFramebufferStatus(GL_FRAMEBUFFER);
@@ -274,7 +274,7 @@ void GraphicsOpenGL::BeginRenderTarget(Handle renderTargetHandle, int level, int
         }
     } 
 
-    if (r_sRGB.GetBool()) {
+    if (r_sRGB.Get()) {
         SetSRGBWrite(!!(renderTarget->flags & RenderTargetFlag::SRGBWrite));
     }
 }
@@ -292,7 +292,7 @@ void GraphicsOpenGL::EndRenderTarget() {
 
     gglBindFramebuffer(GL_FRAMEBUFFER, oldRenderTarget->fbo);
 
-    if (r_sRGB.GetBool()) {
+    if (r_sRGB.Get()) {
         SetSRGBWrite(!!(oldRenderTarget->flags & RenderTargetFlag::SRGBWrite));
     }
 }
