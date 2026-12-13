@@ -260,7 +260,7 @@ bool Image::CreateCubeFrom6Faces(const Image *images) {
     return true;
 }
 
-bool Image::CreateCubeFromEquirectangular(const Image &equirectangularImage, int32_t faceSize) {
+bool Image::CreateCubeFromEquirectangular(const Image &equirectangularImage, int32_t faceSize, float uAtPositiveX) {
     if (equirectangularImage.IsEmpty() || faceSize <= 0) {
         return false;
     }
@@ -296,7 +296,7 @@ bool Image::CreateCubeFromEquirectangular(const Image &equirectangularImage, int
                 const float dstV = (dstY + 0.5f) * invSize;
 
                 const Vec3 direction = FaceToCubeMapCoords((Image::CubeMapFace)faceIndex, dstU, dstV);
-                const Vec2 srcUV = DirectionToEquirectangularUV(direction);
+                const Vec2 srcUV = DirectionToEquirectangularUV(direction, uAtPositiveX);
 
                 const Color4 color = equirectangularImage.Sample2D(srcUV, Image::SampleWrapMode::Repeat, Image::SampleWrapMode::Clamp, Image::SampleFilter::Bilinear);
 
@@ -309,7 +309,7 @@ bool Image::CreateCubeFromEquirectangular(const Image &equirectangularImage, int
     return true;
 }
 
-bool Image::CreateEquirectangularFromCube(const Image &cubeImage) {
+bool Image::CreateEquirectangularFromCube(const Image &cubeImage, float uAtPositiveX) {
     if (cubeImage.IsEmpty() || !cubeImage.IsCubeMap()) {
         return false;
     }
@@ -341,7 +341,7 @@ bool Image::CreateEquirectangularFromCube(const Image &cubeImage) {
 
         for (int dstX = 0; dstX < width; dstX++) {
             const float dstU = (float)dstX / (width - 1);
-            const Vec3 direction = EquirectangularUVToDirection(dstU, dstV);
+            const Vec3 direction = EquirectangularUVToDirection(dstU, dstV, uAtPositiveX);
             const Color4 color = cubeImage.SampleCube(direction, Image::SampleFilter::Bilinear);
 
             // Convert color from float format to destination format.
@@ -653,25 +653,35 @@ Image::CubeMapFace Image::CubeMapToFaceCoords(const Vec3 &direction, float &u, f
     return (CubeMapFace)faceIndex;
 }
 
-Vec3 Image::EquirectangularUVToDirection(float u, float v) {
+// Convert equirectangular UV coordinates to a 3D direction vector.
+// The diagram shows the default layout (uAtPositiveX = 0.125f).
+//
+//         U=0          0.25         0.50         0.75           1
+// V=0       +------------+------------+------------+------------+  +Z
+//           |            |            |            |            |
+// V=0.5     |     +X     |     -Y     |     -X     |     +Y     |
+//           |    0.125   |    0.375   |    0.625   |    0.875   |
+// V=1       +------------+------------+------------+------------+  -Z
+//
+Vec3 Image::EquirectangularUVToDirection(float u, float v, float uAtPositiveX) {
     // Convert range [0.0, 1.0] to [0, pi].
     const float theta = v * Math::Pi;
 
     // Environment equirectangular images have reversed phi.
-    // Convert range [0.0, 1.0] to [1/4 pi, -7/4 pi].
-    const float phi = Math::OneFourthPi - u * Math::TwoPi;
+    // The +X direction has zero azimuth at uAtPositiveX.
+    const float phi = (uAtPositiveX - u) * Math::TwoPi;
 
     Vec3 direction;
     direction.SetFromSpherical(1.0f, theta, phi);
     return direction;
 }
 
-Vec2 Image::DirectionToEquirectangularUV(const Vec3 &direction) {
+Vec2 Image::DirectionToEquirectangularUV(const Vec3 &direction, float uAtPositiveX) {
     float theta, phi;
     direction.ToSpherical(theta, phi);
 
-    // Reverse phi, rotate it by 1/4 pi and wrap it to [0.0, 1.0].
-    const float u = Math::Fract((Math::OneFourthPi - phi) * Math::InvTwoPi);
+    // Reverse phi, place +X at uAtPositiveX and wrap U to [0, 1).
+    const float u = Math::Fract(uAtPositiveX - phi * Math::InvTwoPi);
 
     // Convert range [0, pi] to [0.0, 1.0].
     const float v = theta * Math::InvPi;

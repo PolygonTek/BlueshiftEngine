@@ -423,13 +423,13 @@ public:
                         /// Returns false if faces are empty or their dimensions, format or mip counts differ.
     bool                CreateCubeFrom6Faces(const Image *faceImages);
 
-                        /// Creates a cubic image from single equirectangular spherical image.
+                        /// Creates a cubemap from an equirectangular image with +X at source U coordinate uAtPositiveX.
                         /// Returns false for empty input, unsupported pixel conversion or a nonpositive face size.
-    bool                CreateCubeFromEquirectangular(const Image &equirectangularImage, int32_t faceSize);
+    bool                CreateCubeFromEquirectangular(const Image &equirectangularImage, int32_t faceSize, float uAtPositiveX = 0.125f);
 
-                        /// Creates an equirectangular spherical image from cubic image.
+                        /// Creates an equirectangular image from a cubemap with +X at output U coordinate uAtPositiveX.
                         /// Returns false for empty/non-cubemap input or unsupported pixel conversion.
-    bool                CreateEquirectangularFromCube(const Image &cubeImage);
+    bool                CreateEquirectangularFromCube(const Image &cubeImage, float uAtPositiveX = 0.125f);
 
                         /// Copies raw image data from another.
                         /// Returns false without modifying this image if either image is empty, dimensions or mip storage sizes differ, or the mip range is invalid.
@@ -565,10 +565,10 @@ public:
                         /// Converts a direction in engine axes to 2D face coordinates.
     static CubeMapFace  CubeMapToFaceCoords(const Vec3 &direction, float &u, float &v);
 
-                        /// Converts equirectangular UV coordinates to a direction in engine axes.
-    static Vec3         EquirectangularUVToDirection(float u, float v);
-                        /// Converts a direction in engine axes to equirectangular UV coordinates.
-    static Vec2         DirectionToEquirectangularUV(const Vec3 &direction);
+                        /// Converts equirectangular UV coordinates to a direction in engine axes. U = uAtPositiveX at +X.
+    static Vec3         EquirectangularUVToDirection(float u, float v, float uAtPositiveX = 0.125f);
+                        /// Converts a direction in engine axes to equirectangular UV coordinates. U = uAtPositiveX at +X.
+    static Vec2         DirectionToEquirectangularUV(const Vec3 &direction, float uAtPositiveX = 0.125f);
 
                         /// Returns the solid angle in steradians of the given cubemap texel.
     static float        CubeMapTexelSolidAngle(float x, float y, int32_t size);
