@@ -103,6 +103,7 @@ void ProbeBakeSystem::Prepare(RenderContext *renderContext) {
 
     EnvironmentLightBakeRequest request;
     int32_t requestIndex = -1;
+    bool colorClear = false;
 
     for (int32_t index = 0; index < envLightRequests.Count(); ) {
         const EnvironmentLightBakeRequest &candidate = envLightRequests[index];
@@ -123,10 +124,14 @@ void ProbeBakeSystem::Prepare(RenderContext *renderContext) {
                 ++index;
                 continue;
             }
-        } else if (candidate.renderWorld->GetSkyState() == RenderWorld::SkyState::Pending) {
+        } else {
             // RenderWorld sky 를 캡처할 때는 하늘 resource 가 모두 준비될 때까지 요청을 큐에 유지한다.
-            ++index;
-            continue;
+            const RenderWorld::SkyState skyState = candidate.renderWorld->GetSkyState();
+            if (skyState == RenderWorld::SkyState::Pending) {
+                ++index;
+                continue;
+            }
+            colorClear = skyState == RenderWorld::SkyState::None;
         }
 
         request = candidate;
@@ -146,7 +151,6 @@ void ProbeBakeSystem::Prepare(RenderContext *renderContext) {
     // 준비된 radianceCubemap 이 없다면 새로 캡처한다.
     if (!radianceCubeMap) {
         static constexpr int32_t radianceCubemapSize = 256;
-        const bool colorClear = request.renderWorld->GetSkyState() == RenderWorld::SkyState::None;
 
         radiancePrepared = CreateRadianceCubemap(radianceCubemapSize, true, radianceCubeMap);
         if (radiancePrepared) {

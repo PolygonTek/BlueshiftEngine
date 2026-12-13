@@ -40,6 +40,7 @@ public:
         RHI::ConstantBuffer *       skyConstantBuffer = nullptr;
         RHI::Texture *              transmittanceLutTexture = nullptr;
         RHI::Texture *              skyViewLutTextures[AtmosphereMaxLights] = {};
+        RHI::Texture *              nightSkyTexture = nullptr;
     };
 
     void                            Init();

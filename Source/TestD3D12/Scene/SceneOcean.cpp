@@ -24,6 +24,7 @@
 #include "Render/Material/MaterialManager.h"
 #include "Render/Mesh/MeshInstance.h"
 #include "Render/Mesh/MeshManager.h"
+#include "Render/Texture/TextureManager.h"
 #include "Scene/SceneOcean.h"
 
 #ifdef ENABLE_IMGUI
@@ -82,7 +83,9 @@ void SceneOcean::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsWorld)
     moonLight.intensity = 0.01f;
     moonLight.axis = CelestialLightAxis(moonAzimuth, moonElevation);
 
-    renderWorld->AddSkyAtmosphere(SkyAtmosphere::Desc());
+    SkyAtmosphere::Desc skyDesc;
+    skyDesc.nightSkyTexture = textureManager.GetTexture("EngineTextures/NightSky/starmap_2020_8k.dds", Texture::Flag::HighQuality);
+    renderWorld->AddSkyAtmosphere(skyDesc);
 
     enum class BuoyantShape : uint32_t {
         Box,
@@ -228,6 +231,10 @@ void SceneOcean::Shutdown() {
     moonLight.renderLightHandle = -1;
     envLightAdded = false;
     oceanAdded = false;
+#ifdef ENABLE_IMGUI
+    disabledNightSkyTexture.reset();
+    nightSkyAngles = BE1::Angles::zero;
+#endif
 
     for (BuoyantObject &object : buoyantObjects) {
         if (object.rigidBody) {
@@ -346,6 +353,23 @@ void SceneOcean::BuildImGuiSkyAtmosphere() {
         "Apparent radius of the moon. A larger disk has lower surface brightness at the same illuminance.", toDegrees);
     changed |= slider("Moon disk EV", settings.moonDiskExposureEV, -16.0f, 16.0f, "%.2f EV",
         "Adjusts the moon disk brightness before bloom and tone mapping. +1 EV doubles its luminance. Scene lighting uses the light's illuminance.");
+
+    bool nightSkyEnabled = settings.nightSkyTexture != nullptr;
+    if (ImGui::Checkbox("Night sky", &nightSkyEnabled)) {
+        settings.nightSkyTexture.swap(disabledNightSkyTexture);
+        changed = true;
+    }
+    ImGui::BeginDisabled(!nightSkyEnabled);
+    changed |= slider("Night sky EV", settings.nightSkyExposureEV, -16.0f, 16.0f, "%.2f EV",
+        "Adjusts the panorama brightness. +1 EV doubles its luminance.");
+    bool rotationChanged = slider("Night sky yaw", nightSkyAngles.z, -180.0f, 180.0f, "%.1f deg", "Rotation about the Z axis.");
+    rotationChanged |= slider("Night sky pitch", nightSkyAngles.y, -90.0f, 90.0f, "%.1f deg", "Rotation about the Y axis.");
+    rotationChanged |= slider("Night sky roll", nightSkyAngles.x, -180.0f, 180.0f, "%.1f deg", "Rotation about the X axis.");
+    if (rotationChanged) {
+        settings.nightSkyAxis = nightSkyAngles.ToMat3();
+        changed = true;
+    }
+    ImGui::EndDisabled();
 
     changed |= strength("Rayleigh strength", atmosphere.rayleighBaseScatteringCoeff, defaultAtmosphere.rayleighBaseScatteringCoeff, 4.0f,
         "Scales the default RGB molecular scattering coefficients. 1x restores the Earth reference spectrum.");

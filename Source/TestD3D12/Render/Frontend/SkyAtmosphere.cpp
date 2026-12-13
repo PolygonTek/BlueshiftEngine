@@ -24,25 +24,32 @@ SkyAtmosphere::Desc::Desc() :
 
 bool SkyAtmosphere::Desc::IsValid() const {
     return atmosphere.IsValid() &&
-        (!drawSunDisk || (sunDiskAngularRadius > 0.0f && sunDiskAngularRadius < BE1::Math::HalfPi && std::isfinite(sunDiskExposureEV))) &&
-        (!drawMoonDisk || (moonDiskAngularRadius > 0.0f && moonDiskAngularRadius < BE1::Math::HalfPi && std::isfinite(moonDiskExposureEV)));
+        (!drawSunDisk || (sunDiskAngularRadius > 0.0f && sunDiskAngularRadius < BE1::Math::HalfPi)) &&
+        (!drawMoonDisk || (moonDiskAngularRadius > 0.0f && moonDiskAngularRadius < BE1::Math::HalfPi));
 }
 
 bool SkyAtmosphere::Desc::operator==(const Desc &rhs) const {
     return HasSameScatteringSettings(rhs) &&
-        drawSunDisk == rhs.drawSunDisk && drawMoonDisk == rhs.drawMoonDisk &&
-        sunDiskAngularRadius == rhs.sunDiskAngularRadius &&
-        sunDiskExposureEV == rhs.sunDiskExposureEV &&
-        moonDiskAngularRadius == rhs.moonDiskAngularRadius &&
-        moonDiskExposureEV == rhs.moonDiskExposureEV &&
-        applyToDirectionalLight == rhs.applyToDirectionalLight;
+        HasSameSunDiskSettings(rhs) &&
+        HasSameMoonDiskSettings(rhs) &&
+        applyToDirectionalLight == rhs.applyToDirectionalLight &&
+        HasSameNightSkySettings(rhs);
 }
 
 bool SkyAtmosphere::Desc::HasSameScatteringSettings(const Desc &rhs) const {
-    return enabled == rhs.enabled &&
-        atmosphere == rhs.atmosphere &&
-        sunMultipleScattering == rhs.sunMultipleScattering &&
-        planetCenter == rhs.planetCenter;
+    return enabled == rhs.enabled && atmosphere == rhs.atmosphere && sunMultipleScattering == rhs.sunMultipleScattering && planetCenter == rhs.planetCenter;
+}
+
+bool SkyAtmosphere::Desc::HasSameSunDiskSettings(const Desc &rhs) const {
+    return drawSunDisk == rhs.drawSunDisk && sunDiskAngularRadius == rhs.sunDiskAngularRadius && sunDiskExposureEV == rhs.sunDiskExposureEV;
+}
+
+bool SkyAtmosphere::Desc::HasSameMoonDiskSettings(const Desc &rhs) const {
+    return drawMoonDisk == rhs.drawMoonDisk && moonDiskAngularRadius == rhs.moonDiskAngularRadius && moonDiskExposureEV == rhs.moonDiskExposureEV;
+}
+
+bool SkyAtmosphere::Desc::HasSameNightSkySettings(const Desc &rhs) const {
+    return nightSkyTexture == rhs.nightSkyTexture && nightSkyAxis == rhs.nightSkyAxis && nightSkyExposureEV == rhs.nightSkyExposureEV;
 }
 
 bool SkyAtmosphere::GetView(const BE1::Vec3 &cameraPos, float &outViewRadius, float3 &outPlanetUp) const {
@@ -87,7 +94,14 @@ void SkyAtmosphere::AdvanceRevision() {
 bool SkyAtmosphere::Update(const Desc &src) {
     assert(BE1::Engine::IsInMainThread());
 
-    if (revision != 0 && desc == src) {
+    const bool firstUpdate = revision == 0;
+    const bool sunDiskChanged = firstUpdate || !desc.HasSameSunDiskSettings(src);
+    const bool moonDiskChanged = firstUpdate || !desc.HasSameMoonDiskSettings(src);
+    const bool nightSkyAxisChanged = desc.nightSkyAxis != src.nightSkyAxis;
+    const bool nightSkyExposureChanged = firstUpdate || desc.nightSkyExposureEV != src.nightSkyExposureEV;
+    const bool nightSkyChanged = desc.nightSkyTexture != src.nightSkyTexture || nightSkyAxisChanged || nightSkyExposureChanged;
+
+    if (!sunDiskChanged && !moonDiskChanged && !nightSkyChanged && desc.applyToDirectionalLight == src.applyToDirectionalLight && desc.HasSameScatteringSettings(src)) {
         return true;
     }
 
@@ -95,17 +109,31 @@ bool SkyAtmosphere::Update(const Desc &src) {
         return false;
     }
 
-    DiskParams sun{}, moon{};
-    if (src.drawSunDisk) {
-        ComputeDiskParams(src.sunDiskAngularRadius, src.sunDiskExposureEV, sun);
+    if (sunDiskChanged) {
+        if (src.drawSunDisk) {
+            ComputeDiskParams(src.sunDiskAngularRadius, src.sunDiskExposureEV, diskParams[AtmosphereSunIndex]);
+        } else if (desc.drawSunDisk) {
+            diskParams[AtmosphereSunIndex] = {};
+        }
     }
-    if (src.drawMoonDisk) {
-        ComputeDiskParams(src.moonDiskAngularRadius, src.moonDiskExposureEV, moon);
+
+    if (moonDiskChanged) {
+        if (src.drawMoonDisk) {
+            ComputeDiskParams(src.moonDiskAngularRadius, src.moonDiskExposureEV, diskParams[AtmosphereMoonIndex]);
+        } else if (desc.drawMoonDisk) {
+            diskParams[AtmosphereMoonIndex] = {};
+        }
+    }
+
+    if (nightSkyAxisChanged) {
+        nightSkyParams.worldToLocalMatrix = src.nightSkyAxis.Transpose();
+    }
+
+    if (nightSkyExposureChanged) {
+        nightSkyParams.luminanceScale = BE1::Min(BE1::Math::Exp2(src.nightSkyExposureEV), FLT_MAX);
     }
 
     desc = src;
-    diskParams[AtmosphereSunIndex] = sun;
-    diskParams[AtmosphereMoonIndex] = moon;
     AdvanceRevision();
 
     if (!transmittanceLUT) {
@@ -115,5 +143,6 @@ bool SkyAtmosphere::Update(const Desc &src) {
     if (!multipleScatteringLUT) {
         multipleScatteringLUT = MakeShared<AtmosphereMultipleScatteringLUT>();
     }
+
     return true;
 }

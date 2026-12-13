@@ -60,7 +60,41 @@ RHI::PipelineState *AtmosphereSkyRenderer::GetPipeline(const RHI::RenderDest &re
 bool AtmosphereSkyRenderer::Prepare(RHI::FrameThreadData *frameThreadData, const FrameAtmosphereSky &frameSky, const AtmosphereTransmittanceLUT &transmittanceLUT, PreparedDraw &draw) const {
     draw = {};
 
-    if (!frameSky.pso || !transmittanceLUT.IsReady()) {
+    if (!frameSky.pso) {
+        return false;
+    }
+
+    const AtmosphereTransmittanceParams *transmittanceParams = transmittanceLUT.GetShaderParams();
+    if (!transmittanceParams) {
+        return false;
+    }
+
+    draw.transmittanceLutTexture = transmittanceLUT.GetTexture();
+
+    const AtmosphereSkyViewParams *skyViewParams = nullptr;
+    uint32_t lightMask = 0;
+
+    for (uint32_t i = 0; i < AtmosphereMaxLights; ++i) {
+        const AtmosphereSkyViewLUT *skyViewLUT = frameSky.atmosphereLights[i].skyViewLUT.get();
+        if (!skyViewLUT) {
+            // 디스크립터 테이블의 미사용 슬롯에도 유효한 SRV 가 필요하다.
+            draw.skyViewLutTextures[i] = draw.transmittanceLutTexture;
+            continue;
+        }
+
+        draw.skyViewLutTextures[i] = skyViewLUT->GetTexture();
+        if (!draw.skyViewLutTextures[i]) {
+            return false;
+        }
+
+        if (!skyViewParams) {
+            skyViewParams = skyViewLUT->GetShaderParams();
+        }
+
+        lightMask |= 1u << i;
+    }
+
+    if (!skyViewParams && !frameSky.nightSkyTexture) {
         return false;
     }
 
@@ -69,53 +103,63 @@ bool AtmosphereSkyRenderer::Prepare(RHI::FrameThreadData *frameThreadData, const
         return false;
     }
 
-    const AtmosphereTransmittanceParams *transmittanceParams = transmittanceLUT.GetShaderParams();
-
     AtmosphereSkyRenderParams &params = *reinterpret_cast<AtmosphereSkyRenderParams *>(buffer->mappedPtr);
-    params = {};
     params.atmosphere = transmittanceParams->atmosphere;
-    params.transmittanceLUT = transmittanceParams->lut;
-    params.planetUp = frameSky.planetUp;
+    params.transmittanceLutSizeRcp = transmittanceParams->lut.sizeRcp;
+    params.nightSkyLuminanceScale = frameSky.nightSkyTexture ? frameSky.nightSkyLuminanceScale : 0.0f;
+    params.padding = 0.0f;
+
+    if (skyViewParams) {
+        params.skyViewSizeRcp = skyViewParams->skyViewLUT.sizeRcp;
+        params.horizonCosine = skyViewParams->horizonCosine;
+        params.horizonAngle = skyViewParams->horizonAngle;
+        params.horizonAngleRcp = skyViewParams->horizonAngleRcp;
+        params.groundAngleRcp = skyViewParams->groundAngleRcp;
+    } else {
+        // 밤하늘만 그릴 때는 SkyView LUT 를 사용하지 않는다.
+        params.skyViewSizeRcp = float2(0.0f, 0.0f);
+        params.horizonCosine = 0.0f;
+        params.horizonAngle = 0.0f;
+        params.horizonAngleRcp = 0.0f;
+        params.groundAngleRcp = 0.0f;
+    }
+
     params.viewRadius = frameSky.viewRadius;
     params.maxSceneLuminance = frameSky.maxSceneLuminance;
+    params.planetUp = frameSky.planetUp;
+    params.lightMask = lightMask;
 
-    draw.transmittanceLutTexture = transmittanceLUT.GetTexture();
     for (uint32_t i = 0; i < AtmosphereMaxLights; ++i) {
-        const FrameAtmosphereLight &atmosphereLight = frameSky.atmosphereLights[i];
-        if (!atmosphereLight.skyViewLUT) {
-            // 디스크립터 테이블의 미사용 슬롯에도 유효한 SRV 가 필요하다.
-            draw.skyViewLutTextures[i] = draw.transmittanceLutTexture;
+        AtmosphereDiskLight &disk = params.diskLights[i];
+        if (!(lightMask & (1u << i))) {
+            disk = {};
             continue;
         }
 
-        if (!atmosphereLight.skyViewLUT->IsReady()) {
-            return false;
-        }
-
-        if (params.lightMask == 0) {
-            const AtmosphereSkyViewParams *skyViewParams = atmosphereLight.skyViewLUT->GetShaderParams();
-            params.skyViewSizeRcp = skyViewParams->skyViewLUT.sizeRcp;
-            params.horizonCosine = skyViewParams->horizonCosine;
-            params.horizonAngle = skyViewParams->horizonAngle;
-            params.horizonAngleRcp = skyViewParams->horizonAngleRcp;
-            params.groundAngleRcp = skyViewParams->groundAngleRcp;
-        }
-
-        params.lightMask |= 1u << i;
-
-        AtmosphereDiskLight &disk = params.lights[i];
+        const FrameAtmosphereLight &atmosphereLight = frameSky.atmosphereLights[i];
         disk.direction = float3(atmosphereLight.direction);
-        disk.illuminance = float3(atmosphereLight.illuminance);
         disk.chordRadius = atmosphereLight.chordRadius;
+        disk.illuminance = float3(atmosphereLight.illuminance);
         disk.luminanceScale = atmosphereLight.luminanceScale;
+    }
 
-        draw.skyViewLutTextures[i] = atmosphereLight.skyViewLUT->GetTexture();
+    if (frameSky.nightSkyTexture) {
+        // BE1::Mat3 의 열에서 HLSL row_major 행렬의 각 행을 구성한다.
+        const BE1::Mat3 &m = frameSky.nightSkyWorldToLocalMatrix;
+        params.nightSkyWorldToLocalMatrix = float3x4(
+            m[0].x, m[1].x, m[2].x, 0.0f,
+            m[0].y, m[1].y, m[2].y, 0.0f,
+            m[0].z, m[1].z, m[2].z, 0.0f);
+        draw.nightSkyTexture = frameSky.nightSkyTexture;
+    } else {
+        // 밤하늘 휘도 배율은 0 으로 두고 미사용 슬롯에 유효한 SRV 를 바인딩한다.
+        params.nightSkyWorldToLocalMatrix = {};
+        draw.nightSkyTexture = draw.transmittanceLutTexture;
     }
 
     draw.pso = frameSky.pso;
     draw.skyConstantBuffer = buffer;
-
-    return params.lightMask != 0;
+    return true;
 }
 
 void AtmosphereSkyRenderer::Draw(RHI::CommandList *commandList, const RHI::ConstantBuffer *cameraConstants, const PreparedDraw &draw) const {
@@ -128,5 +172,6 @@ void AtmosphereSkyRenderer::Draw(RHI::CommandList *commandList, const RHI::Const
     for (uint32_t i = 0; i < AtmosphereMaxLights; ++i) {
         RHI::renderer->SetTexture(commandList, 1 + i, false, draw.skyViewLutTextures[i]);
     }
+    RHI::renderer->SetTexture(commandList, 1 + AtmosphereMaxLights, false, draw.nightSkyTexture);
     RHI::renderer->Draw(commandList, 3, 0);
 }

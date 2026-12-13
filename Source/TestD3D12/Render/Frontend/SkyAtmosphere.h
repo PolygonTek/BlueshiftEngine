@@ -14,9 +14,11 @@
 
 #pragma once
 
+#include "Math/Matrix3.h"
 #include "Render/Atmosphere/AtmosphereTransmittanceLUT.h"
 #include "Render/Atmosphere/AtmosphereMultipleScatteringLUT.h"
 
+class Texture;
 class RenderWorld;
 
 class SkyAtmosphere {
@@ -25,27 +27,32 @@ class SkyAtmosphere {
 public:
     struct Desc {
         bool                                enabled = true;
-        AtmosphereSettings                  atmosphere;             ///< Atmosphere 설정.
+        AtmosphereSettings                  atmosphere;                         ///< Atmosphere 설정.
+        BE1::Vec3                           planetCenter;                       ///< 행성 중심의 월드 위치.
+        bool                                sunMultipleScattering = true;       ///< 태양의 SkyView 에 다중 산란을 포함한다.
+        bool                                applyToDirectionalLight = true;     ///< surface 와 fog 의 천체 광원에 대기 투과율을 적용한다.
 
-        BE1::Vec3                           planetCenter;           ///< 행성 중심의 월드 위치.
-        float                               sunDiskAngularRadius = 0.004675f; ///< 관측점에서 본 태양 원반의 각반경 (rad).
-        float                               sunDiskExposureEV = 0.0f; ///< 태양 원반 휘도의 EV 보정. +1 EV 는 휘도 2배.
-        float                               moonDiskAngularRadius = 0.00452f; ///< 관측점에서 본 달 원반의 각반경 (rad).
-        float                               moonDiskExposureEV = -4.0f; ///< 달 원반 휘도의 EV 보정.
-        bool                                drawSunDisk = true;     ///< Sun disk 를 그릴지 여부.
-        bool                                drawMoonDisk = true;    ///< Moon disk 를 그릴지 여부.
-        bool                                sunMultipleScattering = true; ///< 태양의 SkyView 에 다중 산란을 포함한다.
-        bool                                applyToDirectionalLight = true; ///< 표면과 fog 의 천체 광원에 대기 투과율을 적용한다.
+        float                               sunDiskAngularRadius = 0.004675f;   ///< 관측점에서 본 태양 원반의 각반경 (rad).
+        float                               sunDiskExposureEV = 0.0f;           ///< 태양 원반 휘도의 EV 보정. +1 EV 는 휘도 2배.
+        float                               moonDiskAngularRadius = 0.00452f;   ///< 관측점에서 본 달 원반의 각반경 (rad).
+        float                               moonDiskExposureEV = -4.0f;         ///< 달 원반 휘도의 EV 보정.
+        bool                                drawSunDisk = true;                 ///< Sun disk 를 그릴지 여부.
+        bool                                drawMoonDisk = true;                ///< Moon disk 를 그릴지 여부.
+
+        SharedPtr<Texture>                  nightSkyTexture;
+        BE1::Mat3                           nightSkyAxis = BE1::Mat3::identity; ///< 천구 로컬 방향을 월드 방향으로 변환하는 회전.
+        float                               nightSkyExposureEV = -4.0f;         ///< 밤하늘 휘도의 EV 보정. +1 EV 는 휘도 2배.
 
         Desc();
 
-        bool                                IsValid() const;        ///< 입력 설정을 검증한다. 켜진 원반의 각반경과 EV 유한성을 확인한다.
+        bool                                IsValid() const;
 
         bool                                operator==(const Desc &rhs) const;
 
-                                            // 태양과 달 원반의 표시/크기/노출과 surface/fog 직사광 보정을 제외한 대기 산란 설정을 비교한다.
         bool                                HasSameScatteringSettings(const Desc &rhs) const;
-
+        bool                                HasSameSunDiskSettings(const Desc &rhs) const;
+        bool                                HasSameMoonDiskSettings(const Desc &rhs) const;
+        bool                                HasSameNightSkySettings(const Desc &rhs) const;
     };
 
     const Desc &                            GetDesc() const { return desc; }
@@ -64,6 +71,11 @@ private:
         float                               luminanceScale;     // 광원의 조도 (lux) 를 노출 보정된 원반 휘도 (cd/m²) 로 환산하는 계수.
     };
 
+    struct NightSkyParams {
+        BE1::Mat3                           worldToLocalMatrix = BE1::Mat3::identity;
+        float                               luminanceScale = 1.0f;
+    };
+
     static void                             ComputeDiskParams(float angularRadius, float exposureEV, DiskParams &out);
 
     bool                                    Update(const Desc &desc);
@@ -71,7 +83,8 @@ private:
 
     Desc                                    desc;
     DiskParams                              diskParams[AtmosphereMaxLights] = {};
-    uint64_t                                revision = 0;
+    NightSkyParams                          nightSkyParams;
+    uint64_t                                revision = 0;   // 등록/갱신될 때마다 증가하는 버전.
     SharedPtr<AtmosphereTransmittanceLUT>   transmittanceLUT;
     SharedPtr<AtmosphereMultipleScatteringLUT> multipleScatteringLUT;
 };

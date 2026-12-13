@@ -389,8 +389,6 @@ private:
     VFogHistoryState                volumetricFogHistory;
 
     SharedPtr<AtmosphereSkyViewLUT> atmosphereSkyViewLUT[AtmosphereMaxLights];
-    uint64_t                        atmosphereSkyRevision = 0;
-    uint32_t                        atmosphereSkyLightMask = 0;
 
     HiZResources                    hiZResources;
     BloomResources                  bloomResources;

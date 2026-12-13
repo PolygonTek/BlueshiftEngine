@@ -122,7 +122,9 @@ struct AtmosphereDiskLight {
 
 struct AtmosphereSkyRenderParams {
     AtmosphereCommonParams atmosphere;
-    TransmittanceLUTParams transmittanceLUT;
+    float2 transmittanceLutSizeRcp;     // 투과율 조회에는 LUT 크기의 역수만 필요하다.
+    float nightSkyLuminanceScale;       // 0 이면 밤하늘을 생략한다.
+    float padding;
     float2 skyViewSizeRcp;              // 두 천체의 SkyView 는 같은 해상도와 관측점을 사용한다.
     float horizonCosine;                // 관측 위치에서 지평선의 천정각의 코사인: mu_h
     float horizonAngle;                 // 관측 위치에서 지평선의 천정각: acos(mu_h)
@@ -132,7 +134,8 @@ struct AtmosphereSkyRenderParams {
     float maxSceneLuminance;
     float3 planetUp;                    // 관측 위치의 행성 바깥쪽 월드 공간 단위 방향.
     uint lightMask;
-    AtmosphereDiskLight lights[AtmosphereMaxLights];
+    AtmosphereDiskLight diskLights[AtmosphereMaxLights];
+    row_major float3x4 nightSkyWorldToLocalMatrix;
 };
 
 static const uint AtmosphereTransmittanceBlockSize = 8;
@@ -141,6 +144,8 @@ static const uint AtmosphereMultipleScatteringDirectionCount = AtmosphereMultipl
 static const uint AtmosphereSkyViewBlockSize = 8;
 
 #ifdef __cplusplus
+#include <cstddef>
+
 static_assert(sizeof(AtmosphereCommonParams) == 80, "Atmosphere constants must match HLSL");
 static_assert(sizeof(TransmittanceLUTParams) == 32, "LUT constants must match HLSL");
 static_assert(sizeof(AtmosphereTransmittanceParams) == 112, "Generation uses 28 root constants");
@@ -149,7 +154,7 @@ static_assert(sizeof(AtmosphereMultipleScatteringParams) == 176, "Multiple scatt
 static_assert(sizeof(AtmosphereLightParams) == 48, "Atmosphere light constants must match HLSL");
 static_assert(sizeof(SkyViewLUTParams) == 32, "SkyView LUT constants must match HLSL");
 static_assert(sizeof(AtmosphereSkyViewParams) == 208, "SkyView constants must match HLSL");
-static_assert(sizeof(AtmosphereSkyRenderParams) == 224, "Sky drawing constants must fit one 256-byte allocation");
+static_assert(sizeof(AtmosphereSkyRenderParams) == 256, "Sky drawing constants must fit one 256-byte allocation");
 #endif
 
 #endif

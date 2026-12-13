@@ -155,32 +155,61 @@ static bool IsMaterialTextureReady(const Material *material, ShaderTemplate::Sta
     return texture && *texture && (*texture)->IsReadyForRendering();
 }
 
+static bool AreAtmosphereLUTPipelinesReady(bool hasAtmosphereLights, bool needsMultipleScattering) {
+    return renderSystem->GetAtmosphereTransmittanceLUTGenerator().IsPipelineReady() &&
+        (!needsMultipleScattering || renderSystem->GetAtmosphereMultipleScatteringLUTGenerator().IsPipelineReady()) &&
+        (!hasAtmosphereLights || renderSystem->GetAtmosphereSkyViewLUTGenerator().IsPipelineReady());
+}
+
 RenderWorld::SkyState RenderWorld::GetSkyState() const {
-    if (IsSkyAtmosphereEnabled()) {
-        bool hasAtmosphereLight = false;
-        bool needsMultipleScattering = false;
+    return IsSkyAtmosphereEnabled() ? GetSkyAtmosphereState() : GetSkyboxState();
+}
 
-        for (const RenderLight *light : renderLights) {
-            if (light) {
-                if (light->GetAtmosphereRole() != RenderLight::AtmosphereRole::None) {
-                    hasAtmosphereLight = true;
+RenderWorld::SkyState RenderWorld::GetSkyAtmosphereState() const {
+    const SkyAtmosphere::Desc &desc = skyAtmosphere.GetDesc();
 
-                    if (light->GetAtmosphereRole() == RenderLight::AtmosphereRole::Sun) {
-                        needsMultipleScattering = skyAtmosphere.GetDesc().sunMultipleScattering;
-                        break;
-                    }
-                }
+    // 베이크는 밤하늘 로딩과 GPU 업로드를 기다린다. 실패한 텍스처는 제외한다.
+    bool hasNightSky = false;
+    if (const Texture *texture = desc.nightSkyTexture.get()) {
+        const Texture::State state = texture->GetState();
+
+        if (state == Texture::State::Loading || state == Texture::State::Reloading) {
+            return SkyState::Pending;
+        }
+
+        const RHI::Texture *rhiTexture = texture->GetRHITexture();
+        if (state == Texture::State::Ready && rhiTexture && rhiTexture->type == RHI::TextureType::Texture2D) {
+            const RHI::GPUResourceStatus status = rhiTexture->GetStatus();
+            if (status == RHI::GPUResourceStatus::Pending) {
+                return SkyState::Pending;
             }
+            hasNightSky = status == RHI::GPUResourceStatus::Ready;
+        }
+    }
+
+    bool hasAtmosphereLights = false;
+    bool needsMultipleScattering = false;
+
+    for (const RenderLight *light : renderLights) {
+        if (!light || light->GetAtmosphereRole() == RenderLight::AtmosphereRole::None) {
+            continue;
         }
 
-        if (hasAtmosphereLight) {
-            return renderSystem->GetAtmosphereTransmittanceLUTGenerator().IsPipelineReady() &&
-                (!needsMultipleScattering || renderSystem->GetAtmosphereMultipleScatteringLUTGenerator().IsPipelineReady()) &&
-                renderSystem->GetAtmosphereSkyViewLUTGenerator().IsPipelineReady() ? SkyState::Ready : SkyState::Pending;
+        hasAtmosphereLights = true;
+        if (light->GetAtmosphereRole() == RenderLight::AtmosphereRole::Sun) {
+            needsMultipleScattering = desc.sunMultipleScattering;
+            break;
         }
+    }
+
+    if (!hasAtmosphereLights && !hasNightSky) {
         return SkyState::None;
     }
 
+    return AreAtmosphereLUTPipelinesReady(hasAtmosphereLights, needsMultipleScattering) ? SkyState::Ready : SkyState::Pending;
+}
+
+RenderWorld::SkyState RenderWorld::GetSkyboxState() const {
     if (!skyboxMaterial) {
         return SkyState::None;
     }
@@ -1060,7 +1089,7 @@ void RenderWorld::DrawCamera(RenderFrame *frame, RenderCamera *renderCamera, Fra
     AddTextMeshes(frame, renderCamera, frameCamera);
 
     // 프레임의 atmosphere 설정과 sky 렌더링 데이터를 준비한다.
-    SetupFrameAtmosphereSky(renderCamera, frameCamera);
+    SetupFrameAtmosphereSky(frame, renderCamera, frameCamera);
 
     // Add drawing surface of skybox.
     AddSkyBoxMeshes(frame, renderCamera, frameCamera);
@@ -2094,52 +2123,67 @@ void RenderWorld::AddTextMeshes(RenderFrame *frame, const RenderCamera *renderCa
     }
 }
 
-void RenderWorld::SetupFrameAtmosphereSky(RenderCamera *renderCamera, FrameCamera *frameCamera) {
-    const uint64_t atmosphereRevision = hasSkyAtmosphere ? skyAtmosphere.GetRevision() : 0;
+void RenderWorld::SetupFrameAtmosphereSky(RenderFrame *frame, RenderCamera *renderCamera, FrameCamera *frameCamera) {
     const SkyAtmosphere::Desc &desc = skyAtmosphere.GetDesc();
-
     FrameAtmosphereSky &frameSky = frameCamera->atmosphereSky;
     const uint32_t atmosphereLightMask = frameSky.atmosphereLightMask;
+    const bool hasAtmosphereLights = atmosphereLightMask != 0;
 
-    const bool needsMultipleScattering = (atmosphereLightMask & (1u << AtmosphereSunIndex)) && desc.sunMultipleScattering;
-    bool enabled = atmosphereLightMask != 0 && frameCamera->clearMethod == RenderCamera::ClearMethod::Sky && !frameCamera->projectionOrthogonal && skyAtmosphere.GetView(frameCamera->origin, frameSky.viewRadius, frameSky.planetUp);
-    if (enabled) {
-        RHI::TextureViewInfo colorView, depthView;
-        if (frameCamera->colorTexture->GetViewInfo(RHI::ViewType::RTV, RHI::ViewID::PrimaryID, colorView) &&
-            frameCamera->depthTexture->GetViewInfo(RHI::ViewType::DSV, RHI::ViewID::PrimaryID, depthView)) {
-            RHI::RenderDest dest;
-            dest.renderTargetCount = 1;
-            dest.renderTargetFormats[0] = colorView.format;
-            dest.depthStencilFormat = depthView.format;
-            dest.sampleCount = frameCamera->colorTexture->GetSampleCount();
+    bool hasView = false;
 
-            frameSky.pso = renderSystem->GetAtmosphereSkyRenderer().GetPipeline(dest, !BE1::HasFlag(frameCamera->flags, RenderCamera::Flag::DisableAsyncPSOBuild));
-            frameSky.maxSceneLuminance = colorView.format == RHI::Format::R32G32B32A32_FLOAT ? FLT_MAX : 65504.0f;
+    // 하늘 배경을 그릴 수 있는 카메라인지 확인한다. ClearMode 가 Sky 이고 투영 방식이 원근법이면 하늘 배경을 그릴 수 있다.
+    const bool skyCamera = frameCamera->clearMethod == RenderCamera::ClearMethod::Sky && !frameCamera->projectionOrthogonal;
+    if (skyCamera) {
+        RHI::Texture *nightSkyTexture = nullptr;
+        if (IsSkyAtmosphereEnabled() && desc.nightSkyTexture) {
+            nightSkyTexture = desc.nightSkyTexture->GetReadyRHITexture();
         }
 
-        // 생성과 그리기의 비동기 PSO 가 모두 준비된 첫 프레임에는 이전 배경의 history 를 사용하지 않는다.
-        enabled = frameSky.pso != nullptr &&
-            renderSystem->GetAtmosphereTransmittanceLUTGenerator().IsPipelineReady() &&
-            (!needsMultipleScattering || renderSystem->GetAtmosphereMultipleScatteringLUTGenerator().IsPipelineReady()) &&
-            renderSystem->GetAtmosphereSkyViewLUTGenerator().IsPipelineReady();
-        if (!enabled) {
+        const bool nightSkyReady = nightSkyTexture && nightSkyTexture->type == RHI::TextureType::Texture2D;
+
+        hasView = (hasAtmosphereLights || nightSkyReady) && skyAtmosphere.GetView(frameCamera->origin, frameSky.viewRadius, frameSky.planetUp);
+
+        if (hasView && nightSkyReady) {
+            frame->RetainTexture(desc.nightSkyTexture);
+
+            frameSky.nightSkyTexture = nightSkyTexture;
+            frameSky.nightSkyWorldToLocalMatrix = skyAtmosphere.nightSkyParams.worldToLocalMatrix;
+            frameSky.nightSkyLuminanceScale = skyAtmosphere.nightSkyParams.luminanceScale;
+        }
+    }
+
+    const bool needsMultipleScattering = (atmosphereLightMask & (1u << AtmosphereSunIndex)) && desc.sunMultipleScattering;
+    bool drawSky = false;
+    if (hasView) {
+        RHI::RenderDest renderDest;
+        RenderContext::activeContext->GetMainRenderDest(renderDest, false);
+
+        const bool allowAsyncPSOBuild = !BE1::HasFlag(frameCamera->flags, RenderCamera::Flag::DisableAsyncPSOBuild);
+        frameSky.pso = renderSystem->GetAtmosphereSkyRenderer().GetPipeline(renderDest, allowAsyncPSOBuild);
+        frameSky.maxSceneLuminance = renderDest.renderTargetFormats[0] == RHI::Format::R32G32B32A32_FLOAT ? FLT_MAX : 65504.0f;
+
+        // LUT 생성과 하늘 그리기에 필요한 PSO 가 모두 준비될 때까지 하늘 그리기를 보류한다.
+        drawSky = frameSky.pso && AreAtmosphereLUTPipelinesReady(hasAtmosphereLights, needsMultipleScattering);
+        if (!drawSky) {
             frameSky.pso = nullptr;
         }
     }
 
+    // 밤하늘만 있는 경우에도 대기 투과율이 필요하다.
     // surface/fog 직사광의 투과율은 하늘 배경의 clear mode, 투영 방식, PSO 준비 여부와 무관하다.
-    if (enabled || frameSky.applyToDirectionalLight) {
+    if (drawSky || frameSky.applyToDirectionalLight) {
         frameSky.atmosphereSettings = desc.atmosphere;
         frameSky.planetCenter = desc.planetCenter;
         frameSky.transmittanceLUT = skyAtmosphere.GetTransmittanceLUT();
     }
 
-    if (enabled) {
+    if (drawSky && hasAtmosphereLights) {
         if (needsMultipleScattering) {
             frameSky.multipleScatteringLUT = skyAtmosphere.GetMultipleScatteringLUT();
         }
 
         const BE1::Vec3 up(frameSky.planetUp.x, frameSky.planetUp.y, frameSky.planetUp.z);
+        const bool drawLightDisks = !BE1::HasFlag(frameCamera->flags, RenderCamera::Flag::SkipAtmosphereLightDisks);
 
         for (uint32_t i = 0; i < AtmosphereMaxLights; ++i) {
             if (!(atmosphereLightMask & BIT(i))) {
@@ -2150,21 +2194,12 @@ void RenderWorld::SetupFrameAtmosphereSky(RenderCamera *renderCamera, FrameCamer
             atmosphereLight.zenithCosine = BE1::Clamp(up.Dot(atmosphereLight.direction), -1.0f, 1.0f);
             atmosphereLight.skyViewLUT = renderCamera->EnsureAtmosphereSkyViewLUT(i);
 
-            if (!BE1::HasFlag(frameCamera->flags, RenderCamera::Flag::SkipAtmosphereLightDisks)) {
+            if (drawLightDisks) {
                 atmosphereLight.chordRadius = skyAtmosphere.diskParams[i].chordRadius;
                 atmosphereLight.luminanceScale = skyAtmosphere.diskParams[i].luminanceScale;
             }
         }
     }
-
-    // 천체 구성, 대기 설정 또는 LUT 품질이 바뀌면 이전 하늘의 TAA history 를 폐기한다. 방향/조도 변화는 color clamping 으로 따라간다.
-    const uint32_t drawnLightMask = enabled ? atmosphereLightMask : 0;
-    if (drawnLightMask != renderCamera->atmosphereSkyLightMask || (enabled && renderCamera->atmosphereSkyRevision != atmosphereRevision)) {
-        frameCamera->historyValid = false;
-    }
-
-    renderCamera->atmosphereSkyLightMask = drawnLightMask;
-    renderCamera->atmosphereSkyRevision = atmosphereRevision;
 }
 
 void RenderWorld::AddSkyBoxMeshes(RenderFrame *frame, const RenderCamera *renderCamera, FrameCamera *frameCamera) {
@@ -2175,16 +2210,7 @@ void RenderWorld::AddSkyBoxMeshes(RenderFrame *frame, const RenderCamera *render
         return;
     }
 
-    if (IsSkyAtmosphereEnabled() || GetSkyState() != SkyState::Ready) {
-        return;
-    }
-
-    if (!skyboxMaterial || !meshManager.defaultBoxMesh || !meshManager.defaultBoxMesh->IsReady()) {
-        return;
-    }
-
-    const Mesh::Surface *meshSurf = meshManager.defaultBoxMesh->GetSurface(0);
-    if (!meshSurf || !meshSurf->subMesh) {
+    if (IsSkyAtmosphereEnabled() || GetSkyboxState() != SkyState::Ready) {
         return;
     }
 
@@ -2199,6 +2225,7 @@ void RenderWorld::AddSkyBoxMeshes(RenderFrame *frame, const RenderCamera *render
     frameObject->flags |= FrameObject::Flag::CameraVisible;
     Material *material = frame->RetainMaterial(skyboxMaterial);
 
+    const Mesh::Surface *meshSurf = meshManager.defaultBoxMesh->GetSurface(0);
     AddFrameSurf(frame, frameCamera, frameObject, material, meshSurf->subMesh, FrameSurf::Flag::CameraVisible | FrameSurf::Flag::SkipSelection | FrameSurf::Flag::Skybox, 0);
 }
 

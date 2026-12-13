@@ -21,6 +21,7 @@
 
 class Material;
 class Mesh;
+class Texture;
 
 namespace BE1 {
     class Collider;
@@ -72,6 +73,8 @@ private:
     bool                        envLightAdded = false;
 
 #ifdef ENABLE_IMGUI
+    SharedPtr<Texture>          disabledNightSkyTexture;
+    BE1::Angles                 nightSkyAngles = BE1::Angles::zero;
     float                       envLightRotation = 0.0f;
 #endif
 };

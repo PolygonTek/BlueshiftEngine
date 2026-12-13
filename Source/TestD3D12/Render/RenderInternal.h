@@ -403,6 +403,9 @@ struct FrameAtmosphereSky {
     uint32_t                        atmosphereLightMask = 0;
     SharedPtr<AtmosphereTransmittanceLUT> transmittanceLUT;
     SharedPtr<AtmosphereMultipleScatteringLUT> multipleScatteringLUT;
+    RHI::Texture *                  nightSkyTexture = nullptr; // RenderFrame 이 소유 텍스처를 유지한다.
+    BE1::Mat3                       nightSkyWorldToLocalMatrix; // nightSkyTexture 가 있을 때만 유효하다.
+    float                           nightSkyLuminanceScale = 0.0f;
     float                           maxSceneLuminance = 65504.0f;
     bool                            applyToDirectionalLight = false;
 };

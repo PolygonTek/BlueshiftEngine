@@ -251,8 +251,10 @@ private:
     bool                        IsSkyAtmosphereEnabled() const { return hasSkyAtmosphere && skyAtmosphere.GetDesc().enabled; }
     void                        UpdateAtmosphereLUTSettings(const AtmosphereLUTSettings &settings);
     SkyState                    GetSkyState() const;
+    SkyState                    GetSkyAtmosphereState() const;
+    SkyState                    GetSkyboxState() const;
     void                        AddSkyBoxMeshes(RenderFrame *frame, const RenderCamera *renderCamera, FrameCamera *frameCamera);
-    void                        SetupFrameAtmosphereSky(RenderCamera *renderCamera, FrameCamera *frameCamera);
+    void                        SetupFrameAtmosphereSky(RenderFrame *frame, RenderCamera *renderCamera, FrameCamera *frameCamera);
     static void                 InsertOrdinaryDirectionalLight(RenderLight *light, RenderLight **sortedLights, uint32_t &count);
     void                        FindFrameLights(RenderFrame *frame, RenderCamera *renderCamera, FrameCamera *frameCamera);
     void                        SetupFrameShadowAtlas(RenderFrame *frame, RenderCamera *renderCamera, FrameCamera *frameCamera);

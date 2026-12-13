@@ -52,9 +52,9 @@ float2 SkyViewLUTMuCosPhi(AtmosphereSkyViewParams params, uint2 texelCoord, out 
 }
 
 // 같은 관측점에서 두 천체의 V 좌표는 같고, U 는 각 천체와의 방위각 차이로 결정된다.
-float3 SampleSkyViewLuminance(Texture2D<float4> skyViewLUT, SamplerState linearClamp, AtmosphereSkyRenderParams params, AtmosphereDiskLight light, float3 viewHorizontal, float v) {
-    const float mu_s = clamp(dot(params.planetUp, light.direction), -1.0f, 1.0f);
-    const float3 lightHorizontal = light.direction - mu_s * params.planetUp;
+float3 SampleSkyViewLuminance(Texture2D<float4> skyViewLUT, SamplerState linearClamp, AtmosphereSkyRenderParams params, AtmosphereDiskLight disk, float3 viewHorizontal, float v) {
+    const float mu_s = clamp(dot(params.planetUp, disk.direction), -1.0f, 1.0f);
+    const float3 lightHorizontal = disk.direction - mu_s * params.planetUp;
     const float lengthProduct2 = dot(viewHorizontal, viewHorizontal) * dot(lightHorizontal, lightHorizontal);
 
     // 시선이나 광원이 수직 방향이면 방위각이 결과에 영향을 주지 않으므로 cosPhi = 1 을 사용한다.
@@ -65,7 +65,7 @@ float3 SampleSkyViewLuminance(Texture2D<float4> skyViewLUT, SamplerState linearC
     const float u = 0.5f * params.skyViewSizeRcp.x + qX * (1.0f - params.skyViewSizeRcp.x);
 
     // 세 대표 파장의 단위 조도당 응답 (1/sr) 에 RGB 조도 (lux) 를 곱해 휘도 (cd/m^2) 로 변환한다.
-    return light.illuminance * skyViewLUT.SampleLevel(linearClamp, float2(u, v), 0.0f).rgb;
+    return disk.illuminance * skyViewLUT.SampleLevel(linearClamp, float2(u, v), 0.0f).rgb;
 }
 
 #endif

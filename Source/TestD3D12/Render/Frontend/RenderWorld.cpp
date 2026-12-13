@@ -140,9 +140,10 @@ void RenderWorld::ClearScene(ClearFlag clearFlags) {
 }
 
 void RenderWorld::UpdateAtmosphereLUTSettings(const AtmosphereLUTSettings &newSettings) {
-    // 태양과 달에서 공통으로 사용되는 LUT 설정이 바뀌었는지 확인한다.
-    const bool sharedLUTChanged = atmosphereLUTSettings.transmittance != newSettings.transmittance || atmosphereLUTSettings.skyView != newSettings.skyView;
-    if (!sharedLUTChanged && atmosphereLUTSettings.multipleScattering == newSettings.multipleScattering) {
+    const bool transmittanceChanged = atmosphereLUTSettings.transmittance != newSettings.transmittance;
+    const bool skyViewChanged = atmosphereLUTSettings.skyView != newSettings.skyView;
+
+    if (!transmittanceChanged && !skyViewChanged && atmosphereLUTSettings.multipleScattering == newSettings.multipleScattering) {
         // 모든 LUT 설정이 동일하면 업데이트를 생략한다.
         return;
     }
@@ -150,9 +151,9 @@ void RenderWorld::UpdateAtmosphereLUTSettings(const AtmosphereLUTSettings &newSe
     atmosphereLUTSettings = newSettings;
 
     bool skyChanged;
-    if (sharedLUTChanged) {
-        // 공통 LUT 설정이 바뀌었다면 태양이나 달이 있을 때만 하늘과 환경광을 갱신한다.
-        skyChanged = HasAtmosphereLight(renderLights);
+    if (transmittanceChanged || skyViewChanged) {
+        // 태양과 달은 두 LUT 를 모두 사용하고, 밤하늘은 투과율 LUT 만 사용한다.
+        skyChanged = (transmittanceChanged && skyAtmosphere.GetDesc().nightSkyTexture) || HasAtmosphereLight(renderLights);
     } else {
         // 다중 산란 LUT 설정만 바뀐 경우에는 이 LUT 를 사용하는 태양이 있을 때만 하늘과 환경광을 갱신한다.
         skyChanged = skyAtmosphere.GetDesc().sunMultipleScattering && HasAtmosphereLight(renderLights, false);
@@ -196,8 +197,11 @@ bool RenderWorld::UpdateSkyAtmosphere(const SkyAtmosphere::Desc &desc) {
         return false;
     }
 
+    // 환경광 캡처에는 대기 산란과 밤하늘이 포함된다. 천체 원반은 제외한다.
     const SkyAtmosphere::Desc &previousDesc = skyAtmosphere.GetDesc();
-    const bool skyChanged = (previousDesc.enabled || desc.enabled) && !previousDesc.HasSameScatteringSettings(desc);
+    const bool skyChanged = (previousDesc.enabled || desc.enabled) &&
+        (!previousDesc.HasSameScatteringSettings(desc) || ((previousDesc.nightSkyTexture || desc.nightSkyTexture) && !previousDesc.HasSameNightSkySettings(desc)));
+
     if (!skyAtmosphere.Update(desc)) {
         BE_WARNLOG("RenderWorld::UpdateSkyAtmosphere: invalid descriptor\n");
         return false;
@@ -206,6 +210,7 @@ bool RenderWorld::UpdateSkyAtmosphere(const SkyAtmosphere::Desc &desc) {
     if (skyChanged) {
         RequestEnvironmentLightCubemapRegeneration(false);
     }
+
     return true;
 }
 

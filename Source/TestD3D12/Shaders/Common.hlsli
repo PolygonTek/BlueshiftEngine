@@ -132,6 +132,19 @@ inline float ComputeTextureLod(in uint2 textureSize, in float2 dFdx_uv, in float
     return log2(lengthMinor);
 }
 
+// Image::DirectionToEquirectangularUV 와 같은 +Z 기준 파노라마 좌표. 극점의 방위각은 0 으로 둔다.
+inline float2 DirectionToEquirectangularUVGrad(float3 dir, out float2 uvDx, out float2 uvDy) {
+    const float phi = atan2(dir.y, all(dir.xy == 0.0f) ? 1.0f : dir.x);
+    const float2 uv = float2(frac(0.125f - phi * INV_TWO_PI), acos(clamp(dir.z, -1.0f, 1.0f)) * INV_PI);
+
+    // U 이음새에서는 짧은 쪽의 차이로 mip 을 선택한다.
+    uvDx = ddx(uv);
+    uvDy = ddy(uv);
+    uvDx.x -= round(uvDx.x);
+    uvDy.x -= round(uvDy.x);
+    return uv;
+}
+
 inline float3 ReconstructPerspectiveViewPosition(float2 uv, float linearDepth, float4 uvToViewScaleBiasXY) {
     const float2 viewXY = uv * uvToViewScaleBiasXY.xy + uvToViewScaleBiasXY.zw;
     return float3(viewXY * linearDepth, -linearDepth);

@@ -27,6 +27,7 @@ class Mesh;
 class MeshInstance;
 class Skeleton;
 class SkinningPose;
+class Texture;
 
 class SceneSkinnedMesh : public Scene {
 public:
@@ -133,6 +134,8 @@ private:
 
 #ifdef ENABLE_IMGUI
     uint64_t                        animationUpdateUsec = 0;
+    SharedPtr<Texture>              disabledNightSkyTexture;
+    BE1::Angles                     nightSkyAngles = BE1::Angles::zero;
     float                           envLightRotation = 0.0f;
     uint64_t                        imguiTrianglesPerObject = 0;
     int                             imguiObjectCountX = 1;
