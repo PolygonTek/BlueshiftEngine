@@ -14,6 +14,7 @@
 
 #pragma once
 
+#include "TimeOfDay.h"
 #include "Scene/Scene.h"
 #include "Scene/GameObject.h"
 #include "Scene/GameLight.h"
@@ -42,7 +43,8 @@ public:
 private:
 #ifdef ENABLE_IMGUI
     void                        BuildImGuiSkyAtmosphere();
-    void                        BuildImGuiDirectionalLight(const char *label, GameLight &light, float &azimuth, float &elevation);
+    void                        BuildImGuiTimeOfDay();
+    void                        BuildImGuiDirectionalLight(const char *label, GameLight &light);
 #endif
     static constexpr uint32_t   BuoyantShapeCount = 4;
     static constexpr uint32_t   BuoyantVariantsPerShape = 3;
@@ -55,6 +57,7 @@ private:
         BE1::PhysRigidBody *    rigidBody = nullptr;
     };
 
+    void                        ApplyTimeOfDay();
     void                        DrawBuoyancyPontoons() const;
 
     RenderWorld *               renderWorld = nullptr;
@@ -62,19 +65,16 @@ private:
     SharedPtr<Material>         buoyantMaterials[BuoyantObjectCount];
     BuoyantObject               buoyantObjects[BuoyantObjectCount];
     OceanSurface::Desc          oceanDesc;
+    TimeOfDay                   timeOfDay;
+    uint64_t                    previousUpdateUsec = UINT64_MAX;
     GameLight                   sunLight;
     GameLight                   moonLight;
-    float                       sunAzimuth = 190.0f;
-    float                       sunElevation = 48.0f;
-    float                       moonAzimuth = 140.0f;
-    float                       moonElevation = 15.0f;
     bool                        showPontoons = false;
     bool                        oceanAdded = false;
     bool                        envLightAdded = false;
 
 #ifdef ENABLE_IMGUI
     SharedPtr<Texture>          disabledNightSkyTexture;
-    BE1::Angles                 nightSkyAngles = BE1::Angles::zero;
     float                       envLightRotation = 0.0f;
 #endif
 };

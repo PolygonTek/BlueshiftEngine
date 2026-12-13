@@ -61,4 +61,3 @@ private:
     SharedPtr<ShaderTemplate>       shaderTemplate;
     SharedPtr<ShaderPipeline>       pipeline;
 };
-

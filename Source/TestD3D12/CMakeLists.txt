@@ -11,6 +11,8 @@ set(SRC_FILES
     App_ImGui.cpp
     LoadingSystem.h
     LoadingSystem.cpp
+    TimeOfDay.h
+    TimeOfDay.cpp
     Scene/GameObject.h
     Scene/GameObject.cpp
     Scene/GameLight.h

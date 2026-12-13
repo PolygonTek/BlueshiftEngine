@@ -53,13 +53,9 @@ static SharedPtr<Material> CreateBuoyantMaterial(const char *name, const BE1::Co
     return material;
 }
 
-// UI 에서는 천체가 있는 방향을 나타내고 axis[0] 은 빛이 진행하는 방향이다.
-static BE1::Mat3 CelestialLightAxis(float azimuth, float elevation) {
-    return BE1::Angles(0.0f, elevation, azimuth + 180.0f).ToMat3();
-}
-
 void SceneOcean::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsWorld) {
     this->renderWorld = renderWorld;
+    previousUpdateUsec = UINT64_MAX;
 
     EnvironmentLight::Desc envLightDesc;
     renderWorld->SetSkyboxMaterial(materialManager.GetMaterial("Source/TestD3D12/Materials/skybox.material"));
@@ -74,17 +70,19 @@ void SceneOcean::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsWorld)
     sunLight.flags = RenderLight::Flag::CastShadows | RenderLight::Flag::CastVolumetricShadows;
     sunLight.linearColor = BE1::Color3::white;
     sunLight.intensity = 5.0f;
-    sunLight.axis = CelestialLightAxis(sunAzimuth, sunElevation);
+    sunLight.axis = timeOfDay.GetSunAxis();
     sunLight.SetEnabled(renderWorld, true);
 
     moonLight.type = RenderLight::Type::Directional;
     moonLight.atmosphereRole = RenderLight::AtmosphereRole::Moon;
     moonLight.flags = RenderLight::Flag::CastShadows | RenderLight::Flag::CastVolumetricShadows;
     moonLight.intensity = 0.01f;
-    moonLight.axis = CelestialLightAxis(moonAzimuth, moonElevation);
+    moonLight.axis = timeOfDay.GetMoonAxis();
+    moonLight.SetEnabled(renderWorld, true);
 
     SkyAtmosphere::Desc skyDesc;
     skyDesc.nightSkyTexture = textureManager.GetTexture("EngineTextures/NightSky/starmap_2020_8k.dds", Texture::Flag::HighQuality);
+    skyDesc.nightSkyAxis = timeOfDay.GetNightSkyAxis();
     renderWorld->AddSkyAtmosphere(skyDesc);
 
     enum class BuoyantShape : uint32_t {
@@ -233,7 +231,6 @@ void SceneOcean::Shutdown() {
     oceanAdded = false;
 #ifdef ENABLE_IMGUI
     disabledNightSkyTexture.reset();
-    nightSkyAngles = BE1::Angles::zero;
 #endif
 
     for (BuoyantObject &object : buoyantObjects) {
@@ -263,6 +260,16 @@ void SceneOcean::Shutdown() {
 void SceneOcean::Update(uint64_t elapsedUsec) {
     PROFILER_CPU_SCOPED_EVENT("SceneOcean::Update");
 
+    if (timeOfDay.IsPlaying() && elapsedUsec > previousUpdateUsec) {
+        const double previousHour = timeOfDay.GetHour();
+        const double deltaSeconds = static_cast<double>(elapsedUsec - previousUpdateUsec) * 1.0e-6;
+        timeOfDay.Update(deltaSeconds);
+        if (timeOfDay.GetHour() != previousHour) {
+            ApplyTimeOfDay();
+        }
+    }
+    previousUpdateUsec = elapsedUsec;
+
     for (BuoyantObject &object : buoyantObjects) {
         if (!object.rigidBody) {
             continue;
@@ -276,6 +283,29 @@ void SceneOcean::Update(uint64_t elapsedUsec) {
 
     if (showPontoons) {
         DrawBuoyancyPontoons();
+    }
+}
+
+void SceneOcean::ApplyTimeOfDay() {
+    const auto updateLight = [this](GameLight &light, const BE1::Mat3 &axis) {
+        if (light.axis == axis) {
+            return;
+        }
+        light.axis = axis;
+        if (light.renderLightHandle >= 0) {
+            renderWorld->UpdateRenderLightTransform(light.renderLightHandle, light.origin, light.axis);
+        }
+    };
+    updateLight(sunLight, timeOfDay.GetSunAxis());
+    updateLight(moonLight, timeOfDay.GetMoonAxis());
+
+    if (const SkyAtmosphere *skyAtmosphere = renderWorld->GetSkyAtmosphere()) {
+        const SkyAtmosphere::Desc &desc = skyAtmosphere->GetDesc();
+        if (desc.enabled && desc.nightSkyTexture && desc.nightSkyAxis != timeOfDay.GetNightSkyAxis()) {
+            SkyAtmosphere::Desc settings = desc;
+            settings.nightSkyAxis = timeOfDay.GetNightSkyAxis();
+            renderWorld->UpdateSkyAtmosphere(settings);
+        }
     }
 }
 
@@ -362,13 +392,6 @@ void SceneOcean::BuildImGuiSkyAtmosphere() {
     ImGui::BeginDisabled(!nightSkyEnabled);
     changed |= slider("Night sky EV", settings.nightSkyExposureEV, -16.0f, 16.0f, "%.2f EV",
         "Adjusts the panorama brightness. +1 EV doubles its luminance.");
-    bool rotationChanged = slider("Night sky yaw", nightSkyAngles.z, -180.0f, 180.0f, "%.1f deg", "Rotation about the Z axis.");
-    rotationChanged |= slider("Night sky pitch", nightSkyAngles.y, -90.0f, 90.0f, "%.1f deg", "Rotation about the Y axis.");
-    rotationChanged |= slider("Night sky roll", nightSkyAngles.x, -180.0f, 180.0f, "%.1f deg", "Rotation about the X axis.");
-    if (rotationChanged) {
-        settings.nightSkyAxis = nightSkyAngles.ToMat3();
-        changed = true;
-    }
     ImGui::EndDisabled();
 
     changed |= strength("Rayleigh strength", atmosphere.rayleighBaseScatteringCoeff, defaultAtmosphere.rayleighBaseScatteringCoeff, 4.0f,
@@ -392,14 +415,49 @@ void SceneOcean::BuildImGuiSkyAtmosphere() {
     changed |= slider("Ozone half width", atmosphere.ozoneLayerHalfWidth, 0.1f, 40.0f, "%.2f km",
         "Distance from the layer center to zero density. Changing width also changes the total ozone column.");
 
-    if (changed && !renderWorld->UpdateSkyAtmosphere(settings)) {
-        ImGui::TextColored(ImVec4(1.0f, 1.0f, 0.0f, 1.0f), "Atmosphere settings were rejected.");
+    if (changed) {
+        // The panorama may have been disabled while the clock was running.
+        settings.nightSkyAxis = timeOfDay.GetNightSkyAxis();
+        if (!renderWorld->UpdateSkyAtmosphere(settings)) {
+            ImGui::TextColored(ImVec4(1.0f, 1.0f, 0.0f, 1.0f), "Atmosphere settings were rejected.");
+        }
     }
 
     ImGui::PopID();
 }
 
-void SceneOcean::BuildImGuiDirectionalLight(const char *label, GameLight &light, float &azimuth, float &elevation) {
+void SceneOcean::BuildImGuiTimeOfDay() {
+    if (!ImGui::CollapsingHeader("Time of Day")) {
+        return;
+    }
+    ImGui::PushID("TimeOfDay");
+    ImGui::PushItemWidth(ImGui::GetFontSize() * 17.0f);
+
+    bool playing = timeOfDay.IsPlaying();
+    if (ImGui::Checkbox("Play", &playing)) {
+        timeOfDay.SetPlaying(playing);
+    }
+
+    float hour = static_cast<float>(timeOfDay.GetHour());
+    if (ImGui::SliderFloat("Time", &hour, 0.0f, 24.0f, "%.2f h", ImGuiSliderFlags_AlwaysClamp)) {
+        timeOfDay.SetHour(hour);
+        ApplyTimeOfDay();
+    }
+    const int seconds = static_cast<int>(timeOfDay.GetHour() * 3600.0);
+    ImGui::SameLine();
+    ImGui::Text("%02d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60);
+
+    float timeScale = static_cast<float>(timeOfDay.GetTimeScale());
+    if (ImGui::SliderFloat("Time scale", &timeScale, -3600.0f, 3600.0f, "%.1f x", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp)) {
+        timeOfDay.SetTimeScale(timeScale);
+    }
+    ImGui::SetItemTooltip("Game seconds per real second. Negative values run the clock backward.");
+
+    ImGui::PopItemWidth();
+    ImGui::PopID();
+}
+
+void SceneOcean::BuildImGuiDirectionalLight(const char *label, GameLight &light) {
     ImGui::SeparatorText(label);
     ImGui::PushID(label);
     bool enabled = light.renderLightHandle >= 0;
@@ -409,35 +467,18 @@ void SceneOcean::BuildImGuiDirectionalLight(const char *label, GameLight &light,
     }
 
     ImGui::BeginDisabled(!enabled);
-    ImGui::TextDisabled("Azimuth: 0 = +X, 90 = +Y; Elevation: 0 = horizon");
-
     const float itemWidth = ImGui::GetFontSize() * 17.0f;
-    bool directionChanged = false;
-    bool lightingChanged = false;
 
     ImGui::SetNextItemWidth(itemWidth);
-    directionChanged |= ImGui::SliderFloat("Azimuth", &azimuth, 0.0f, 360.0f, "%.1f deg");
-
-    ImGui::SetNextItemWidth(itemWidth);
-    directionChanged |= ImGui::SliderFloat("Elevation", &elevation, -90.0f, 90.0f, "%.1f deg");
-
-    ImGui::SetNextItemWidth(itemWidth);
-    lightingChanged |= ImGui::ColorEdit3("Color", light.linearColor.Ptr(), ImGuiColorEditFlags_Float);
+    bool lightingChanged = ImGui::ColorEdit3("Color", light.linearColor.Ptr(), ImGuiColorEditFlags_Float);
 
     ImGui::SetNextItemWidth(itemWidth);
     if (ImGui::DragFloat("Illuminance", &light.intensity, BE1::Max(light.intensity * 0.01f, 0.01f), 0.0f, 200000.0f, "%.3f lux", ImGuiSliderFlags_AlwaysClamp)) {
         lightingChanged = true;
     }
 
-    if (light.renderLightHandle >= 0) {
-        if (directionChanged) {
-            light.axis = CelestialLightAxis(azimuth, elevation);
-            renderWorld->UpdateRenderLightTransform(light.renderLightHandle, light.origin, light.axis);
-        }
-
-        if (lightingChanged) {
-            renderWorld->UpdateRenderLightLighting(light.renderLightHandle, light.linearColor, light.intensity);
-        }
+    if (lightingChanged) {
+        renderWorld->UpdateRenderLightLighting(light.renderLightHandle, light.linearColor, light.intensity);
     }
 
     bool shadows = BE1::HasFlag(light.flags, RenderLight::Flag::CastShadows);
@@ -884,9 +925,9 @@ void SceneOcean::BuildImGui() {
     }
 
     BuildImGuiSkyAtmosphere();
-
-    BuildImGuiDirectionalLight("Sun", sunLight, sunAzimuth, sunElevation);
-    BuildImGuiDirectionalLight("Moon", moonLight, moonAzimuth, moonElevation);
+    BuildImGuiTimeOfDay();
+    BuildImGuiDirectionalLight("Sun", sunLight);
+    BuildImGuiDirectionalLight("Moon", moonLight);
 
     if (const EnvironmentLight *envLight = renderWorld ? renderWorld->GetEnvironmentLight() : nullptr) {
         const EnvironmentLight::Desc &currentDesc = envLight->GetDesc();
