@@ -198,6 +198,8 @@ private:
     BE1::Vec3                       cameraCenter = BE1::Vec3::origin;
     BE1::Vec3                       cameraOrigin = BE1::Vec3::origin;
 
+    static constexpr float          CameraReferenceAspectRatio = 16.0f / 9.0f;
+    float                           cameraReferenceFovX = 60.0f;
     CameraControlMode               cameraControlMode = CameraControlMode::Orbit;
     uint32_t                        cameraMoveFlags = 0;
     float                           cameraFlySpeed = 10.0f;

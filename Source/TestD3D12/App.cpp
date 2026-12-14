@@ -540,7 +540,7 @@ void App::AddCameraPanDelta(int deltaX, int deltaY) {
 
     float fovX;
     float fovY;
-    RenderCamera::CalculateFov(60.0f, 16.0f / 9.0f, aspectRatio, &fovX, &fovY);
+    RenderCamera::CalculateFov(cameraReferenceFovX, CameraReferenceAspectRatio, aspectRatio, &fovX, &fovY);
 
     const float unitsPerPixelX = 2.0f * targetCameraDistance * BE1::Math::Tan(DEG2RAD(fovX * 0.5f)) / width;
     const float unitsPerPixelY = 2.0f * targetCameraDistance * BE1::Math::Tan(DEG2RAD(fovY * 0.5f)) / height;
@@ -737,7 +737,7 @@ void App::RenderScene() {
     cameraDesc.renderWidth = w;
     cameraDesc.renderHeight = h;
     GetCameraOriginAxis(cameraDesc.origin, cameraDesc.axis);
-    RenderCamera::CalculateFov(60, 16.0f / 9.0f, aspectRatio, &cameraDesc.fovX, &cameraDesc.fovY);
+    RenderCamera::CalculateFov(cameraReferenceFovX, CameraReferenceAspectRatio, aspectRatio, &cameraDesc.fovX, &cameraDesc.fovY);
     cameraDesc.zNear = BE1::MeterToUnit(0.1f);
     cameraDesc.zFar = BE1::MeterToUnit(2000.0f);
     if (cameraDesc.orthogonal) {

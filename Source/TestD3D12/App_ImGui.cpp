@@ -865,6 +865,10 @@ void App::BuildImGuiOverlay() {
                 SetCameraControlMode(CameraControlMode::Fly);
             }
 
+            ImGui::SetNextItemWidth(itemWidth);
+            ImGui::SliderFloat("FOV", &cameraReferenceFovX, 10.0f, 150.0f, "%.1f deg", ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SetItemTooltip("Horizontal field of view at 16:9. Other aspect ratios keep the same vertical field of view. Ctrl+click to enter a value.");
+
             if (cameraControlMode == CameraControlMode::Fly) {
                 ImGui::SetNextItemWidth(itemWidth);
                 if (ImGui::DragFloat("Fly Speed", &cameraFlySpeed, 1.0f, 1.0f, 1000.0f, "%.1f")) {
