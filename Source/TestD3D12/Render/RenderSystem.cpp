@@ -491,16 +491,6 @@ bool RenderSystem::GetConvolutionBloomKernelGenerationResult(uint64_t requestSer
     return true;
 }
 
-void RenderSystem::PrepareProbeBakes(RenderContext *renderContext) {
-    assert(BE1::Engine::IsInMainThread());
-
-    if (renderContext != mainRenderContext) {
-        return;
-    }
-
-    probeBakeSystem.Prepare(renderContext);
-}
-
 static SharedPtr<Texture> LoadSTBNTexture(const char *filename, BE1::Image::Format format) {
     SharedPtr<Texture> texture = textureManager.GetTexture(filename, Texture::Flag::HighQuality | Texture::Flag::NoMipmaps | Texture::Flag::LinearColorSpace, false);
     if (texture == textureManager.missingTexture) {

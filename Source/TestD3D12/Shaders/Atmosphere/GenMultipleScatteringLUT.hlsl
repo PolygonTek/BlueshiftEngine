@@ -1,6 +1,5 @@
 #include "../Common.hlsli"
-#include "TransmittanceLUT.hlsli"
-#include "MultipleScatteringLUT.hlsli"
+#include "AtmosphereScattering.hlsli"
 
 #define MULTIPLE_SCATTERING_ROOT_SIGNATURE "RootFlags(0), " \
     "DescriptorTable(SRV(t0), UAV(u0)), " \
@@ -55,12 +54,8 @@ MultipleScatteringIntegrals IntegrateMultipleScatteringDirection(AtmosphereMulti
     }
 
     // 지표면에 닿는다면, 직접 태양광의 지표 반사만 single 에 더한다.
-    if (hitsGround && any(params.groundAlbedo > 0.0f)) {
-        const float groundSunCosine = clamp((rMuS + D * nu) / atmosphere.groundRadius, -1.0f, 1.0f);
-        if (groundSunCosine > 0.0f) {
-            const float3 transmittanceToSun = SampleTransmittanceToTop(transmittanceLUT, linearClamp, atmosphere, params.transmittanceLUT, atmosphere.groundRadius, groundSunCosine);
-            result.single += transmittanceToSegment * transmittanceToSun * groundSunCosine * params.groundAlbedo * INV_PI;
-        }
+    if (hitsGround) {
+        result.single += ComputeDirectGroundResponse(transmittanceLUT, linearClamp, atmosphere, params.transmittanceLUT, params.groundAlbedo, transmittanceToSegment, rMuS, D, nu);
     }
     return result;
 }

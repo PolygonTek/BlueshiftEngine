@@ -106,7 +106,9 @@ struct AtmosphereSkyViewParams {
 
     float2 multipleScatteringLutSizeRcp; // 조회에 필요한 크기 역수만 전달한다.
     uint multipleScatteringEnabled;     // 0 이면 MS 조회와 기여를 생략한다. 단일 산란 경로는 MS LUT 에 의존하지 않는다.
-    float padding;
+    float padding0;
+    float3 groundAlbedo;                // 대표 파장별 Lambertian 지표 반사율, 각 성분 [0, 1].
+    float padding1;
 };
 
 static const uint AtmosphereSunIndex = 0;
@@ -153,7 +155,7 @@ static_assert(sizeof(MultipleScatteringLUTParams) == 32, "Multiple scattering LU
 static_assert(sizeof(AtmosphereMultipleScatteringParams) == 176, "Multiple scattering constants must match HLSL");
 static_assert(sizeof(AtmosphereLightParams) == 48, "Atmosphere light constants must match HLSL");
 static_assert(sizeof(SkyViewLUTParams) == 32, "SkyView LUT constants must match HLSL");
-static_assert(sizeof(AtmosphereSkyViewParams) == 208, "SkyView constants must match HLSL");
+static_assert(sizeof(AtmosphereSkyViewParams) == 224, "SkyView constants must match HLSL");
 static_assert(sizeof(AtmosphereSkyRenderParams) == 256, "Sky drawing constants must fit one 256-byte allocation");
 #endif
 

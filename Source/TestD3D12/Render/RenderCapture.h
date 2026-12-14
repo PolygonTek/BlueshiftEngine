@@ -14,6 +14,8 @@
 
 #pragma once
 
+#include "Frontend/EnvironmentLight.h"
+
 class RenderCamera;
 class RenderContext;
 class RenderWorld;
@@ -33,8 +35,9 @@ namespace RHI {
 
 class RenderCapture {
 public:
-                        // 현재 프레임에 환경광 베이크용 하늘 6면의 렌더링 명령을 기록한다.
-    static bool         RecordSkyCubemap(RenderWorld *renderWorld, RenderCamera &renderCamera, const SharedPtr<Texture> &targetCubeTexture);
+                        // 환경광 베이크용 하늘 6면을 현재 프레임에 기록한다. offscreenContext 를 지정하면 별도 프레임에서 캡처하고 완료를 기다린다.
+    static bool         CaptureSkyCubemap(RenderWorld *renderWorld, RenderCamera &renderCamera, const EnvironmentLight::BakeSettings &settings,
+                            bool colorClear, const SharedPtr<Texture> &targetCubeTexture, RenderContext *offscreenContext = nullptr);
 
                         // 씬을 지정된 텍스쳐에 렌더링한다.
     static bool         RenderSceneToTexture(RenderContext *renderContext, RenderWorld *renderWorld, uint32_t layerMask, bool colorClear, const BE1::Color4 &clearColor,

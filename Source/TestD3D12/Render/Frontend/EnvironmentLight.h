@@ -27,12 +27,19 @@ class EnvironmentLight {
     friend class RenderWorld;
 
 public:
+    struct BakeSettings {
+        BE1::Vec3                   captureOrigin = BE1::Vec3::origin;  ///< 하늘을 캡처할 월드 위치.
+
+        bool                        HasSameCaptureSettings(const BakeSettings &rhs) const { return captureOrigin == rhs.captureOrigin; }
+    };
+
     struct Desc {
         BE1::Mat3                   axis = BE1::Mat3::identity;         ///< Environment orientation in world space
         BE1::Color3                 linearColor = BE1::Color3::white;   ///< Linear RGB environment tint in [0, 1]
         float                       intensity = 1.0f;
         bool                        enabled = true;                     ///< Disabling preserves lighting settings and baked lighting resources.
-        SharedPtr<Texture>          radianceCubeMap;                    ///< Optional source radiance cubemap. When null, the RenderWorld sky is captured at the world origin.
+        SharedPtr<Texture>          radianceCubeMap;                    ///< Optional source radiance cubemap. When null, the RenderWorld sky is captured.
+        BakeSettings                bakeSettings;                       ///< 월드 하늘을 캡처할 때만 사용한다. 외부 큐브맵에는 적용하지 않는다.
     };
 
     EnvironmentLight() = default;
@@ -49,7 +56,9 @@ public:
 
 private:
     void                            Reset();
-    void                            Update(const Desc &desc);
+
+                                    // 베이크 입력이 변경되었으면 true 를 반환한다.
+    bool                            Update(const Desc &desc);
 
                                     // SH 를 전달하지 않고 cubemap 만 교체하면 이전 베이크의 SH 참조도 비운다.
     void                            SetBakedCubeMaps(const SharedPtr<Texture> &diffuseIrradianceCubeMap, const SharedPtr<Texture> &specularPrefilteredCubeMap, const SharedPtr<RHI::Buffer> &radianceSHCoefficients = nullptr);

@@ -79,6 +79,10 @@ void RenderWorld::BeginFrame() {
     frameIndex++;
 
     ExpireDebugPrimitives(BE1::PlatformTime::Microseconds());
+
+    if (RenderContext::activeContext) {
+        renderSystem->GetProbeBakeSystem().CapturePendingSky(this);
+    }
 }
 
 void RenderWorld::EndFrame() {
@@ -655,7 +659,7 @@ void RenderWorld::UpdateEnvironmentLight(const EnvironmentLight::Desc &desc) {
     const bool wasEnabled = envLight.GetDesc().enabled;
     const bool radianceCubeMapChanged = envLight.GetDesc().radianceCubeMap != desc.radianceCubeMap;
 
-    envLight.Update(desc);
+    const bool bakeInputsChanged = envLight.Update(desc);
 
     // 외부 큐브맵이 변경되었거나, 환경광이 비활성화되었다면 진행 중인 베이크를 취소한다.
     if (radianceCubeMapChanged || (wasEnabled && !desc.enabled)) {
@@ -663,8 +667,10 @@ void RenderWorld::UpdateEnvironmentLight(const EnvironmentLight::Desc &desc) {
     }
 
     // 환경광이 활성화되었고, 외부 큐브맵이 없으며, 입력이 변경되어 베이크가 필요하다면 예약한다.
-    if (desc.enabled && !desc.radianceCubeMap && (radianceCubeMapChanged || !wasEnabled) && envLight.NeedsRegeneration()) {
-        renderSystem->GetProbeBakeSystem().ScheduleEnvironmentLightProbeBake(this, ProbeBakeSystem::BakeMode::Full);
+    if (desc.enabled && !desc.radianceCubeMap && (bakeInputsChanged || !wasEnabled) && envLight.NeedsRegeneration()) {
+        // 하늘 캡처 설정만 변경된 경우에는 time slice 방식으로 베이크한다.
+        const ProbeBakeSystem::BakeMode bakeMode = radianceCubeMapChanged || !wasEnabled ? ProbeBakeSystem::BakeMode::Full : ProbeBakeSystem::BakeMode::TimeSliced;
+        renderSystem->GetProbeBakeSystem().ScheduleEnvironmentLightProbeBake(this, bakeMode);
     }
 }
 
@@ -701,7 +707,6 @@ bool RenderWorld::MarkEnvironmentLightForRegeneration(bool force) {
         return false;
     }
 
-    // 환경광이 비활성화되어도 입력 변경은 기록하고, 자동 베이크는 활성화 상태에서만 예약한다.
     envLight.MarkRegenerationNeeded();
     return force || desc.enabled;
 }

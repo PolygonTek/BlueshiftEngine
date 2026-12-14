@@ -31,7 +31,7 @@ static constexpr uint32_t   MaxRenderTaskThreads = 32;
 static constexpr size_t     FrameMemoryBlockSize = 0x4000000;
 static constexpr int        FrameMemoryAlignment = 32;
 
-static constexpr uint32_t   MaxFrameCamera = 1u << 3;
+static constexpr uint32_t   MaxFrameCamera = 1u << 4;
 static constexpr uint32_t   MaxFrameObjects = 1u << 20;
 static constexpr uint32_t   MaxFrameTexts = MaxFrameObjects;
 static constexpr uint32_t   MaxFrameLights = static_cast<uint32_t>(UINT16_MAX) + 1u; // All cameras combined; indices are uint16_t.

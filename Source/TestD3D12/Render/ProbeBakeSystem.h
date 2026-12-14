@@ -16,6 +16,7 @@
 
 #include "ProbeBakeJob.h"
 
+class RenderCamera;
 class RenderContext;
 class RenderWorld;
 class ProbeBakeRenderWork;
@@ -25,7 +26,7 @@ class ProbeBakeRenderWork;
 
     Probe Bake System
 
-    Full 은 한 번에 처리하고, TimeSliced 는 Capture, Base, 나머지 specular mip 을 프레임별로 처리한다.
+    베이크 모드에 따라서 Full 은 한 번에 처리하고, TimeSliced 는 Capture, Base, 나머지 specular mip 을 프레임별로 처리한다.
     외부 radiance cubemap 은 캡처를 생략한다.
     RenderWorld 는 베이크가 끝날 때까지 기존 cubemap 과 원본 radiance SH 계수를 유지한다.
 
@@ -47,10 +48,12 @@ public:
     void                            ScheduleEnvironmentLightProbeBake(RenderWorld *renderWorld, BakeMode bakeMode);
     void                            CancelEnvironmentLightProbeBake(RenderWorld *renderWorld);
 
-    void                            Prepare(RenderContext *renderContext);
+    void                            Prepare(RenderContext *renderContext, RenderWorld *mainWorld);
+    void                            CapturePendingSky(RenderWorld *renderWorld);
 
 private:
     enum class BakeStage : uint8_t {
+        PendingCapture,
         Captured,
         BaseSubmitted,
         AwaitingCompletion
@@ -69,5 +72,6 @@ private:
     BE1::Array<EnvironmentLightBakeRequest> envLightRequests;
     EnvironmentLightBakeRequest     activeEnvironmentLightRequest;
     SharedPtr<ProbeBakeJob>         activeBakeJob;
+    RenderCamera *                  skyCaptureCamera = nullptr;
     BakeStage                       bakeStage = BakeStage::AwaitingCompletion;
 };

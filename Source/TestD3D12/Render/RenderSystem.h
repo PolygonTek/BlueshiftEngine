@@ -206,8 +206,6 @@ private:
     void                            UpdateColorGradingLUT();
     void                            DestroyColorGradingLUT();
 
-    void                            PrepareProbeBakes(RenderContext *renderContext);
-
                                     // render work 를 대기 큐에 추가한다.
     void                            EnqueueRenderWork(UniquePtr<RenderWork> work);
 

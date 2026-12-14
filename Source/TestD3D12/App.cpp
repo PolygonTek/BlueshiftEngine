@@ -315,6 +315,7 @@ void App::RenderRunningFrame(uint64_t frameUsec) {
     frameOptions.useGpuTiming = statEnabled;
     frameOptions.useTextureStreamingFeedback = true;
     frameOptions.useSwapChainOutput = true;
+    frameOptions.renderWorld = renderWorld;
 
     mainRenderContext->BeginFrame(frameOptions);
 
@@ -366,6 +367,7 @@ void App::RenderBootstrapFrame(uint64_t frameUsec) {
     frameOptions.useGpuTiming = false;
     frameOptions.useTextureStreamingFeedback = false;
     frameOptions.useSwapChainOutput = true;
+    frameOptions.renderWorld = renderWorld;
 
     mainRenderContext->BeginFrame(frameOptions);
 

@@ -1265,6 +1265,9 @@ namespace RHI {
         virtual uint64_t                GetTimestampFrequency(CommandQueueType queueType) const = 0;
         virtual void                    ClearUAV(CommandList *commandList, const GPUResource *resource, ViewID viewID, uint32_t value) = 0;
 
+                                        // Render pass 밖에서 RenderTarget 상태인 RTV 를 지운다.
+        virtual void                    ClearRenderTarget(CommandList *commandList, const Texture *texture, ViewID viewID, const BE1::Color4 &color, const BE1::Rect *rect = nullptr) = 0;
+
                                         // 선택한 depth/stencil view 의 사각형 영역들을 clear 한다. ClearFlag::Color 는 지원하지 않는다.
                                         // Render pass 밖에서 DepthWrite 상태로 호출해야 하며, 리소스 배리어는 호출부에서 처리한다.
         virtual void                    ClearDepthStencilRects(CommandList *commandList, const Texture *texture, ViewID viewID, ClearFlag clearFlags, float clearDepth, uint8_t clearStencil, const BE1::Rect *rects, uint32_t numRects) = 0;

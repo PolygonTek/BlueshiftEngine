@@ -1171,6 +1171,22 @@ void D3D12Renderer::ClearUAV(RHI::CommandList *commandList, const RHI::GPUResour
     }
 }
 
+void D3D12Renderer::ClearRenderTarget(RHI::CommandList *commandList, const RHI::Texture *texture, RHI::ViewID viewID, const BE1::Color4 &color, const BE1::Rect *rect) {
+    const D3D12Texture *d3d12Texture = static_cast<const D3D12Texture *>(texture);
+    assert(d3d12Texture->HasValidView(RHI::ViewType::RTV, viewID));
+
+    const D3D12RTVEntry &rtv = d3d12Texture->rtvEntries[viewID.value];
+    D3D12CommandList *d3d12CommandList = static_cast<D3D12CommandList *>(commandList);
+
+    if (rect) {
+        assert(rect->x >= 0 && rect->y >= 0 && rect->w > 0 && rect->h > 0);
+        const D3D12_RECT nativeRect = { rect->x, rect->y, rect->X2(), rect->Y2() };
+        d3d12CommandList->GetGraphicsCommandList()->ClearRenderTargetView(rtv.cpuDescriptorHandle, color.Ptr(), 1, &nativeRect);
+    } else {
+        d3d12CommandList->GetGraphicsCommandList()->ClearRenderTargetView(rtv.cpuDescriptorHandle, color.Ptr(), 0, nullptr);
+    }
+}
+
 void D3D12Renderer::ClearDepthStencilRects(RHI::CommandList *commandList, const RHI::Texture *texture, RHI::ViewID viewID, RHI::ClearFlag clearFlags, float clearDepth, uint8_t clearStencil, const BE1::Rect *rects, uint32_t numRects) {
     if (numRects == 0 || clearFlags == RHI::ClearFlag::None) {
         return;

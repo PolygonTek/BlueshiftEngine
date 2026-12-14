@@ -136,13 +136,14 @@ public:
 
     void                            Reset();
 
-    bool                            Create(RHI::TextureType textureType, SharedPtr<const BE1::Image> srcImage, Flag flags);
-    bool                            Create1D(SharedPtr<const BE1::Image> srcImage, Flag flags) { return Create(RHI::TextureType::Texture1D, std::move(srcImage), flags); }
-    bool                            Create2D(SharedPtr<const BE1::Image> srcImage, Flag flags) { return Create(RHI::TextureType::Texture2D, std::move(srcImage), flags); }
-    bool                            Create2DArray(SharedPtr<const BE1::Image> srcImage, Flag flags) { return Create(RHI::TextureType::Texture2DArray, std::move(srcImage), flags); }
-    bool                            CreateCube(SharedPtr<const BE1::Image> srcImage, Flag flags) { return Create(RHI::TextureType::TextureCube, std::move(srcImage), flags); }
-    bool                            CreateCubeArray(SharedPtr<const BE1::Image> srcImage, Flag flags) { return Create(RHI::TextureType::TextureCubeArray, std::move(srcImage), flags); }
-    bool                            Create3D(SharedPtr<const BE1::Image> srcImage, Flag flags) { return Create(RHI::TextureType::Texture3D, std::move(srcImage), flags); }
+                                    // clearValue 는 렌더 타깃 생성 시 사용할 최적화된 clear 값이다. 생성 시점에 clear 하지는 않는다.
+    bool                            Create(RHI::TextureType textureType, SharedPtr<const BE1::Image> srcImage, Flag flags, const RHI::ClearValue &clearValue = {});
+    bool                            Create1D(SharedPtr<const BE1::Image> srcImage, Flag flags, const RHI::ClearValue &clearValue = {}) { return Create(RHI::TextureType::Texture1D, std::move(srcImage), flags, clearValue); }
+    bool                            Create2D(SharedPtr<const BE1::Image> srcImage, Flag flags, const RHI::ClearValue &clearValue = {}) { return Create(RHI::TextureType::Texture2D, std::move(srcImage), flags, clearValue); }
+    bool                            Create2DArray(SharedPtr<const BE1::Image> srcImage, Flag flags, const RHI::ClearValue &clearValue = {}) { return Create(RHI::TextureType::Texture2DArray, std::move(srcImage), flags, clearValue); }
+    bool                            CreateCube(SharedPtr<const BE1::Image> srcImage, Flag flags, const RHI::ClearValue &clearValue = {}) { return Create(RHI::TextureType::TextureCube, std::move(srcImage), flags, clearValue); }
+    bool                            CreateCubeArray(SharedPtr<const BE1::Image> srcImage, Flag flags, const RHI::ClearValue &clearValue = {}) { return Create(RHI::TextureType::TextureCubeArray, std::move(srcImage), flags, clearValue); }
+    bool                            Create3D(SharedPtr<const BE1::Image> srcImage, Flag flags, const RHI::ClearValue &clearValue = {}) { return Create(RHI::TextureType::Texture3D, std::move(srcImage), flags, clearValue); }
 
                                     // 리로드 완료 후 리소스를 사용할 수 있으면 true 를 반환한다. 새 데이터 로딩 성공 여부와는 무관하다.
     bool                            Reload();
@@ -181,11 +182,11 @@ private:
     void                            Purge();
     void                            CancelStreamingRequest();
 
-    bool                            Create(RHI::TextureType textureType, SharedPtr<const BE1::Image> srcImage, Flag flags, bool preserveSourceData);
+    bool                            CreateInternal(RHI::TextureType textureType, SharedPtr<const BE1::Image> srcImage, Flag flags, bool preserveSourceData, const RHI::ClearValue &clearValue = {});
 
                                     /// Prepares a texture, optionally preserving stored dimensions and mip levels and disabling additional compression.
                                     /// Format conversions required by device support or resource usage are still allowed.
-    static bool                     Prepare(RHI::TextureType textureType, SharedPtr<const BE1::Image> srcImage, Flag flags, InternalData &outInternalData, bool preserveSourceData);
+    static bool                     Prepare(RHI::TextureType textureType, SharedPtr<const BE1::Image> srcImage, Flag flags, InternalData &outInternalData, bool preserveSourceData, const RHI::ClearValue &clearValue = {});
 
                                     /// Prepares a texture directly from an already-final image without resizing, format conversion, or mip generation.
     static bool                     PrepareDirect(RHI::TextureType textureType, SharedPtr<const BE1::Image> srcImage, Flag flags, InternalData &outInternalData);
@@ -195,7 +196,7 @@ private:
     bool                            Load(const char *filename, Flag flags);
     bool                            LoadAsync(const char *filename, Flag flags);
 
-    static RHI::Texture *           CreateRHITexture(RHI::TextureType textureType, RHI::TextureFlag flags, SharedPtr<const BE1::Image> srcImage, BE1::Image::Format dstFormat, bool generateMipmapsOnCPU, RHI::TextureMipInitMode mipInitMode, RHI::GPUResourceState initialState);
+    static RHI::Texture *           CreateRHITexture(RHI::TextureType textureType, RHI::TextureFlag flags, SharedPtr<const BE1::Image> srcImage, BE1::Image::Format dstFormat, bool generateMipmapsOnCPU, RHI::TextureMipInitMode mipInitMode, RHI::GPUResourceState initialState, const RHI::ClearValue &clearValue);
 
     void                            CreateMissingTexture(int size, Flag flags = Flag::None);
     void                            CreateColorTexture(int size, const BE1::Color4 &color, Flag flags = Flag::None);

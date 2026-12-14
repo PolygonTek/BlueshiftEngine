@@ -638,11 +638,13 @@ bool RenderContext::BeginFrame(const FrameOptions &options) {
     const RenderFrameSettings renderFrameSettings = CaptureRenderFrameSettings();
     UpdateDisplayOutput(renderFrameSettings);
 
-    if (options.useSwapChainOutput) {
-        // RenderCapture 는 활성 프레임 안에서 실행할 수 없으므로 필요한 radiance 캡처를 먼저 처리한다.
-        renderSystem->PrepareProbeBakes(this);
+    const bool mainFrame = options.useSwapChainOutput && this == renderSystem->mainRenderContext;
+    if (mainFrame) {
+        renderSystem->GetProbeBakeSystem().Prepare(this, options.renderWorld);
         assert(!RenderContext::activeContext);
+    }
 
+    if (options.useSwapChainOutput) {
         ResetGuiClipRect(GetWidth(), GetHeight());
     }
 
@@ -665,7 +667,7 @@ bool RenderContext::BeginFrame(const FrameOptions &options) {
         BE_WARNLOG("RenderContext::BeginFrame: failed to create CSM depth texture\n");
     }
 
-    if (options.useSwapChainOutput && this == renderSystem->mainRenderContext) {
+    if (mainFrame) {
         // 대기 중인 render work 들을 렌더 커맨드에 (CmdBeginContext 전에) 밀어 넣는다.
         renderSystem->AttachPendingRenderWorks(frame);
     }

@@ -21,6 +21,7 @@
 #include "Texture/TextureStreamingFeedback.h"
 #include "Mesh/GuiMesh.h"
 
+class RenderWorld;
 class ShaderPipeline;
 class RenderBackend;
 
@@ -102,6 +103,7 @@ public:
         bool                        useGpuTiming = false;
         bool                        useTextureStreamingFeedback = false;
         bool                        useSwapChainOutput = false; // false 면 offscreen 출력
+        RenderWorld *               renderWorld = nullptr;      // 이 프레임에서 BeginFrame 을 호출할 월드
     };
 
     RenderContext() = default;

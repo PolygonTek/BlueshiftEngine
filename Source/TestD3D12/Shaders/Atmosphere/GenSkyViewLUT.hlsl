@@ -33,7 +33,7 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
     const float sinAlpha = sqrt(max(1.0f - mu * mu, 0.0f));
     const float nu = clamp(mu * skyViewParams.sunZenithCosine + sinAlpha * skyViewParams.sunZenithSine * cosPhi, -1.0f, 1.0f);
 
-    // scattering response (L_sky / E_sun) 를 계산한다.
+    // 대기 산란광과 지표 직접 반사광의 단위 조도당 응답을 저장한다. 태양과 달의 실제 조도는 하늘을 그릴 때 적용한다.
     const float3 response = IntegrateAtmosphereScattering(transmittanceLUT, multipleScatteringLUT, linearClamp, skyViewParams, mu, nu, hitsGround);
     outputSkyView[texelCoord] = float4(response, 1.0f);
 }

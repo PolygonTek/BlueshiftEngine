@@ -46,6 +46,7 @@ bool AtmosphereSkyViewLUT::SetSettings(const AtmosphereSettings &atmosphere, con
     shaderParams.skyViewLUT.sampleCountRcp = 1.0f / lut.sampleCount;
     shaderParams.mieBaseScatteringCoeff = float3(atmosphere.mieBaseScatteringCoeff);
     shaderParams.miePhaseG = atmosphere.miePhaseG;
+    shaderParams.groundAlbedo = float3(atmosphere.groundAlbedo);
 
     hasSettings = true;
     dirty = true;

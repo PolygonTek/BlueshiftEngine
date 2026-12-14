@@ -113,13 +113,13 @@ void Texture::Reset() {
     Purge();
 }
 
-bool Texture::Create(RHI::TextureType textureType, SharedPtr<const BE1::Image> srcImage, Flag flags) {
-    return Create(textureType, std::move(srcImage), flags, false);
+bool Texture::Create(RHI::TextureType textureType, SharedPtr<const BE1::Image> srcImage, Flag flags, const RHI::ClearValue &clearValue) {
+    return CreateInternal(textureType, std::move(srcImage), flags, false, clearValue);
 }
 
-bool Texture::Create(RHI::TextureType textureType, SharedPtr<const BE1::Image> srcImage, Flag flags, bool preserveSourceData) {
+bool Texture::CreateInternal(RHI::TextureType textureType, SharedPtr<const BE1::Image> srcImage, Flag flags, bool preserveSourceData, const RHI::ClearValue &clearValue) {
     InternalData newInternalData;
-    if (!Texture::Prepare(textureType, std::move(srcImage), flags, newInternalData, preserveSourceData)) {
+    if (!Texture::Prepare(textureType, std::move(srcImage), flags, newInternalData, preserveSourceData, clearValue)) {
         return false;
     }
 
@@ -204,7 +204,7 @@ void Texture::CreateFlatNormalTexture(int size, Flag flags) {
     Create2D(std::move(image), flags | Flag::NormalMap | Flag::HighQuality);
 }
 
-RHI::Texture *Texture::CreateRHITexture(RHI::TextureType textureType, RHI::TextureFlag flags, SharedPtr<const BE1::Image> srcImage, BE1::Image::Format dstFormat, bool generateMipmapsOnCPU, RHI::TextureMipInitMode mipInitMode, RHI::GPUResourceState initialState) {
+RHI::Texture *Texture::CreateRHITexture(RHI::TextureType textureType, RHI::TextureFlag flags, SharedPtr<const BE1::Image> srcImage, BE1::Image::Format dstFormat, bool generateMipmapsOnCPU, RHI::TextureMipInitMode mipInitMode, RHI::GPUResourceState initialState, const RHI::ClearValue &clearValue) {
     BE1::Image::Format srcFormat = srcImage->GetFormat();
     bool srcCompressed = BE1::Image::IsCompressed(srcFormat);
     bool srcFormatSupported = RHI::renderer->IsSupportedImageFormat(srcFormat);
@@ -262,7 +262,7 @@ RHI::Texture *Texture::CreateRHITexture(RHI::TextureType textureType, RHI::Textu
         }
     }
 
-    return RHI::renderer->CreateTexture(textureType, flags, std::move(srcImage), mipInitMode, {}, 1, initialState);
+    return RHI::renderer->CreateTexture(textureType, flags, std::move(srcImage), mipInitMode, clearValue, 1, initialState);
 }
 
 static bool ShouldGenerateMipmapsOnGPU(RHI::TextureType textureType, const BE1::Image &srcImage, BE1::Image::Format dstFormat) {
@@ -278,7 +278,7 @@ static bool ShouldGenerateMipmapsOnGPU(RHI::TextureType textureType, const BE1::
     return RHI::renderer->CanGenerateMipmapsOnGPU(textureType, dstFormat, srcImage.GetArraySize());
 }
 
-bool Texture::Prepare(RHI::TextureType textureType, SharedPtr<const BE1::Image> srcImage, Flag flags, InternalData &outInternalData, bool preserveSourceData) {
+bool Texture::Prepare(RHI::TextureType textureType, SharedPtr<const BE1::Image> srcImage, Flag flags, InternalData &outInternalData, bool preserveSourceData, const RHI::ClearValue &clearValue) {
     outInternalData.Purge();
 
     if (!srcImage) {
@@ -355,7 +355,7 @@ bool Texture::Prepare(RHI::TextureType textureType, SharedPtr<const BE1::Image> 
     outInternalData.rhiTextureType = textureType;
     outInternalData.format = dstFormat;
     outInternalData.flags = flags;
-    outInternalData.rhiTexture = Texture::CreateRHITexture(textureType, resourceFlags, std::move(srcImage), dstFormat, generateMipmapsOnCPU, mipInitMode, initialState);
+    outInternalData.rhiTexture = Texture::CreateRHITexture(textureType, resourceFlags, std::move(srcImage), dstFormat, generateMipmapsOnCPU, mipInitMode, initialState, clearValue);
 
     return outInternalData.rhiTexture != nullptr;
 }
@@ -439,7 +439,7 @@ bool Texture::Load(const char *filename, Flag flags) {
     // DDS/PVR/BTEX 파일은 재압축, 크기 변경, 밉맵 생성 없이 저장된 데이터를 그대로 사용한다.
     const bool preserveSourceData = BE1::Str::CheckExtension(filename, ".btex") || BE1::Str::CheckExtension(filename, ".dds") || BE1::Str::CheckExtension(filename, ".pvr");
 
-    return Create(textureType, std::move(image), flags | Flag::LoadedFromFile, preserveSourceData);
+    return CreateInternal(textureType, std::move(image), flags | Flag::LoadedFromFile, preserveSourceData);
 }
 
 bool Texture::LoadAsync(const char *filename, Flag flags) {

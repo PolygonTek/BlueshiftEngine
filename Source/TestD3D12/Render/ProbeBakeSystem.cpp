@@ -18,6 +18,7 @@
 #include "RenderCapture.h"
 #include "RenderContext.h"
 #include "RenderSystem.h"
+#include "Frontend/RenderCamera.h"
 #include "Frontend/RenderWorld.h"
 #include "Texture/Texture.h"
 #include "Image/Image.h"
@@ -29,6 +30,7 @@ void ProbeBakeSystem::Init() {
 }
 
 void ProbeBakeSystem::Shutdown() {
+    SAFE_DELETE(skyCaptureCamera);
     envLightRequests.Clear();
     activeEnvironmentLightRequest = {};
     activeBakeJob.reset();
@@ -40,6 +42,10 @@ void ProbeBakeSystem::ScheduleEnvironmentLightProbeBake(RenderWorld *renderWorld
     // 동일한 입력은 중복 예약하지 않되, TimeSliced 진행 중에 들어온 Full 요청은 유지한다.
     if (activeBakeJob && activeEnvironmentLightRequest.renderWorld == renderWorld &&
         (bakeMode == BakeMode::TimeSliced || activeEnvironmentLightRequest.bakeMode == BakeMode::Full)) {
+        if (bakeStage == BakeStage::PendingCapture) {
+            return;
+        }
+
         const EnvironmentLight *envLight = renderWorld ? renderWorld->GetEnvironmentLight() : nullptr;
         if (envLight && activeEnvironmentLightRequest.bakeInputRevision == envLight->GetBakeInputRevision()) {
             return;
@@ -95,7 +101,7 @@ static bool CreateRadianceCubemap(int32_t size, bool useHDR, SharedPtr<Texture> 
     return true;
 }
 
-void ProbeBakeSystem::Prepare(RenderContext *renderContext) {
+void ProbeBakeSystem::Prepare(RenderContext *renderContext, RenderWorld *mainWorld) {
     assert(BE1::Engine::IsInMainThread());
     assert(!RenderContext::activeContext);
 
@@ -159,30 +165,35 @@ void ProbeBakeSystem::Prepare(RenderContext *renderContext) {
     SharedPtr<Texture> radianceCubeMap = envLight->GetDesc().radianceCubeMap;
     const bool needsCapture = !radianceCubeMap;
     const bool fullBake = request.bakeMode == BakeMode::Full;
-    bool radiancePrepared = true;
-
+    const bool captureInMainFrame = needsCapture && !fullBake && request.renderWorld == mainWorld;
     if (needsCapture) {
         static constexpr int32_t radianceCubemapSize = 256;
-        radiancePrepared = CreateRadianceCubemap(radianceCubemapSize, true, radianceCubeMap);
-        if (radiancePrepared) {
-            radiancePrepared = RenderCapture::RenderEnvCubeToTexture(renderContext, request.renderWorld, 0, true, false, false, colorClear, BE1::Color4::black, BE1::Vec3::origin, BE1::CmToUnit(5.0f), BE1::MeterToUnit(100.0f), radianceCubeMap, true);
+        if (!CreateRadianceCubemap(radianceCubemapSize, true, radianceCubeMap)) {
+            envLightRequests.RemoveIndex(requestIndex);
+            ApplyEnvironmentLightBakeResult(request, nullptr);
+            BE_WARNLOG("ProbeBakeSystem::Prepare: failed to create environment light radiance cubemap\n");
+            return;
+        }
+    }
+
+    // Full 이거나 main world 가 아닌 경우 여기서 즉시 radiance cubemap 을 캡처한다.
+    // main world 의 time sliced bake 는 BeginFrame 에서 최신 설정으로 캡처한다.
+    if (needsCapture && !captureInMainFrame) {
+        RenderCamera camera;
+        if (!RenderCapture::CaptureSkyCubemap(request.renderWorld, camera, envLight->GetDesc().bakeSettings, colorClear, radianceCubeMap, renderContext)) {
+            envLightRequests.RemoveIndex(requestIndex);
+            ApplyEnvironmentLightBakeResult(request, nullptr);
+            BE_WARNLOG("ProbeBakeSystem::Prepare: environment light radiance capture failed\n");
+            return;
         }
     }
 
     request.bakeInputRevision = envLight->GetBakeInputRevision();
-
     envLightRequests.RemoveIndex(requestIndex);
-
-    if (!radiancePrepared) {
-        ApplyEnvironmentLightBakeResult(request, nullptr);
-        BE_WARNLOG("ProbeBakeSystem::Prepare: environment light radiance capture failed\n");
-        return;
-    }
 
     ProbeBakeJob::Desc bakeJobDesc;
     bakeJobDesc.radianceCubeMap = std::move(radianceCubeMap);
     bakeJobDesc.outputFlags = ProbeBakeJob::OutputFlag::All;
-
     activeEnvironmentLightRequest = request;
     activeBakeJob = MakeShared<ProbeBakeJob>(std::move(bakeJobDesc));
 
@@ -191,9 +202,35 @@ void ProbeBakeSystem::Prepare(RenderContext *renderContext) {
     } else if (!needsCapture) {
         // 외부 radiance cubemap 은 이미 mip chain 을 가지고 있다.
         EnqueueBakeSlice(ProbeBakeJob::Slice::Base, false);
+    } else if (captureInMainFrame) {
+        bakeStage = BakeStage::PendingCapture;
     } else {
         bakeStage = BakeStage::Captured;
     }
+}
+
+void ProbeBakeSystem::CapturePendingSky(RenderWorld *renderWorld) {
+    assert(BE1::Engine::IsInMainThread());
+
+    if (bakeStage != BakeStage::PendingCapture || activeEnvironmentLightRequest.renderWorld != renderWorld) {
+        return;
+    }
+
+    // 카메라의 렌더 타겟을 각 면과 이후 갱신에서 재사용한다.
+    if (!skyCaptureCamera) {
+        skyCaptureCamera = new RenderCamera;
+    }
+
+    const EnvironmentLight *envLight = renderWorld->GetEnvironmentLight();
+    activeEnvironmentLightRequest.bakeInputRevision = envLight->GetBakeInputRevision();
+    const bool colorClear = renderWorld->GetSkyState() == RenderWorld::SkyState::None;
+    if (!RenderCapture::CaptureSkyCubemap(renderWorld, *skyCaptureCamera, envLight->GetDesc().bakeSettings, colorClear, activeBakeJob->GetRadianceCubeMap())) {
+        CompleteBake(*activeBakeJob, false);
+        return;
+    }
+
+    // 캡처한 프레임에는 베이크를 제출하지 않는다.
+    bakeStage = BakeStage::Captured;
 }
 
 void ProbeBakeSystem::EnqueueBakeSlice(ProbeBakeJob::Slice slice, bool generateRadianceMipChain) {

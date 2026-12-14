@@ -24,17 +24,19 @@ void EnvironmentLight::Reset() {
     MarkRegenerationNeeded();
 }
 
-void EnvironmentLight::Update(const Desc &src) {
+bool EnvironmentLight::Update(const Desc &src) {
     assert(src.linearColor.r >= 0.0f && src.linearColor.r <= 1.0f);
     assert(src.linearColor.g >= 0.0f && src.linearColor.g <= 1.0f);
     assert(src.linearColor.b >= 0.0f && src.linearColor.b <= 1.0f);
     assert(src.intensity >= 0.0f);
 
-    if (desc.radianceCubeMap != src.radianceCubeMap) {
+    const bool bakeInputsChanged = desc.radianceCubeMap != src.radianceCubeMap || (!src.radianceCubeMap && !desc.bakeSettings.HasSameCaptureSettings(src.bakeSettings));
+    if (bakeInputsChanged) {
         MarkRegenerationNeeded();
     }
 
     desc = src;
+    return bakeInputsChanged;
 }
 
 void EnvironmentLight::SetBakedCubeMaps(const SharedPtr<Texture> &diffuseIrradianceCubeMap, const SharedPtr<Texture> &specularPrefilteredCubeMap, const SharedPtr<RHI::Buffer> &radianceSHCoefficients) {
