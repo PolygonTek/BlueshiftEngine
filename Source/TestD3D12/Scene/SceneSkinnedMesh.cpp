@@ -124,9 +124,9 @@ void SceneSkinnedMesh::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physics
     }
 
     HeightFog::Desc fogDesc;
-    fogDesc.enabled = true;
+    fogDesc.enabled = false;
     fogDesc.baseHeight = 0.0f;
-    fogDesc.heightFalloff = 0.2f;
+    fogDesc.heightFalloff = 0.3f;
     fogDesc.medium.baseExtinction = 0.01f;
     fogDesc.medium.scatteringAlbedo = float3(1.0f, 1.0f, 1.0f);
     renderWorld->AddHeightFog(fogDesc);

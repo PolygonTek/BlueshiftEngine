@@ -215,8 +215,9 @@ void SceneOcean::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsWorld)
 
     HeightFog::Desc fogDesc;
     fogDesc.baseHeight = oceanDesc.surface.height;
-    fogDesc.heightFalloff = 0.08f;
-    fogDesc.medium.baseExtinction = 0.001f;
+    fogDesc.heightFalloff = 0.04f;
+    fogDesc.maxDistance = 12000.0f;
+    fogDesc.medium.baseExtinction = 0.0006f;
     fogDesc.medium.scatteringAlbedo = float3(0.76f, 0.88f, 1.0f);
     renderWorld->AddHeightFog(fogDesc);
 }

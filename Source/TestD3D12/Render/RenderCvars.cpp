@@ -211,11 +211,11 @@ CVAR_MINMAX(float, r_bloomDirtIntensity, 0.0f, BE1::CVar::Flag::Archive, "bloom 
 
 // Pyramid Bloom
 CVAR_MINMAX(int, r_pyramidBloomPrefilterQuality, 1, 0, "pyramid bloom prefilter quality (0 = low quality, 1 = high quality)", 0, 1);
-CVAR_MINMAX(float, r_pyramidBloomScatter, 0.7f, 0, "pyramid bloom mip scatter weight", 0.0f, 1.0f);
+CVAR_MINMAX(float, r_pyramidBloomScatter, 0.5f, 0, "pyramid bloom mip scatter weight", 0.0f, 1.0f);
 CVAR_MINMAX(float, r_pyramidBloomPrefilterRadius, 1.25f, 0, "pyramid bloom prefilter sample radius", 0.0f, 10.0f);
 CVAR_MINMAX(float, r_pyramidBloomDownsampleRadius, 1.0f, 0, "pyramid bloom downsample sample radius", 0.0f, 10.0f);
 CVAR_MINMAX(float, r_pyramidBloomUpsampleRadius, 1.0f, 0, "pyramid bloom upsample sample radius", 0.0f, 10.0f);
-CVAR_MINMAX(int, r_pyramidBloomMipCount, 6, 0, "pyramid bloom mip level count", 1, RenderPyramidBloomMaxLevelCount);
+CVAR_MINMAX(int, r_pyramidBloomMipCount, 8, 0, "pyramid bloom mip level count", 1, RenderPyramidBloomMaxLevelCount);
 
 // Convolution Bloom
 CVAR_MINMAX(int, r_convolutionBloomFFTMaxSize, 1024, BE1::CVar::Flag::Archive, "maximum convolution bloom FFT texture axis size", 256, 1024);
