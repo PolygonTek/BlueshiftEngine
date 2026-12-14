@@ -22,7 +22,7 @@ float3 ComputeDirectGroundResponse(Texture2D<float4> transmittanceLUT, SamplerSt
 }
 
 // 대기 내부의 관측점에서 첫 지표면/대기 상단 경계까지 산란광을 적분하고, 지표에 닿으면 직접 반사광도 포함한다.
-// 각 구간의 중점에서 매질과 태양광 투과율을 평가하고, 구간 내부의 지수 감쇠는 해석적으로 적분한다.
+// 각 구간의 시작점에서 30% 지점에 있는 매질과 태양광 투과율을 평가하고, 구간 내부의 지수 감쇠는 해석적으로 적분한다.
 float3 IntegrateAtmosphereScattering(Texture2D<float4> transmittanceLUT, Texture2D<float4> multipleScatteringLUT, SamplerState linearClamp, AtmosphereSkyViewParams params, float mu, float nu, bool hitsGround) {
     const AtmosphereCommonParams atmosphere = params.atmosphere;
     const float r = params.viewRadius;
@@ -37,13 +37,17 @@ float3 IntegrateAtmosphereScattering(Texture2D<float4> transmittanceLUT, Texture
 
     // 카메라 위치에서 지표면 또는 대기 상단까지의 단일/다중 산란광에 관측점까지의 투과율을 적용하여 누적한다.
     if (distance > 0.0f) {
-        const float stepLength = distance * params.skyViewLUT.sampleCountRcp;
+        // 관측점에 가까울수록 촘촘하게 샘플링하도록 구간 경계를 s_i = distance * (i / N)^2 로 배치한다.
+        const float stepScale = distance * params.skyViewLUT.sampleCountRcp * params.skyViewLUT.sampleCountRcp;
         const float phaseR = RayleighPhase(nu);
         const float phaseM = CornetteShanksPhase(nu, params.miePhaseG);
 
         [loop]
         for (uint i = 0; i < params.skyViewLUT.sampleCount; ++i) {
-            const float s = (float(i) + 0.5f) * stepLength;
+            // (i + 1)^2 - i^2 = 2i + 1 이므로 두 경계의 거리를 따로 계산할 필요가 없다.
+            const float sampleIndex = float(i);
+            const float stepLength = (2.0f * sampleIndex + 1.0f) * stepScale;
+            const float s = sampleIndex * sampleIndex * stepScale + 0.3f * stepLength;
             const float h = AtmosphereAltitudeAlongRay(atmosphere, r, mu, s);
 
             // 샘플 위치의 Rayleigh, Mie 산란 계수와 Rayleigh, Mie, Ozone 을 합산한 소멸 계수를 구한다.
