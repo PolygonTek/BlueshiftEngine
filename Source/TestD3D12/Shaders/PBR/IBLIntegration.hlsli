@@ -7,7 +7,7 @@
 
 #define USE_MIPMAP_FILTERED_SAMPLING
 
-static const uint IntegrateLDSampleGridSize = 32u;
+static const uint IntegrateLDSampleCount = 64u;
 static const uint IntegrateDFGSampleGridSize = 100u;
 static const uint IntegrateDiffuseIrradianceSampleGridSize = 32u;
 static const uint IntegrateLDPhongSpecularSampleGridSize = 100u;
@@ -124,8 +124,6 @@ float3 IntegrateLDPhongSpecular(float3 S, float specularPower, TextureCube<float
 // minRadianceMipLevel specifies the minimum footprint required by the output texel.
 float3 IntegrateLD(float3 N, float linearRoughness, TextureCube<float4> radianceCubeMap, SamplerState radianceSampler, float radianceCubeMapSize, float minRadianceMipLevel) {
     const float3x3 tangentToWorld = GetLocalFrame(N);
-    const uint sampleCount = IntegrateLDSampleGridSize * IntegrateLDSampleGridSize;
-    const float sampleGridSizeRcp = rcp((float)IntegrateLDSampleGridSize);
 
     // As we don't know the view direction when convoluting the environment map, make a further
     // approximation by assuming the view direction is always equal to the surface normal.
@@ -143,39 +141,36 @@ float3 IntegrateLD(float3 N, float linearRoughness, TextureCube<float4> radiance
 #endif
 
     [loop]
-    for (uint y = 0u; y < IntegrateLDSampleGridSize; ++y) {
-        [loop]
-        for (uint x = 0u; x < IntegrateLDSampleGridSize; ++x) {
-            const float2 xi = (float2(x, y) + 0.5f) * sampleGridSizeRcp;
-            const float3 H = mul(ImportanceSampleGGX(xi, linearRoughness), tangentToWorld);
-            const float3 L = 2.0f * dot(V, H) * H - V;
+    for (uint i = 0u; i < IntegrateLDSampleCount; ++i) {
+        const float2 xi = Hammersley(i, IntegrateLDSampleCount);
+        const float3 H = mul(ImportanceSampleGGX(xi, linearRoughness), tangentToWorld);
+        const float3 L = 2.0f * dot(V, H) * H - V;
 
-            // Integrate { Li * NdotL }.
-            const float NdotL = max(dot(N, L), 0.0f);
-            if (NdotL <= 0.0f) {
-                continue;
-            }
+        // Integrate { Li * NdotL }.
+        const float NdotL = max(dot(N, L), 0.0f);
+        if (NdotL <= 0.0f) {
+            continue;
+        }
 
 #ifdef USE_MIPMAP_FILTERED_SAMPLING
-            // Use a lower mipmap level for samples with low probability to reduce variance.
-            const float NdotH = saturate(dot(N, H));
+        // Use a lower mipmap level for samples with low probability to reduce variance.
+        const float NdotH = saturate(dot(N, H));
 
-            // N == V and therefore NdotH == VdotH.
-            // PDF(H) = D * NdotH
-            // PDF(L) = D * NdotH / (4 * VdotH)
-            //        = D / 4
-            const float pdf = D_GGX(NdotH, linearRoughness) * 0.25f;
+        // N == V and therefore NdotH == VdotH.
+        // PDF(H) = D * NdotH
+        // PDF(L) = D * NdotH / (4 * VdotH)
+        //        = D / 4
+        const float pdf = D_GGX(NdotH, linearRoughness) * 0.25f;
 
-            // Solid angle associated with a sample.
-            const float omegaS = rcp((float)sampleCount * pdf);
-            const float mipLevel = clamp(0.5f * log2(omegaS * invOmegaP) + 1.0f, minRadianceMipLevel, maxMipLevel);
+        // Solid angle associated with a sample.
+        const float omegaS = rcp((float)IntegrateLDSampleCount * pdf);
+        const float mipLevel = clamp(0.5f * log2(omegaS * invOmegaP) + 1.0f, minRadianceMipLevel, maxMipLevel);
 #else
-            const float mipLevel = 0.0f;
+        const float mipLevel = 0.0f;
 #endif
 
-            color += radianceCubeMap.SampleLevel(radianceSampler, L, mipLevel).rgb * NdotL;
-            totalWeight += NdotL;
-        }
+        color += radianceCubeMap.SampleLevel(radianceSampler, L, mipLevel).rgb * NdotL;
+        totalWeight += NdotL;
     }
 
     return color / totalWeight;
