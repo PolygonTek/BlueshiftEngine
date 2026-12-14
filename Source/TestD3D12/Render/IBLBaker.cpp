@@ -31,11 +31,13 @@ void IBLBaker::Init() {
     genDiffuseIrradianceShaderTemplate = shaderTemplateManager.CreateComputeShaderTemplate("_genDiffuseIrradianceShader", shaderModel, "PBR/GenDiffuseIrradiance.hlsl", baseDir);
     genLDSumPhongSpecularShaderTemplate = shaderTemplateManager.CreateComputeShaderTemplate("_genLDSumPhongSpecularShader", shaderModel, "PBR/GenLDSumPhongSpecular.hlsl", baseDir);
     genLDSumGGXShaderTemplate = shaderTemplateManager.CreateComputeShaderTemplate("_genLDSumGGXShader", shaderModel, "PBR/GenLDSumGGX.hlsl", baseDir);
+    genLDSumGGXWaveShaderTemplate = shaderTemplateManager.CreateComputeShaderTemplate("_genLDSumGGXWaveShader", shaderModel, "PBR/GenLDSumGGX.hlsl", baseDir, "CSMainWave");
     genDFGSumGGXShaderTemplate = shaderTemplateManager.CreateComputeShaderTemplate("_genDFGSumGGXShader", shaderModel, "PBR/GenDFGSumGGX.hlsl", baseDir);
 
     genDiffuseIrradiancePipeline = shaderPipelineCache.GetComputePipeline(genDiffuseIrradianceShaderTemplate, {}, asyncBuild);
     genLDSumPhongSpecularPipeline = shaderPipelineCache.GetComputePipeline(genLDSumPhongSpecularShaderTemplate, {}, asyncBuild);
     genLDSumGGXPipeline = shaderPipelineCache.GetComputePipeline(genLDSumGGXShaderTemplate, {}, asyncBuild);
+    genLDSumGGXWavePipeline = shaderPipelineCache.GetComputePipeline(genLDSumGGXWaveShaderTemplate, {}, asyncBuild);
     genDFGSumGGXPipeline = shaderPipelineCache.GetComputePipeline(genDFGSumGGXShaderTemplate, {}, asyncBuild);
 }
 
@@ -43,11 +45,13 @@ void IBLBaker::Shutdown() {
     genDiffuseIrradiancePipeline.reset();
     genLDSumPhongSpecularPipeline.reset();
     genLDSumGGXPipeline.reset();
+    genLDSumGGXWavePipeline.reset();
     genDFGSumGGXPipeline.reset();
 
     genDiffuseIrradianceShaderTemplate.reset();
     genLDSumPhongSpecularShaderTemplate.reset();
     genLDSumGGXShaderTemplate.reset();
+    genLDSumGGXWaveShaderTemplate.reset();
     genDFGSumGGXShaderTemplate.reset();
 }
 
@@ -57,6 +61,7 @@ void IBLBaker::TrackBootstrapPipelines(ShaderPipelineBootstrap &bootstrap) const
     bootstrap.TrackPipeline(groupName, genDiffuseIrradiancePipeline);
     bootstrap.TrackPipeline(groupName, genLDSumPhongSpecularPipeline);
     bootstrap.TrackPipeline(groupName, genLDSumGGXPipeline);
+    bootstrap.TrackPipeline(groupName, genLDSumGGXWavePipeline);
     bootstrap.TrackPipeline(groupName, genDFGSumGGXPipeline);
 }
 
@@ -301,7 +306,7 @@ bool IBLBaker::GenerateLDSumGGXMip(RHI::CommandList *commandList, const RHI::Tex
         return false;
     }
 
-    // IntegrateLD 가 sample solid angle 에 따라 source LOD 를 선택하므로 전체 mip chain 이 필요하다.
+    // GGX 적분 시 sample solid angle 에 따라 source LOD 를 선택하므로 전체 mip chain 이 필요하다.
     const int32_t fullMipLevelCount = BE1::Image::MaxMipLevels(radianceCubeMap->GetWidth(), radianceCubeMap->GetHeight(), 1);
     if (radianceCubeMap->GetMipLevelCount() < fullMipLevelCount) {
         return false;
@@ -415,7 +420,12 @@ bool IBLBaker::GenerateDFGSumGGXToFile(RHI::FrameThreadData *frameThreadData, in
 }
 
 bool IBLBaker::DispatchGenerateLDMip(RHI::CommandList *commandList, const RHI::Texture *radianceCubeMap, RHI::Texture *outputCubeMap, RHI::ViewID outputMipUAV, const RHI::TextureViewInfo &outputViewInfo, uint32_t mipLevel) {
-    RHI::PipelineState *pso = ShaderPipeline::GetReadyPSO(genLDSumGGXPipeline);
+    static constexpr uint32_t sampleCounts[] = { 1, 128, 128, 256, 512, 1024 };
+
+    // 단일 샘플인 mip 0 을 제외하고 32x32 이하에서는 한 thread group 이 한 texel 의 샘플을 Wave 로 나눠서 적분한다.
+    const bool useWaveReduction = mipLevel > 0 && outputViewInfo.width <= 32;
+
+    RHI::PipelineState *pso = ShaderPipeline::GetReadyPSO(useWaveReduction ? genLDSumGGXWavePipeline : genLDSumGGXPipeline);
     if (!pso) {
         return false;
     }
@@ -423,12 +433,11 @@ bool IBLBaker::DispatchGenerateLDMip(RHI::CommandList *commandList, const RHI::T
     const uint32_t mipLevelCount = outputCubeMap->GetMipLevelCount();
     GenLDSumGGXParams params = {};
     params.radianceCubeMapSize = radianceCubeMap->GetWidth();
-    params.minRadianceMipLevel = BE1::Max(BE1::Math::Log2(static_cast<float>(radianceCubeMap->GetWidth()) / static_cast<float>(outputViewInfo.width)), 0.0f);
-
-    // Perceptual roughness 를 mip chain 에 선형 배분하고 shader 에서 제곱하여 linear roughness 로 변환한다.
     params.roughness = mipLevelCount > 1 ? static_cast<float>(mipLevel) / static_cast<float>(mipLevelCount - 1) : 0.0f;
+    params.minRadianceMipLevel = BE1::Max(BE1::Math::Log2(static_cast<float>(params.radianceCubeMapSize) / static_cast<float>(outputViewInfo.width)), 0.0f);
+    params.sampleCount = sampleCounts[BE1::Min(mipLevel, static_cast<uint32_t>(COUNT_OF(sampleCounts) - 1))];
 
-    // Mip UAV 가 참조하는 6개 face(array slice) 만 개별적으로 transition 한다.
+    // Mip UAV 가 참조하는 6개 face (array slice) 만 개별적으로 transition 한다.
     RHI::GPUBarrier startBarriers[1 + 6];
     startBarriers[0] = RHI::Renderer::MakeTextureBarrier(radianceCubeMap, RHI::GPUResourceState::ShaderResource, RHI::GPUResourceState::ShaderResourceCompute);
     for (uint32_t faceIndex = 0; faceIndex < 6; faceIndex++) {
@@ -441,9 +450,13 @@ bool IBLBaker::DispatchGenerateLDMip(RHI::CommandList *commandList, const RHI::T
     RHI::renderer->SetTexture(commandList, 0, true, outputCubeMap, outputMipUAV);
     RHI::renderer->SetConstants(commandList, 0, &params, sizeof(params), 0);
 
-    const uint32_t threadGroupCountX = BE1::DivCeil(outputViewInfo.width, IBLIntegrationBlockSizeX);
-    const uint32_t threadGroupCountY = BE1::DivCeil(outputViewInfo.height, IBLIntegrationBlockSizeY);
-    RHI::renderer->Dispatch(commandList, threadGroupCountX, threadGroupCountY, 6);
+    if (useWaveReduction) {
+        RHI::renderer->Dispatch(commandList, outputViewInfo.width, outputViewInfo.height, 6);
+    } else {
+        const uint32_t threadGroupCountX = BE1::DivCeil(outputViewInfo.width, IBLIntegrationBlockSizeX);
+        const uint32_t threadGroupCountY = BE1::DivCeil(outputViewInfo.height, IBLIntegrationBlockSizeY);
+        RHI::renderer->Dispatch(commandList, threadGroupCountX, threadGroupCountY, 6);
+    }
 
     RHI::GPUBarrier endBarriers[1 + 6];
     endBarriers[0] = RHI::Renderer::MakeTextureBarrier(radianceCubeMap, RHI::GPUResourceState::ShaderResourceCompute, RHI::GPUResourceState::ShaderResource);

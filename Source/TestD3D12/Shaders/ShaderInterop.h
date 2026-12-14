@@ -117,10 +117,11 @@ struct GenLDSumGGXParams {
     uint radianceCubeMapSize;
     float roughness;
     float minRadianceMipLevel;
+    uint sampleCount;
 };
 
 #ifdef __cplusplus
-static_assert(sizeof(GenLDSumGGXParams) == 12, "GenLDSumGGXParams must match the HLSL root constants");
+static_assert(sizeof(GenLDSumGGXParams) == 16, "GenLDSumGGXParams must match the HLSL root constants");
 #endif
 
 struct GenLDSumPhongSpecularParams {
