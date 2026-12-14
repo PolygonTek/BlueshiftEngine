@@ -84,10 +84,35 @@ static bool BakeProbeRadianceSH(RHI::CommandList *commandList, const RHI::Textur
     return true;
 }
 
-bool ProbeBakeJob::Execute(RHI::CommandList *commandList) {
+static bool BakeSpecularMips(RHI::CommandList *commandList, const RHI::Texture *radiance, RHI::Texture *specular, ProbeBakeJob::Slice slice) {
+    const uint32_t firstMip = slice == ProbeBakeJob::Slice::RemainingMips ? 1 : 0;
+    const uint32_t endMip = slice == ProbeBakeJob::Slice::Base ? 1 : specular->GetMipLevelCount();
+
+    for (uint32_t mipLevel = firstMip; mipLevel < endMip; ++mipLevel) {
+        const RHI::ViewID uav = RHI::renderer->CreateView(specular, RHI::ViewType::UAV, RHI::Format::Auto, 0, 6, mipLevel, 1);
+        if (!uav.IsValid()) {
+            return false;
+        }
+
+        if (!renderSystem->GetIBLBaker().GenerateLDSumGGXMip(commandList, radiance, specular, uav, mipLevel)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool ProbeBakeJob::Execute(RHI::CommandList *commandList, Slice slice) {
     PROFILER_CPU_SCOPED_EVENT("ProbeBakeJob::Execute");
 
     assert(!renderSystem->IsUsingRenderThread() || RenderSystem::IsInRenderThread());
+
+    // RemainingMips 단계라면 Base 단계에서 생성한 specular cubemap 에 나머지 mip 만 채운다.
+    if (slice == Slice::RemainingMips) {
+        if (!specularPrefilteredCubeMap) {
+            return false;
+        }
+        return BakeSpecularMips(commandList, desc.radianceCubeMap->GetRHITexture(), specularPrefilteredCubeMap->GetRHITexture(), slice);
+    }
 
     diffuseIrradianceCubeMap.reset();
     specularPrefilteredCubeMap.reset();
@@ -156,17 +181,7 @@ bool ProbeBakeJob::Execute(RHI::CommandList *commandList) {
             return false;
         }
 
-        const uint32_t specularMipLevelCount = specularRHITexture->GetMipLevelCount();
-        RHI::ViewID *specularMipUAVs = static_cast<RHI::ViewID *>(_alloca(sizeof(RHI::ViewID) * specularMipLevelCount));
-        for (uint32_t mipLevel = 0; mipLevel < specularMipLevelCount; ++mipLevel) {
-            specularMipUAVs[mipLevel] = RHI::renderer->CreateView(specularRHITexture, RHI::ViewType::UAV, RHI::Format::Auto, 0, specularRHITexture->GetArraySize(), mipLevel, 1);
-            if (!specularMipUAVs[mipLevel].IsValid()) {
-                BE_WARNLOG("ProbeBakeJob::Execute: failed to create specular cubemap mip views\n");
-                return false;
-            }
-        }
-
-        if (!renderSystem->GetIBLBaker().GenerateLDSumGGX(commandList, radianceRHITexture, specularRHITexture, specularMipUAVs)) {
+        if (!BakeSpecularMips(commandList, radianceRHITexture, specularRHITexture, slice)) {
             BE_WARNLOG("ProbeBakeJob::Execute: failed to generate the specular prefiltered cubemap\n");
             return false;
         }

@@ -18,27 +18,31 @@
 #include "Render/RenderSystem.h"
 #include "Render/Texture/Texture.h"
 
-ProbeBakeRenderWork::ProbeBakeRenderWork(uint64_t bakeSerial, ProbeBakeJob::Desc &&jobDesc, bool generateRadianceMipChain)
-    : bakeSerial(bakeSerial), bakeJob(std::move(jobDesc)), generateRadianceMipChain(generateRadianceMipChain) {
+ProbeBakeRenderWork::ProbeBakeRenderWork(const SharedPtr<ProbeBakeJob> &bakeJob, ProbeBakeJob::Slice slice, bool generateRadianceMipChain)
+    : bakeJob(bakeJob), slice(slice), generateRadianceMipChain(generateRadianceMipChain) {
 }
 
 bool ProbeBakeRenderWork::IsReadyToAttach() const {
-    const SharedPtr<Texture> &radianceCubeMap = bakeJob.GetRadianceCubeMap();
+    if (bakeJob->IsCancelled()) {
+        // 취소된 작업은 리소스가 준비되기를 기다리지 않고 큐에서 소진한다.
+        return true;
+    }
+
+    const SharedPtr<Texture> &radianceCubeMap = bakeJob->GetRadianceCubeMap();
     return radianceCubeMap && radianceCubeMap->IsReadyForRendering();
 }
 
 bool ProbeBakeRenderWork::RecordCommands(RHI::FrameThreadData *frameThreadData, RHI::CommandList *commandList) {
     assert(!renderSystem->IsUsingRenderThread() || RenderSystem::IsInRenderThread());
 
-    const SharedPtr<Texture> &radianceCubeMap = bakeJob.GetRadianceCubeMap();
-    RHI::Texture *radianceRHITexture = radianceCubeMap ? radianceCubeMap->GetRHITexture() : nullptr;
-
-    if (!radianceRHITexture || radianceRHITexture->GetStatus() != RHI::GPUResourceStatus::Ready) {
-        BE_WARNLOG("ProbeBakeRenderWork::RecordCommands: radiance cubemap is not ready\n");
+    if (bakeJob->IsCancelled()) {
         return false;
     }
 
     if (generateRadianceMipChain) {
+        RHI::Texture *radianceRHITexture = bakeJob->GetRadianceCubeMap()->GetReadyRHITexture();
+        assert(radianceRHITexture);
+
         const uint32_t mipLevelCount = radianceRHITexture->GetMipLevelCount();
         RHI::ViewID *mipSRVs = static_cast<RHI::ViewID *>(_alloca(sizeof(RHI::ViewID) * mipLevelCount));
         RHI::ViewID *mipUAVs = static_cast<RHI::ViewID *>(_alloca(sizeof(RHI::ViewID) * mipLevelCount));
@@ -49,6 +53,7 @@ bool ProbeBakeRenderWork::RecordCommands(RHI::FrameThreadData *frameThreadData, 
 
             if (!mipSRVs[mipLevel].IsValid() || !mipUAVs[mipLevel].IsValid()) {
                 BE_WARNLOG("ProbeBakeRenderWork::RecordCommands: failed to create radiance cubemap mip views\n");
+                bakeJob->Cancel();
                 return false;
             }
         }
@@ -57,9 +62,19 @@ bool ProbeBakeRenderWork::RecordCommands(RHI::FrameThreadData *frameThreadData, 
         RHI::renderer->GenerateMipChain(commandList, radianceRHITexture, mipSRVs, mipUAVs, false);
     }
 
-    return bakeJob.Execute(commandList);
+    if (!bakeJob->Execute(commandList, slice)) {
+        bakeJob->Cancel();
+        return false;
+    }
+    return true;
 }
 
 void ProbeBakeRenderWork::OnCompleted(bool commandListSubmitted) {
-    renderSystem->GetProbeBakeSystem().CompleteBake(bakeSerial, commandListSubmitted, bakeJob.GetDiffuseIrradianceCubeMap(), bakeJob.GetSpecularPrefilteredCubeMap(), bakeJob.GetRadianceSHCoefficients());
+    // Base 완료 시점에는 렌더 스레드가 나머지 specular mip 을 기록 중일 수 있다.
+    if (!commandListSubmitted) {
+        bakeJob->Cancel();
+    } else if (slice == ProbeBakeJob::Slice::Base) {
+        return;
+    }
+    renderSystem->GetProbeBakeSystem().CompleteBake(*bakeJob, commandListSubmitted);
 }

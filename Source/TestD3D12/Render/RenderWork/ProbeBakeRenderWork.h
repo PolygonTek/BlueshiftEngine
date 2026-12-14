@@ -17,9 +17,19 @@
 #include "Render/ProbeBakeJob.h"
 #include "RenderWork.h"
 
+/*
+---------------------------------------------------------------------------------------------------
+
+    Probe Bake Render Work
+
+    Probe 베이크의 한 단계 (ProbeBakeJob::Slice) 에 필요한 GPU 명령을 기록하고 완료 결과를 처리한다.
+
+---------------------------------------------------------------------------------------------------
+*/
+
 class ProbeBakeRenderWork : public RenderWork {
 public:
-    ProbeBakeRenderWork(uint64_t bakeSerial, ProbeBakeJob::Desc &&jobDesc, bool generateRadianceMipChain);
+    ProbeBakeRenderWork(const SharedPtr<ProbeBakeJob> &bakeJob, ProbeBakeJob::Slice slice, bool generateRadianceMipChain);
 
     virtual const char *            GetDebugName() const override { return "ProbeBakeRenderWork"; }
     virtual bool                    IsReadyToAttach() const override;
@@ -27,7 +37,7 @@ public:
     virtual void                    OnCompleted(bool commandListSubmitted) override;
 
 private:
-    uint64_t                        bakeSerial = 0;
-    ProbeBakeJob                    bakeJob;
+    SharedPtr<ProbeBakeJob>         bakeJob;
+    ProbeBakeJob::Slice             slice;
     bool                            generateRadianceMipChain = false;
 };

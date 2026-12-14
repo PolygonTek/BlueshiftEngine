@@ -249,6 +249,8 @@ private:
     void                        AddMeshes(RenderFrame *frame, const RenderCamera *renderCamera, FrameCamera *frameCamera);
     void                        AddTextMeshes(RenderFrame *frame, const RenderCamera *renderCamera, FrameCamera *frameCamera);
     bool                        IsSkyAtmosphereEnabled() const { return hasSkyAtmosphere && skyAtmosphere.GetDesc().enabled; }
+    void                        OnSkyLightingChanged();
+    bool                        MarkEnvironmentLightForRegeneration(bool force);
     void                        UpdateAtmosphereLUTSettings(const AtmosphereLUTSettings &settings);
     SkyState                    GetSkyState() const;
     SkyState                    GetSkyAtmosphereState() const;

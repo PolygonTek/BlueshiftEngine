@@ -26,13 +26,19 @@ namespace RHI {
 
     Probe Bake Job
 
-    입력 radiance cubemap 에서 probe cubemap 과 원본 radiance SH 계수를 생성한다.
+    입력 radiance cubemap 으로 probe cubemap (diffuse irradiance 와 specular prefiltered) 과 원본 radiance SH 계수를 생성한다.
 
 ---------------------------------------------------------------------------------------------------
 */
 
 class ProbeBakeJob {
 public:
+    enum class Slice : uint8_t {
+        Full,                       ///< Radiance SH, diffuse irradiance, specular mip 0 부터 마지막 mip 까지
+        Base,                       ///< Radiance SH, diffuse irradiance, specular mip 0
+        RemainingMips               ///< Specular mip 1 부터 마지막 mip 까지
+    };
+
     enum class OutputFlag : uint8_t {
         None                        = 0,
         DiffuseIrradiance           = BIT(0),
@@ -54,7 +60,11 @@ public:
     ProbeBakeJob() = default;
     explicit ProbeBakeJob(Desc &&desc) : desc(std::move(desc)) {}
 
-    bool                            Execute(RHI::CommandList *commandList);
+    bool                            Execute(RHI::CommandList *commandList, Slice slice = Slice::Full);
+
+    void                            Cancel() { cancelled.store(true, std::memory_order_relaxed); }
+
+    bool                            IsCancelled() const { return cancelled.load(std::memory_order_relaxed); }
 
                                     // 입력 radiance cubemap 을 리턴
     const SharedPtr<Texture> &      GetRadianceCubeMap() const { return desc.radianceCubeMap; }
@@ -67,11 +77,12 @@ public:
 
                                     // 원본 radiance 의 3-band RGB SH 계수 9개를 float4 로 저장한 버퍼를 리턴한다.
                                     // Primary SRV 는 셰이딩용 Buffer<float4>, Primary UAV 는 베이크용 structured view 이다.
-                                    // 성공한 Execute 이후 버퍼 상태는 ShaderResource 이다.
+                                    // Full 또는 Base 실행 이후 버퍼 상태는 ShaderResource 이다.
     const SharedPtr<RHI::Buffer> &  GetRadianceSHCoefficients() const { return radianceSHCoefficients; }
 
 private:
     Desc                            desc;
+    std::atomic<bool>               cancelled { false };
     SharedPtr<Texture>              diffuseIrradianceCubeMap;
     SharedPtr<Texture>              specularPrefilteredCubeMap;
     SharedPtr<RHI::Buffer>          radianceSHCoefficients;

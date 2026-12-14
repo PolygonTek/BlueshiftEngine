@@ -135,7 +135,7 @@ void RenderWorld::ClearScene(ClearFlag clearFlags) {
     }
 
     if (skyChanged) {
-        RequestEnvironmentLightCubemapRegeneration(false);
+        OnSkyLightingChanged();
     }
 }
 
@@ -162,7 +162,7 @@ void RenderWorld::UpdateAtmosphereLUTSettings(const AtmosphereLUTSettings &newSe
     if (skyChanged) {
         skyAtmosphere.AdvanceRevision();
 
-        RequestEnvironmentLightCubemapRegeneration(false);
+        OnSkyLightingChanged();
     }
 }
 
@@ -183,7 +183,7 @@ bool RenderWorld::AddSkyAtmosphere(const SkyAtmosphere::Desc &desc) {
     hasSkyAtmosphere = true;
 
     if (desc.enabled) {
-        RequestEnvironmentLightCubemapRegeneration(false);
+        OnSkyLightingChanged();
     }
     return true;
 }
@@ -208,7 +208,7 @@ bool RenderWorld::UpdateSkyAtmosphere(const SkyAtmosphere::Desc &desc) {
     }
 
     if (skyChanged) {
-        RequestEnvironmentLightCubemapRegeneration(false);
+        OnSkyLightingChanged();
     }
 
     return true;
@@ -227,7 +227,7 @@ void RenderWorld::RemoveSkyAtmosphere() {
     hasSkyAtmosphere = false;
 
     if (wasEnabled) {
-        RequestEnvironmentLightCubemapRegeneration(false);
+        OnSkyLightingChanged();
     }
 }
 
@@ -441,7 +441,7 @@ int RenderWorld::AddRenderLight(const RenderLight::Desc &desc) {
     }
 
     if (IsSkyAtmosphereEnabled() && renderLight->GetAtmosphereRole() != RenderLight::AtmosphereRole::None) {
-        RequestEnvironmentLightCubemapRegeneration(false);
+        OnSkyLightingChanged();
     }
     return index;
 }
@@ -514,7 +514,7 @@ void RenderWorld::UpdateRenderLight(int index, const RenderLight::Desc &desc, Re
     if (roleChanged ||
         previousDirection != renderLight->desc.axis[0] ||
         previousIntensityRGB != renderLight->intensityRGB) {
-        RequestEnvironmentLightCubemapRegeneration(false);
+        OnSkyLightingChanged();
     }
 }
 
@@ -540,7 +540,7 @@ void RenderWorld::UpdateRenderLightTransform(int index, const BE1::Vec3 &origin,
         renderLight->UpdateTransform(origin, axis);
 
         if (skyDirectionChanged) {
-            RequestEnvironmentLightCubemapRegeneration(false);
+            OnSkyLightingChanged();
         }
     }
 }
@@ -565,7 +565,7 @@ void RenderWorld::UpdateRenderLightShape(int index, RenderLight::Type type, floa
     renderLight->UpdateShape(type, range, zNear, innerConeAngle, outerConeAngle);
 
     if (skyChanged) {
-        RequestEnvironmentLightCubemapRegeneration(false);
+        OnSkyLightingChanged();
     }
 }
 
@@ -587,7 +587,7 @@ void RenderWorld::UpdateRenderLightLighting(int index, const BE1::Color3 &linear
     const bool skyChanged = previousIntensityRGB != renderLight->intensityRGB;
 
     if (skyChanged) {
-        RequestEnvironmentLightCubemapRegeneration(false);
+        OnSkyLightingChanged();
     }
 }
 
@@ -621,7 +621,7 @@ void RenderWorld::RemoveRenderLight(int index) {
     renderLights[index] = nullptr;
 
     if (wasAtmosphereLight) {
-        RequestEnvironmentLightCubemapRegeneration(false);
+        OnSkyLightingChanged();
     }
 }
 
@@ -638,7 +638,7 @@ bool RenderWorld::AddEnvironmentLight(const EnvironmentLight::Desc &desc) {
     hasEnvironmentLight = true;
 
     if (desc.enabled && !desc.radianceCubeMap) {
-        renderSystem->GetProbeBakeSystem().ScheduleEnvironmentLightProbeBake(this);
+        renderSystem->GetProbeBakeSystem().ScheduleEnvironmentLightProbeBake(this, ProbeBakeSystem::BakeMode::Full);
     }
     return true;
 }
@@ -664,7 +664,7 @@ void RenderWorld::UpdateEnvironmentLight(const EnvironmentLight::Desc &desc) {
 
     // 환경광이 활성화되었고, 외부 큐브맵이 없으며, 입력이 변경되어 베이크가 필요하다면 예약한다.
     if (desc.enabled && !desc.radianceCubeMap && (radianceCubeMapChanged || !wasEnabled) && envLight.NeedsRegeneration()) {
-        renderSystem->GetProbeBakeSystem().ScheduleEnvironmentLightProbeBake(this);
+        renderSystem->GetProbeBakeSystem().ScheduleEnvironmentLightProbeBake(this, ProbeBakeSystem::BakeMode::Full);
     }
 }
 
@@ -685,7 +685,7 @@ bool RenderWorld::SetEnvironmentLightBakedCubeMaps(const SharedPtr<Texture> &dif
     return true;
 }
 
-void RenderWorld::RequestEnvironmentLightCubemapRegeneration(bool force) {
+bool RenderWorld::MarkEnvironmentLightForRegeneration(bool force) {
     assert(BE1::Engine::IsInMainThread());
     assert(!frameActive);
 
@@ -693,21 +693,29 @@ void RenderWorld::RequestEnvironmentLightCubemapRegeneration(bool force) {
         if (force) {
             BE_WARNLOG("RenderWorld::RequestEnvironmentLightCubemapRegeneration: no environment light has been added\n");
         }
-        return;
+        return false;
     }
 
     const EnvironmentLight::Desc &desc = envLight.GetDesc();
     if (!force && desc.radianceCubeMap) {
-        return;
+        return false;
     }
 
     // 환경광이 비활성화되어도 입력 변경은 기록하고, 자동 베이크는 활성화 상태에서만 예약한다.
     envLight.MarkRegenerationNeeded();
-    if (!force && !desc.enabled) {
-        return;
-    }
+    return force || desc.enabled;
+}
 
-    renderSystem->GetProbeBakeSystem().ScheduleEnvironmentLightProbeBake(this);
+void RenderWorld::OnSkyLightingChanged() {
+    if (MarkEnvironmentLightForRegeneration(false)) {
+        renderSystem->GetProbeBakeSystem().ScheduleEnvironmentLightProbeBake(this, ProbeBakeSystem::BakeMode::TimeSliced);
+    }
+}
+
+void RenderWorld::RequestEnvironmentLightCubemapRegeneration(bool force) {
+    if (MarkEnvironmentLightForRegeneration(force)) {
+        renderSystem->GetProbeBakeSystem().ScheduleEnvironmentLightProbeBake(this, ProbeBakeSystem::BakeMode::Full);
+    }
 }
 
 void RenderWorld::RemoveEnvironmentLight() {

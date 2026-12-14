@@ -25,9 +25,9 @@ class ProbeBakeRenderWork;
 
     Probe Bake System
 
-    프로브 베이크 요청을 스케줄링한다. 디스플레이 프레임 전에는 필요한 radiance cubemap 을
-    캡처하고, mip 생성과 필터링은 RenderWorkQueue 에 제출한다. RenderWorld 객체는 지속적인
-    프로브 상태와 생성된 cubemap 및 원본 radiance SH 계수를 보관한다.
+    Full 은 한 번에 처리하고, TimeSliced 는 Capture, Base, 나머지 specular mip 을 프레임별로 처리한다.
+    외부 radiance cubemap 은 캡처를 생략한다.
+    RenderWorld 는 베이크가 끝날 때까지 기존 cubemap 과 원본 radiance SH 계수를 유지한다.
 
 ---------------------------------------------------------------------------------------------------
 */
@@ -36,25 +36,38 @@ class ProbeBakeSystem {
     friend class ProbeBakeRenderWork;
 
 public:
+    enum class BakeMode : uint8_t {
+        Full,
+        TimeSliced
+    };
+
     void                            Init();
     void                            Shutdown();
 
-    void                            ScheduleEnvironmentLightProbeBake(RenderWorld *renderWorld);
+    void                            ScheduleEnvironmentLightProbeBake(RenderWorld *renderWorld, BakeMode bakeMode);
     void                            CancelEnvironmentLightProbeBake(RenderWorld *renderWorld);
 
     void                            Prepare(RenderContext *renderContext);
 
 private:
+    enum class BakeStage : uint8_t {
+        Captured,
+        BaseSubmitted,
+        AwaitingCompletion
+    };
+
     struct EnvironmentLightBakeRequest {
         RenderWorld *               renderWorld = nullptr;
         uint64_t                    bakeInputRevision = 0;
+        BakeMode                    bakeMode = BakeMode::Full;
     };
 
-    void                            CompleteBake(uint64_t bakeSerial, bool succeeded, const SharedPtr<Texture> &diffuseCubeMap, const SharedPtr<Texture> &specularCubeMap, const SharedPtr<RHI::Buffer> &radianceSHCoefficients);
-    void                            ApplyEnvironmentLightBakeResult(const EnvironmentLightBakeRequest &request, bool succeeded, const SharedPtr<Texture> &diffuseCubeMap, const SharedPtr<Texture> &specularCubeMap, const SharedPtr<RHI::Buffer> &radianceSHCoefficients);
+    void                            EnqueueBakeSlice(ProbeBakeJob::Slice slice, bool generateRadianceMipChain);
+    void                            CompleteBake(const ProbeBakeJob &job, bool succeeded);
+    void                            ApplyEnvironmentLightBakeResult(const EnvironmentLightBakeRequest &request, const ProbeBakeJob *result);
 
     BE1::Array<EnvironmentLightBakeRequest> envLightRequests;
     EnvironmentLightBakeRequest     activeEnvironmentLightRequest;
-    uint64_t                        nextBakeSerial = 0;
-    uint64_t                        activeBakeSerial = 0;
+    SharedPtr<ProbeBakeJob>         activeBakeJob;
+    BakeStage                       bakeStage = BakeStage::AwaitingCompletion;
 };
