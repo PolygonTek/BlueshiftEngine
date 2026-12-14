@@ -21,6 +21,15 @@
 #include "Frontend/RenderWorld.h"
 #include "Texture/Texture.h"
 
+static constexpr RHI::CubemapFace CubeFaces[6] = {
+    RHI::CubemapFace::PositiveX,
+    RHI::CubemapFace::NegativeX,
+    RHI::CubemapFace::PositiveY,
+    RHI::CubemapFace::NegativeY,
+    RHI::CubemapFace::PositiveZ,
+    RHI::CubemapFace::NegativeZ
+};
+
 static void SetupCameraDesc(RenderCamera::Desc &cameraDesc, uint32_t layerMask, bool staticOnly, bool colorClear, const BE1::Color4 &clearColor,
     const BE1::Vec3 &origin, const BE1::Mat3 &axis, float fovX, float fovY, float zNear, float zFar, uint32_t width, uint32_t height, RHI::Texture *outputTexture, RHI::ViewID outputViewID) {
     cameraDesc.flags = RenderCamera::Flag::SkipDebugDraw | RenderCamera::Flag::SkipPostProcess | RenderCamera::Flag::DisableTemporalHistory | RenderCamera::Flag::DisableHiZCulling | RenderCamera::Flag::DisableAsyncPSOBuild;
@@ -107,16 +116,58 @@ static bool CreateIBLCubemapTexture(int size, bool useHDR, bool renderTarget, bo
     return true;
 }
 
-static bool CreateTextureMipViews(RHI::Texture *texture, RHI::ViewType viewType, RHI::ViewID *outViewIDs) {
-    const uint32_t mipLevelCount = texture->GetMipLevelCount();
+static bool RecordEnvCubeFaces(RenderWorld *renderWorld, RenderCamera &renderCamera, uint32_t layerMask, bool staticOnly, bool applySkyboxLighting, bool includeAtmosphereLightDisks, bool colorClear, const BE1::Color4 &clearColor,
+    const BE1::Vec3 &origin, float zNear, float zFar, RHI::Texture *targetRHITexture, const RHI::CubemapFace *faces, uint32_t faceCount, const RHI::ViewID *faceViewIDs) {
+    const uint32_t faceSize = targetRHITexture->GetWidth();
 
-    for (uint32_t mipLevel = 0; mipLevel < mipLevelCount; ++mipLevel) {
-        outViewIDs[mipLevel] = RHI::renderer->CreateView(texture, viewType, RHI::Format::Auto, 0, texture->GetArraySize(), mipLevel, 1);
-        if (!outViewIDs[mipLevel].IsValid()) {
+    for (uint32_t faceIndex = 0; faceIndex < faceCount; ++faceIndex) {
+        BE1::Mat3 axis;
+        CubeMapFaceToViewAxis(faces[faceIndex], axis);
+
+        RenderCamera::Desc cameraDesc;
+        SetupCameraDesc(cameraDesc, layerMask, staticOnly, colorClear, clearColor, origin, axis, 90.0f, 90.0f, zNear, zFar, faceSize, faceSize, targetRHITexture, faceViewIDs[faceIndex]);
+
+        if (!applySkyboxLighting) {
+            cameraDesc.flags |= RenderCamera::Flag::SkipSkyboxLighting | RenderCamera::Flag::DisableHeightFog | RenderCamera::Flag::DisableVolumetricFog;
+        }
+
+        if (!includeAtmosphereLightDisks) {
+            cameraDesc.flags |= RenderCamera::Flag::SkipAtmosphereLightDisks;
+        }
+
+        // Cubemap 렌더링과 샘플링 모두 EngineAxis (오른손 좌표계) 를 사용한다.
+        // 다만 카메라 출력과 cubemap face 의 세로축 방향이 반대이므로, cubemap face 에 저장할 때 최종 blit 의 Y를 반전시킨다.
+        cameraDesc.flags |= RenderCamera::Flag::FlipOutputTextureY;
+
+        renderCamera.Update(cameraDesc);
+
+        if (!renderWorld->RenderScene(&renderCamera)) {
             return false;
         }
     }
+
     return true;
+}
+
+bool RenderCapture::RecordSkyCubemap(RenderWorld *renderWorld, RenderCamera &renderCamera, const SharedPtr<Texture> &targetCubeTexture) {
+    assert(BE1::Engine::IsInMainThread());
+    assert(RenderContext::activeContext);
+
+    RHI::Texture *targetRHITexture = targetCubeTexture ? targetCubeTexture->GetReadyRHITexture() : nullptr;
+    RHI::ViewID faceViewIDs[COUNT_OF(CubeFaces)];
+    if (!RHI::renderer->GetOrCreateCubeFaceViews(targetRHITexture, RHI::ViewType::RTV, CubeFaces, COUNT_OF(CubeFaces), faceViewIDs)) {
+        BE_WARNLOG("RenderCapture::RecordSkyCubemap: failed to prepare cubemap face render target views\n");
+        return false;
+    }
+
+    // 베이크를 취소하더라도 기록한 프레임이 끝날 때까지 출력 텍스처를 유지한다.
+    RenderContext::activeContext->GetCurrentFrontendFrame()->RetainTexture(targetCubeTexture);
+
+    // 하늘이 없으면 렌더 타겟의 기본색이 환경광에 섞이지 않도록 검은색으로 지운다.
+    const bool colorClear = renderWorld->GetSkyState() == RenderWorld::SkyState::None;
+
+    // 태양/달 원반은 베이크에서 제외한다.
+    return RecordEnvCubeFaces(renderWorld, renderCamera, 0, true, false, false, colorClear, BE1::Color4::black, BE1::Vec3::origin, BE1::CmToUnit(5.0f), BE1::MeterToUnit(100.0f), targetRHITexture, CubeFaces, COUNT_OF(CubeFaces), faceViewIDs);
 }
 
 bool RenderCapture::RenderSceneToTexture(RenderContext *renderContext, RenderWorld *renderWorld, uint32_t layerMask, bool colorClear, const BE1::Color4 &clearColor,
@@ -233,95 +284,30 @@ static bool RenderEnvCubeFacesToTexture(RenderContext *renderContext, RenderWorl
     }
 
     RHI::Texture *targetRHITexture = targetCubeTexture->GetRHITexture();
-    if (!targetRHITexture || targetRHITexture->type != RHI::TextureType::TextureCube || targetRHITexture->GetArraySize() != 6 || targetRHITexture->GetWidth() == 0 || targetRHITexture->GetWidth() != targetRHITexture->GetHeight()) {
-        BE_WARNLOG("%s: target texture is not a valid cubemap render target\n", captureName);
-        return false;
-    }
-
-    // 캡처할 cubemap face 별 RTV 를 준비한다.
     RHI::ViewID faceViewIDs[6];
-    for (uint32_t index = 0; index < faceCount; ++index) {
-        const uint32_t faceIndex = static_cast<uint32_t>(faces[index]);
-        if (faceIndex >= 6) {
-            BE_WARNLOG("%s: invalid cubemap face\n", captureName);
-            return false;
-        }
-
-        faceViewIDs[index] = RHI::ViewID::InvalidID;
-
-        const uint32_t viewCount = targetRHITexture->GetViewCount(RHI::ViewType::RTV);
-        for (uint32_t viewIndex = 0; viewIndex < viewCount; ++viewIndex) {
-            const RHI::ViewID viewID = targetRHITexture->GetViewID(RHI::ViewType::RTV, viewIndex);
-            RHI::TextureViewInfo viewInfo;
-            if (targetRHITexture->GetViewInfo(RHI::ViewType::RTV, viewID, viewInfo) &&
-                viewInfo.firstSlice == faceIndex && viewInfo.sliceCount == 1 && viewInfo.firstMipLevel == 0 && viewInfo.mipCount == 1) {
-                faceViewIDs[index] = viewID;
-                break;
-            }
-        }
-
-        if (!faceViewIDs[index].IsValid()) {
-            faceViewIDs[index] = RHI::renderer->CreateView(targetRHITexture, RHI::ViewType::RTV, RHI::Format::Auto, faceIndex, 1, 0, 1);
-        }
-
-        if (!faceViewIDs[index].IsValid()) {
-            BE_WARNLOG("%s: failed to create a cubemap face render target view\n", captureName);
-            return false;
-        }
+    if (!RHI::renderer->GetOrCreateCubeFaceViews(targetRHITexture, RHI::ViewType::RTV, faces, faceCount, faceViewIDs)) {
+        BE_WARNLOG("%s: failed to prepare cubemap face render target views\n", captureName);
+        return false;
     }
 
     if (!BeginRenderFrame(renderContext, renderWorld, targetCubeTexture, captureName)) {
         return false;
     }
 
-    const uint32_t faceSize = targetRHITexture->GetWidth();
     RenderCamera renderCamera;
-
-    for (uint32_t faceIndex = 0; faceIndex < faceCount; ++faceIndex) {
-        BE1::Mat3 axis;
-        CubeMapFaceToViewAxis(faces[faceIndex], axis);
-
-        RenderCamera::Desc cameraDesc;
-        SetupCameraDesc(cameraDesc, layerMask, staticOnly, colorClear, clearColor, origin, axis, 90.0f, 90.0f, zNear, zFar, faceSize, faceSize, targetRHITexture, faceViewIDs[faceIndex]);
-
-        if (!applySkyboxLighting) {
-            cameraDesc.flags |= RenderCamera::Flag::SkipSkyboxLighting | RenderCamera::Flag::DisableHeightFog | RenderCamera::Flag::DisableVolumetricFog;
-        }
-
-        if (!includeAtmosphereLightDisks) {
-            cameraDesc.flags |= RenderCamera::Flag::SkipAtmosphereLightDisks;
-        }
-
-        // Cubemap 렌더링과 샘플링 모두 EngineAxis (오른손 좌표계) 를 사용한다.
-        // 다만 카메라 출력과 cubemap face 의 세로축 방향이 반대이므로, cubemap face 에 저장할 때 최종 blit 의 Y를 반전시킨다.
-        cameraDesc.flags |= RenderCamera::Flag::FlipOutputTextureY;
-
-        renderCamera.Update(cameraDesc);
-
-        renderWorld->RenderScene(&renderCamera);
-    }
-
+    const bool captured = RecordEnvCubeFaces(renderWorld, renderCamera, layerMask, staticOnly, applySkyboxLighting, includeAtmosphereLightDisks, colorClear, clearColor, origin, zNear, zFar, targetRHITexture, faces, faceCount, faceViewIDs);
     EndRenderFrame(renderContext, renderWorld, waitForCompletion);
-    return true;
+    return captured;
 }
 
-bool RenderCapture::RenderEnvCubeFaceToTexture(RenderContext *renderContext, RenderWorld *renderWorld, uint32_t layerMask, bool staticOnly, bool applySkyboxLighting, bool includeAtmosphereDisks, bool colorClear, const BE1::Color4 &clearColor,
-    const BE1::Vec3 &origin, float zNear, float zFar, const SharedPtr<Texture> &targetCubeTexture, RHI::CubemapFace face, bool waitForCompletion) {
+bool RenderCapture::RenderEnvCubeFaceToTexture(RenderContext *renderContext, RenderWorld *renderWorld, uint32_t layerMask, bool staticOnly, bool applySkyboxLighting, bool includeAtmosphereDisks,
+    bool colorClear, const BE1::Color4 &clearColor, const BE1::Vec3 &origin, float zNear, float zFar, const SharedPtr<Texture> &targetCubeTexture, RHI::CubemapFace face, bool waitForCompletion) {
     return RenderEnvCubeFacesToTexture(renderContext, renderWorld, layerMask, staticOnly, applySkyboxLighting, includeAtmosphereDisks, colorClear, clearColor, origin, zNear, zFar, targetCubeTexture, &face, 1, waitForCompletion, "RenderCapture::RenderEnvCubeFaceToTexture");
 }
 
-bool RenderCapture::RenderEnvCubeToTexture(RenderContext *renderContext, RenderWorld *renderWorld, uint32_t layerMask, bool staticOnly, bool applySkyboxLighting, bool includeAtmosphereDisks, bool colorClear, const BE1::Color4 &clearColor,
-    const BE1::Vec3 &origin, float zNear, float zFar, const SharedPtr<Texture> &targetCubeTexture, bool waitForCompletion) {
-    static constexpr RHI::CubemapFace Faces[6] = {
-        RHI::CubemapFace::PositiveX,
-        RHI::CubemapFace::NegativeX,
-        RHI::CubemapFace::PositiveY,
-        RHI::CubemapFace::NegativeY,
-        RHI::CubemapFace::PositiveZ,
-        RHI::CubemapFace::NegativeZ
-    };
-
-    return RenderEnvCubeFacesToTexture(renderContext, renderWorld, layerMask, staticOnly, applySkyboxLighting, includeAtmosphereDisks, colorClear, clearColor, origin, zNear, zFar, targetCubeTexture, Faces, 6, waitForCompletion, "RenderCapture::RenderEnvCubeToTexture");
+bool RenderCapture::RenderEnvCubeToTexture(RenderContext *renderContext, RenderWorld *renderWorld, uint32_t layerMask, bool staticOnly, bool applySkyboxLighting, bool includeAtmosphereDisks,
+    bool colorClear, const BE1::Color4 &clearColor, const BE1::Vec3 &origin, float zNear, float zFar, const SharedPtr<Texture> &targetCubeTexture, bool waitForCompletion) {
+    return RenderEnvCubeFacesToTexture(renderContext, renderWorld, layerMask, staticOnly, applySkyboxLighting, includeAtmosphereDisks, colorClear, clearColor, origin, zNear, zFar, targetCubeTexture, CubeFaces, COUNT_OF(CubeFaces), waitForCompletion, "RenderCapture::RenderEnvCubeToTexture");
 }
 
 bool RenderCapture::CaptureEnvCubeToImage(RenderContext *renderContext, RenderWorld *renderWorld, uint32_t layerMask, bool staticOnly, bool colorClear, const BE1::Color4 &clearColor,
@@ -505,9 +491,9 @@ bool RenderCapture::CaptureSpecularPrefilteredEnvCubeToImage(RenderContext *rend
     RHI::ViewID *radianceMipUAVs = static_cast<RHI::ViewID *>(_alloca(sizeof(RHI::ViewID) * radianceMipLevelCount));
     RHI::ViewID *outputMipUAVs = static_cast<RHI::ViewID *>(_alloca(sizeof(RHI::ViewID) * outputMipLevelCount));
 
-    if (!CreateTextureMipViews(radianceRHITexture, RHI::ViewType::SRV, radianceMipSRVs) ||
-        !CreateTextureMipViews(radianceRHITexture, RHI::ViewType::UAV, radianceMipUAVs) ||
-        !CreateTextureMipViews(outputRHITexture, RHI::ViewType::UAV, outputMipUAVs)) {
+    if (!RHI::renderer->CreateTextureMipViews(radianceRHITexture, RHI::ViewType::SRV, radianceMipSRVs) ||
+        !RHI::renderer->CreateTextureMipViews(radianceRHITexture, RHI::ViewType::UAV, radianceMipUAVs) ||
+        !RHI::renderer->CreateTextureMipViews(outputRHITexture, RHI::ViewType::UAV, outputMipUAVs)) {
         BE_WARNLOG("RenderCapture::CaptureSpecularPrefilteredEnvCubeToImage: failed to create mip views\n");
         return false;
     }

@@ -251,7 +251,7 @@ public:
                                     // 렌더 커맨드들
     bool                            CmdRenderWork(RenderWork *renderWork);
     void                            CmdBeginContext(RenderContext *context, bool useGpuTiming, bool useTextureStreamingFeedback, bool useSwapChainOutput);
-    void                            CmdDrawCamera(FrameCamera *camera);
+    bool                            CmdDrawCamera(FrameCamera *camera);
     void                            CmdFinalizeFrame(bool renderImGuiOverlay);
     void                            CmdSwapBuffers();
     void                            CmdScreenshot(int x, int y, int width, int height, const char *filename);

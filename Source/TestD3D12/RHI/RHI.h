@@ -1221,6 +1221,12 @@ namespace RHI {
         virtual void                    DestroyView(Buffer *buffer, ViewType viewType, ViewID viewID) = 0;
         virtual void                    DestroyView(Texture *texture, ViewType viewType, ViewID viewID) = 0;
 
+                                        // mip 레벨마다 모든 array slice 를 포함하는 view 하나를 생성한다.
+        bool                            CreateTextureMipViews(Texture *texture, ViewType viewType, ViewID *outViewIDs);
+
+                                        // 지정한 mip 의 RTV, UAV 또는 DSV 를 요청한 cubemap face 순서대로 반환한다. 기존 뷰는 재사용한다.
+        bool                            GetOrCreateCubeFaceViews(Texture *texture, ViewType viewType, const CubemapFace *faces, uint32_t faceCount, ViewID *outViewIDs, uint32_t mipLevel = 0);
+
         virtual Shader *                CreateShader(ShaderModel shaderModel, ShaderStage shaderStage, const char *sourceName, const char *shaderText, int shaderTextSize, const char *entryPoint, const BE1::StrArray *defines = nullptr) = 0;
         virtual Shader *                CreateShaderFromFile(ShaderModel shaderModel, ShaderStage shaderStage, const char *filename, const char *entryPoint, const BE1::StrArray *defines = nullptr) = 0;
         virtual void                    DestroyShader(Shader *shader, bool immediate = false) = 0;

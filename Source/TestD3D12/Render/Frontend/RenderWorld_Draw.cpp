@@ -283,7 +283,7 @@ static RHI::PipelineState *GetSceneSnapshotDownsamplePSO(RHI::Format outputForma
     return ShaderPipeline::GetReadyPSO(downsamplePipeline);
 }
 
-void RenderWorld::RenderScene(RenderCamera *renderCamera) {
+bool RenderWorld::RenderScene(RenderCamera *renderCamera) {
     PROFILER_CPU_SCOPED_EVENT("RenderWorld::RenderScene");
 
     assert(BE1::Engine::IsInMainThread());
@@ -291,7 +291,7 @@ void RenderWorld::RenderScene(RenderCamera *renderCamera) {
 
     const RenderCamera::Desc &cameraDesc = renderCamera->desc;
     if (cameraDesc.outputRect.w <= 0 || cameraDesc.outputRect.h <= 0) {
-        return;
+        return false;
     }
 
     RenderContext *renderContext = RenderContext::activeContext;
@@ -305,7 +305,7 @@ void RenderWorld::RenderScene(RenderCamera *renderCamera) {
     // FrameLight 는 축당 8 비트 타일 좌표를 저장하므로 최대 256 개 타일까지 지원한다. 즉, MaxRenderDimension x MaxRenderDimension 보다 큰 해상도는 지원하지 않는다.
     if (renderWidth > FrameLight::MaxRenderDimension || renderHeight > FrameLight::MaxRenderDimension) {
         BE_WARNLOG("RenderWorld::RenderScene: requested render size %ux%u exceeds the per-axis limit of %u\n", renderWidth, renderHeight, FrameLight::MaxRenderDimension);
-        return;
+        return false;
     }
 
     // 출력 텍스처가 지정되었다면, 최종 렌더링 결과를 해당 텍스처에 blit 할 PSO 를 준비한다.
@@ -313,19 +313,19 @@ void RenderWorld::RenderScene(RenderCamera *renderCamera) {
     if (cameraDesc.outputTexture) {
         if (!cameraDesc.outputTexture->HasValidView(RHI::ViewType::RTV, cameraDesc.outputViewID)) {
             BE_WARNLOG("RenderWorld::RenderScene: output texture has no valid render target view\n");
-            return;
+            return false;
         }
 
         outputBlitPSO = GetOutputBlitPSO(cameraDesc.outputTexture, cameraDesc.outputViewID);
         if (!outputBlitPSO) {
             BE_WARNLOG("RenderWorld::RenderScene: output blit pipeline is not ready\n");
-            return;
+            return false;
         }
     }
 
     FrameCamera *frameCamera = frame->AllocFrameCamera();
     if (!frameCamera) {
-        return;
+        return false;
     }
 
     const bool skipPostProcess = frameSettings.skipPostProcess || BE1::HasFlag(cameraDesc.flags, RenderCamera::Flag::SkipPostProcess);
@@ -361,7 +361,7 @@ void RenderWorld::RenderScene(RenderCamera *renderCamera) {
 
     // 장면 렌더링에 필요한 color, depth, normal, roughness, velocity 텍스처를 준비한다.
     if (!renderCamera->EnsureRenderTextures(renderWidth, renderHeight, renderContext->GetMainRTColorFormat(), renderContext->GetMainRTDepthFormat(), renderContext->GetMainRTSampleCount(), needDepthHistory, needNormalRoughnessTexture, needVelocityTexture, renderContext->GetBaseClearColor())) {
-        return;
+        return false;
     }
 
     frameCamera->viewSerial = ++renderCamera->viewSerial;
@@ -648,7 +648,9 @@ void RenderWorld::RenderScene(RenderCamera *renderCamera) {
         PrepareLocalFogVolumeBounds(frame, renderCamera, frameCamera);
     }
 
-    DrawCamera(frame, renderCamera, frameCamera);
+    if (!DrawCamera(frame, renderCamera, frameCamera)) {
+        return false;
+    }
 
     // Reserve the next history slots here; the backend additionally validates the producing
     // view serial before reading them. A requested but skipped pass never becomes valid there.
@@ -677,6 +679,8 @@ void RenderWorld::RenderScene(RenderCamera *renderCamera) {
     if (!frameSettings.hiZOcclusionCullingFreeze) {
         hiZResources.SetHistoryValid(frameCamera->generateHiZ);
     }
+
+    return true;
 }
 
 void RenderWorld::FindFrameLocalFogVolumes(RenderFrame *frame, const RenderCamera *renderCamera, FrameCamera *frameCamera, bool collectVolumes) {
@@ -1058,7 +1062,7 @@ void RenderWorld::PrepareLocalFogVolumeBounds(RenderFrame *frame, const RenderCa
     }
 }
 
-void RenderWorld::DrawCamera(RenderFrame *frame, RenderCamera *renderCamera, FrameCamera *frameCamera) {
+bool RenderWorld::DrawCamera(RenderFrame *frame, RenderCamera *renderCamera, FrameCamera *frameCamera) {
     PROFILER_CPU_SCOPED_EVENT("RenderWorld::DrawCamera");
 
     // RenderObject 중에서 컬링한 오브젝트를 프레임 스냅샷에 FrameObject 로 등록한다.
@@ -1110,9 +1114,12 @@ void RenderWorld::DrawCamera(RenderFrame *frame, RenderCamera *renderCamera, Fra
     BuildDebugDraw(frame, frameCamera);
 
     // 렌더링 커맨드에 frameCamera 를 기록한다.
-    frame->CmdDrawCamera(frameCamera);
+    if (!frame->CmdDrawCamera(frameCamera)) {
+        return false;
+    }
 
     viewCount++;
+    return true;
 }
 
 void RenderWorld::SetupFrameTransparentSSR(RenderFrame *frame, RenderCamera *renderCamera, FrameCamera *frameCamera) {

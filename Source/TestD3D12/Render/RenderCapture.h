@@ -14,6 +14,7 @@
 
 #pragma once
 
+class RenderCamera;
 class RenderContext;
 class RenderWorld;
 class Texture;
@@ -32,6 +33,9 @@ namespace RHI {
 
 class RenderCapture {
 public:
+                        // 현재 프레임에 환경광 베이크용 하늘 6면의 렌더링 명령을 기록한다.
+    static bool         RecordSkyCubemap(RenderWorld *renderWorld, RenderCamera &renderCamera, const SharedPtr<Texture> &targetCubeTexture);
+
                         // 씬을 지정된 텍스쳐에 렌더링한다.
     static bool         RenderSceneToTexture(RenderContext *renderContext, RenderWorld *renderWorld, uint32_t layerMask, bool colorClear, const BE1::Color4 &clearColor,
                             const BE1::Vec3 &origin, const BE1::Mat3 &axis, float fov, int width, int height, const SharedPtr<Texture> &targetTexture, bool waitForCompletion = false);

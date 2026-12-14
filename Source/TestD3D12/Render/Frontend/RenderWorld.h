@@ -90,6 +90,12 @@ public:
 
     friend constexpr std::true_type EnableBitmaskEnum(ClearFlag) noexcept { return {}; }
 
+    enum class SkyState : uint8_t {
+        None,
+        Pending,
+        Ready
+    };
+
     RenderWorld();
     ~RenderWorld();
 
@@ -142,6 +148,8 @@ public:
     bool                        UpdateHeightFog(const HeightFog::Desc &desc);
     void                        RemoveHeightFog();
 
+    SkyState                    GetSkyState() const;
+
     const SkyAtmosphere *       GetSkyAtmosphere() const { return hasSkyAtmosphere ? &skyAtmosphere : nullptr; }
     bool                        AddSkyAtmosphere(const SkyAtmosphere::Desc &desc);
     bool                        UpdateSkyAtmosphere(const SkyAtmosphere::Desc &desc);
@@ -169,7 +177,7 @@ public:
     void                        SetSkyboxLighting(const BE1::Color3 &linearColor, float intensity);
     void                        SetSkyboxRotation(const BE1::Mat3 &axis);
 
-    void                        RenderScene(RenderCamera *renderCamera);
+    bool                        RenderScene(RenderCamera *renderCamera);
     void                        RenderGUI(GuiMesh &guiMesh);
 
     void                        SetDebugColor(const BE1::Color4 &lineColor, const BE1::Color4 &fillColor);
@@ -207,12 +215,6 @@ public:
     void                        DrawDebugArrow(const BE1::Vec3 &start, const BE1::Vec3 &end, float coneSize, float coneRadius, bool depthTest = false, int lifeTime = 0);
 
 private:
-    enum class SkyState : uint8_t {
-        None,
-        Pending,
-        Ready
-    };
-
     struct DebugPrimitiveRange {
         uint32_t                firstVertex = 0;
         uint32_t                numVerts = 0;
@@ -252,7 +254,6 @@ private:
     void                        OnSkyLightingChanged();
     bool                        MarkEnvironmentLightForRegeneration(bool force);
     void                        UpdateAtmosphereLUTSettings(const AtmosphereLUTSettings &settings);
-    SkyState                    GetSkyState() const;
     SkyState                    GetSkyAtmosphereState() const;
     SkyState                    GetSkyboxState() const;
     void                        AddSkyBoxMeshes(RenderFrame *frame, const RenderCamera *renderCamera, FrameCamera *frameCamera);
@@ -280,7 +281,7 @@ private:
     void                        PrepareVolumetricFog(FrameCamera *frameCamera, RenderCamera *renderCamera, const RenderFrameSettings &frameSettings);
     void                        PrepareLocalFogVolumeBounds(RenderFrame *frame, const RenderCamera *renderCamera, FrameCamera *frameCamera);
 
-    void                        DrawCamera(RenderFrame *frame, RenderCamera *renderCamera, FrameCamera *frameCamera);
+    bool                        DrawCamera(RenderFrame *frame, RenderCamera *renderCamera, FrameCamera *frameCamera);
     void                        SetupFrameTransparentSSR(RenderFrame *frame, RenderCamera *renderCamera, FrameCamera *frameCamera);
     void                        BuildCameraPasses(RenderFrame *frame, FrameCamera *frameCamera);
     void                        DrawGUICamera(RenderFrame *frame, uint32_t screenWidth, uint32_t screenHeight, GuiMesh &guiMesh);

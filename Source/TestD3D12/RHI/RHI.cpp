@@ -534,6 +534,94 @@ void RHI::Renderer::AdjustTextureSize(TextureType textureType, bool useNPOT, uin
     }
 }
 
+bool RHI::Renderer::CreateTextureMipViews(Texture *texture, ViewType viewType, ViewID *outViewIDs) {
+    if (!texture || !outViewIDs) {
+        return false;
+    }
+
+    const uint32_t mipLevelCount = texture->GetMipLevelCount();
+    const uint32_t arraySize = texture->GetArraySize();
+
+    for (uint32_t mipLevel = 0; mipLevel < mipLevelCount; ++mipLevel) {
+        outViewIDs[mipLevel] = CreateView(texture, viewType, Format::Auto, 0, arraySize, mipLevel, 1);
+        if (!outViewIDs[mipLevel].IsValid()) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool RHI::Renderer::GetOrCreateCubeFaceViews(Texture *texture, ViewType viewType, const CubemapFace *faces, uint32_t faceCount, ViewID *outViewIDs, uint32_t mipLevel) {
+    TextureFlag requiredFlag;
+    switch (viewType) {
+    case ViewType::RTV:
+        requiredFlag = TextureFlag::RenderTarget;
+        break;
+    case ViewType::UAV:
+        requiredFlag = TextureFlag::UnorderedAccess;
+        break;
+    case ViewType::DSV:
+        requiredFlag = TextureFlag::DepthStencil;
+        break;
+    default:
+        // TextureCube 의 SRV 는 개별 face 를 선택할 수 없다.
+        return false;
+    }
+
+    constexpr uint32_t cubeFaceCount = 6;
+    if (!texture || !faces || !outViewIDs || faceCount == 0 || faceCount > cubeFaceCount ||
+        texture->type != TextureType::TextureCube || !BE1::HasFlag(texture->flags, requiredFlag) ||
+        texture->GetArraySize() != cubeFaceCount || mipLevel >= texture->GetMipLevelCount()) {
+        return false;
+    }
+
+    const uint32_t size = texture->GetWidth();
+    if (size == 0 || size != texture->GetHeight()) {
+        return false;
+    }
+
+    uint32_t missingFaces = 0;
+    for (uint32_t index = 0; index < faceCount; ++index) {
+        const uint32_t faceIndex = static_cast<uint32_t>(faces[index]);
+        if (faceIndex >= cubeFaceCount) {
+            return false;
+        }
+        missingFaces |= 1u << faceIndex;
+    }
+
+    // 같은 타입의 뷰를 한 번만 열거하고 요청한 mip 과 face 의 단일 slice 뷰만 재사용한다.
+    ViewID faceViewIDs[cubeFaceCount];
+    const uint32_t viewCount = texture->GetViewCount(viewType);
+    for (uint32_t viewIndex = 0; viewIndex < viewCount && missingFaces; ++viewIndex) {
+        const ViewID viewID = texture->GetViewID(viewType, viewIndex);
+        TextureViewInfo viewInfo;
+        if (!texture->GetViewInfo(viewType, viewID, viewInfo) || viewInfo.firstSlice >= cubeFaceCount ||
+            viewInfo.sliceCount != 1 || viewInfo.firstMipLevel != mipLevel || viewInfo.mipCount != 1) {
+            continue;
+        }
+
+        const uint32_t faceBit = 1u << viewInfo.firstSlice;
+        if (missingFaces & faceBit) {
+            faceViewIDs[viewInfo.firstSlice] = viewID;
+            missingFaces &= ~faceBit;
+        }
+    }
+
+    // 누락된 face 의 뷰만 생성하고 요청 순서대로 기록한다.
+    for (uint32_t index = 0; index < faceCount; ++index) {
+        const uint32_t faceIndex = static_cast<uint32_t>(faces[index]);
+        ViewID &viewID = faceViewIDs[faceIndex];
+        if (!viewID.IsValid()) {
+            viewID = CreateView(texture, viewType, Format::Auto, faceIndex, 1, mipLevel, 1);
+            if (!viewID.IsValid()) {
+                return false;
+            }
+        }
+        outViewIDs[index] = viewID;
+    }
+    return true;
+}
+
 bool RHI::Renderer::ImageFormatToRHIFormat(BE1::Image::Format imageFormat, bool isSRGB, RHI::Format *rhiFormat) {
     switch (imageFormat) {
     case BE1::Image::Format::Unknown:

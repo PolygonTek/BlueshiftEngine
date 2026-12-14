@@ -856,14 +856,14 @@ void RenderFrame::CmdBeginContext(RenderContext *context, bool useGpuTiming, boo
     cmd->useSwapChainOutput = useSwapChainOutput;
 }
 
-void RenderFrame::CmdDrawCamera(FrameCamera *camera) {
+bool RenderFrame::CmdDrawCamera(FrameCamera *camera) {
     assert(camera);
 
     const bool reserveSurfaces = camera->firstFrameSurface == UINT32_MAX;
     if (reserveSurfaces) {
         if (camera->numFrameSurfs > UINT32_MAX / sizeof(ShaderSurface) - numFrameSurfs) {
             BE_WARNLOG("RenderFrame::CmdDrawCamera: too many frame surfaces\n");
-            return;
+            return false;
         }
     }
 
@@ -873,12 +873,12 @@ void RenderFrame::CmdDrawCamera(FrameCamera *camera) {
         (shadowAtlas->numShadows > UINT32_MAX / sizeof(ShaderLocalShadow) - numFrameLocalShadows ||
          shadowAtlas->numShadowViews > UINT32_MAX / sizeof(ShaderLocalShadowView) - numFrameLocalShadowViews)) {
         BE_WARNLOG("RenderFrame::CmdDrawCamera: too many frame local shadows or views\n");
-        return;
+        return false;
     }
 
     DrawCameraRenderCommand *cmd = (DrawCameraRenderCommand *)GetCommandBuffer(sizeof(DrawCameraRenderCommand));
     if (!cmd) {
-        return;
+        return false;
     }
 
     // 3D/GUI 카메라 모두 수집을 마친 surface/shadow 구간을 한 번만 예약한다.
@@ -896,6 +896,7 @@ void RenderFrame::CmdDrawCamera(FrameCamera *camera) {
 
     cmd->commandId = RenderCommandId::DrawCamera;
     cmd->frameCamera = camera;
+    return true;
 }
 
 void RenderFrame::CmdFinalizeFrame(bool renderImGuiOverlay) {
