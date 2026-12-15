@@ -672,6 +672,7 @@ bool RHI::Renderer::ImageFormatToRHIFormat(BE1::Image::Format imageFormat, bool 
         if (rhiFormat) *rhiFormat = RHI::Format::R16_FLOAT;
         return true;
     case BE1::Image::Format::R16:
+    case BE1::Image::Format::L16:
         if (rhiFormat) *rhiFormat = RHI::Format::R16_UNORM;
         return true;
     case BE1::Image::Format::R16_SNORM:
@@ -688,6 +689,7 @@ bool RHI::Renderer::ImageFormatToRHIFormat(BE1::Image::Format imageFormat, bool 
         if (rhiFormat) *rhiFormat = RHI::Format::R16G16_FLOAT;
         return true;
     case BE1::Image::Format::R16G16:
+    case BE1::Image::Format::L16A16:
         if (rhiFormat) *rhiFormat = RHI::Format::R16G16_UNORM;
         return true;
     case BE1::Image::Format::R16G16_SNORM:

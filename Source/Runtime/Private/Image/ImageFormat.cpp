@@ -129,6 +129,8 @@ static const ImageFormatInfo imageFormatInfo[] = {
     { "L8",                     1,  1,  8,  0,  0,  0,  Image::FormatType::UNorm, L8ToRGBA8888, RGBA8888ToL8, L8ToRGBA32F, RGBA32FToL8 },
     { "A8" ,                    1,  1,  0,  0,  0,  8,  Image::FormatType::UNorm, A8ToRGBA8888, RGBA8888ToA8, A8ToRGBA32F, RGBA32FToA8 },
     { "L8A8"  ,                 2,  2,  8,  0,  0,  8,  Image::FormatType::UNorm, LA88ToRGBA8888, RGBA8888ToLA88, LA88ToRGBA32F, RGBA32FToLA88 },
+    { "L16",                    2,  1,  16, 0,  0,  0,  Image::FormatType::UNorm, nullptr, nullptr, L16ToRGBA32F, RGBA32FToL16 },
+    { "L16A16",                 4,  2,  16, 0,  0,  16, Image::FormatType::UNorm, nullptr, nullptr, LA16ToRGBA32F, RGBA32FToLA16 },
 
     // BC -----------------------------------------------------------------------------------------
     { "BC1",                    8,  4,  0,  0,  0,  0,  Image::FormatType::UNorm | Image::FormatType::Compressed, nullptr, nullptr, nullptr, nullptr },

@@ -65,6 +65,7 @@ static int GetResizeAlphaComponentIndex(Image::Format format) {
     case Image::Format::A8R8G8B8:
         return 0;
     case Image::Format::L8A8:
+    case Image::Format::L16A16:
     case Image::Format::L16A16_FLOAT:
     case Image::Format::L32A32_FLOAT:
         return 1;

@@ -71,6 +71,17 @@ static void RGBA32FToL16(const byte *src, byte *dst, int numPixels) {
     }
 }
 
+static void RGBA32FToLA16(const byte *src, byte *dst, int numPixels) {
+    const float *srcPtr = reinterpret_cast<const float *>(src);
+    const float *srcEnd = srcPtr + numPixels * 4;
+    uint16_t *dstPtr = reinterpret_cast<uint16_t *>(dst);
+
+    for (; srcPtr < srcEnd; srcPtr += 4, dstPtr += 2) {
+        dstPtr[0] = Math::Ftoui16(65535.0f * (0.299f * srcPtr[0] + 0.587f * srcPtr[1] + 0.114f * srcPtr[2]));
+        dstPtr[1] = Math::Ftoui16(65535.0f * srcPtr[3]);
+    }
+}
+
 static void RGBA32FToL24X8(const byte *src, byte *dst, int numPixels) {
     const float *srcPtr = reinterpret_cast<const float *>(src);
     const float *srcEnd = srcPtr + numPixels * 4;

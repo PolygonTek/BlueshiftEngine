@@ -13,13 +13,11 @@
 // limitations under the License.
 
 #include "Precompiled.h"
-#include "Core/Heap.h"
+#include "Core/ByteOrder.h"
 #include "Math/Math.h"
 #include "IO/FileSystem.h"
 #include "Image/Image.h"
-#include "ImageInternal.h"
 #define Z_SOLO
-//#include "libpng/pngstruct.h"
 #include "libpng/png.h"
 
 BE_NAMESPACE_BEGIN
@@ -45,6 +43,43 @@ static void PNGCBAPI png_read_data(png_structp png, png_bytep data, png_size_t l
     ctx->remaining -= length;
 }
 
+static Image::Format PNGPixelFormat(int colorType, int bitDepth) {
+    using Format = Image::Format;
+    if (bitDepth != 8 && bitDepth != 16) {
+        return Format::Unknown;
+    }
+
+    switch (colorType) {
+    case PNG_COLOR_TYPE_GRAY:       return bitDepth == 16 ? Format::L16 : Format::L8;
+    case PNG_COLOR_TYPE_GRAY_ALPHA: return bitDepth == 16 ? Format::L16A16 : Format::L8A8;
+    case PNG_COLOR_TYPE_RGB:        return bitDepth == 16 ? Format::R16G16B16 : Format::R8G8B8;
+    case PNG_COLOR_TYPE_RGBA:       return bitDepth == 16 ? Format::R16G16B16A16 : Format::R8G8B8A8;
+    default:                        return Format::Unknown;
+    }
+}
+
+static constexpr png_fixed_point PNGGammaPow22 = 45455; // 1 / 2.2 in PNG fixed point.
+
+static Image::GammaSpace PNGGammaSpace(png_structp png, png_infop info, int bitDepth) {
+    using GammaSpace = Image::GammaSpace;
+    if (png_get_valid(png, info, PNG_INFO_sRGB)) {
+        return GammaSpace::sRGB;
+    }
+
+    png_fixed_point gamma;
+    if (png_get_gAMA_fixed(png, info, &gamma)) {
+        if (gamma == PNG_GAMMA_LINEAR) {
+            return GammaSpace::Linear;
+        }
+        if (gamma == PNGGammaPow22 || gamma == PNGGammaPow22 - 1) {
+            return GammaSpace::Pow22;
+        }
+    }
+
+    // Keep untagged 16-bit data textures linear, as in the TIFF loader.
+    return bitDepth == 16 ? GammaSpace::Linear : GammaSpace::sRGB;
+}
+
 bool Image::LoadPNGFromMemory(const char *name, const byte *data, size_t size) {
     if (!data || !size) {
         BE_WARNLOG("Image::LoadPNGFromMemory: '%s': Empty PNG data\n", name ? name : "<memory>");
@@ -58,213 +93,190 @@ bool Image::LoadPNGFromMemory(const char *name, const byte *data, size_t size) {
 
     png_infop info = png_create_info_struct(png);
     if (!info) {
-        png_destroy_read_struct(&png, (png_infopp)nullptr, (png_infopp)nullptr);
+        png_destroy_read_struct(&png, nullptr, nullptr);
         return false;
     }
 
     if (setjmp(png_jmpbuf(png))) {
-        png_destroy_read_struct(&png, &info, (png_infopp)nullptr);
+        png_destroy_read_struct(&png, &info, nullptr);
         return false;
     }
 
-    PNGReadContext ctx;
-    ctx.current = data;
-    ctx.remaining = size;
+    PNGReadContext ctx { data, size };
     png_set_read_fn(png, &ctx, png_read_data);
-
     png_read_info(png, info);
 
-    // get picture info
-    int	bit_depth;
-    int	color_type;
-    unsigned int w;
-    unsigned int h;
-    png_get_IHDR(png, info, (png_uint_32 *)&w, (png_uint_32 *)&h, &bit_depth, &color_type, nullptr, nullptr, nullptr);
+    const png_uint_32 w = png_get_image_width(png, info);
+    const png_uint_32 h = png_get_image_height(png, info);
+    const int srcBits = png_get_bit_depth(png, info);
 
-    // tell libpng to strip 16 bit/color files down to 8 bits/color
-    png_set_strip_16(png);
-
-    // expand paletted images to RGB triplets
-    if (color_type & PNG_COLOR_MASK_PALETTE) {
+    // Expand palettes to RGB, tRNS to alpha and 1/2/4-bit gray to the full 8-bit range.
+    if (srcBits < 8 || png_get_color_type(png, info) == PNG_COLOR_TYPE_PALETTE || png_get_valid(png, info, PNG_INFO_tRNS)) {
         png_set_expand(png);
     }
 
-    if (png_get_valid(png, info, PNG_INFO_tRNS)) {
-        png_set_tRNS_to_alpha(png);
+    if (srcBits == 16 && ByteOrder::GetEndianness() == ByteOrder::Endianness::LittleEndian) {
+        png_set_swap(png);
     }
 
-    // expand gray-scaled images to RGB triplets
-    if (!(color_type & PNG_COLOR_MASK_COLOR)) {
-        png_set_gray_to_rgb(png);
-    }
-
-    // if there is no alpha information, fill with 255
-    /*if (!(color_type & PNG_COLOR_MASK_ALPHA)) {
-        png_set_filler(png, 255, PNG_FILLER_AFTER);
-    }*/
-
-    // expand pictures with less than 8bpp to 8bpp
-    if (bit_depth < 8) {
-        png_set_packing(png);
-    }
-
-    // update structure with the above settings
+    const int passes = png_set_interlace_handling(png);
     png_read_update_info(png, info);
 
-    png_get_IHDR(png, info, (png_uint_32 *)&w, (png_uint_32 *)&h, &bit_depth, &color_type, nullptr, nullptr, nullptr);
-
-    const size_t rowbytes = png_get_rowbytes(png, info);
-    const int channels = (color_type & PNG_COLOR_MASK_ALPHA) ? 4 : 3;
-    if (!w || !h || w > INT32_MAX || h > INT32_MAX || bit_depth != 8 ||
-        rowbytes != static_cast<uint64_t>(w) * channels ||
-        rowbytes > SIZE_MAX / h || h > SIZE_MAX / sizeof(png_bytep)) {
+    const int bitDepth = png_get_bit_depth(png, info);
+    const Format dstFormat = PNGPixelFormat(png_get_color_type(png, info), bitDepth);
+    const size_t pitch = png_get_rowbytes(png, info);
+    if (!w || !h || dstFormat == Format::Unknown || pitch != static_cast<uint64_t>(w) * BytesPerPixel(dstFormat) || pitch > INT32_MAX / h) {
         png_error(png, "Invalid PNG output size");
     }
 
-    // allocate the memory to hold the image
-    Create2D(w, h, 1, (color_type & PNG_COLOR_MASK_ALPHA) ? Format::R8G8B8A8 : Format::R8G8B8, GammaSpace::sRGB, nullptr);
-    
-    png_bytep *row_pointers = (png_bytep *)Mem_Alloc16(sizeof(png_bytep) * h);
+    Create2D(w, h, 1, dstFormat, PNGGammaSpace(png, info, bitDepth), nullptr);
 
-    // set a new exception handler
+    // A failure after allocation must discard partially decoded pixels.
     if (setjmp(png_jmpbuf(png))) {
-        Mem_AlignedFree(row_pointers);
-        png_destroy_read_struct(&png, &info, (png_infopp)nullptr);
+        png_destroy_read_struct(&png, &info, nullptr);
         Clear();
         return false;
     }
 
-    if (!pic || !row_pointers) {
+    if (!pic) {
         png_error(png, "Could not allocate PNG image data");
     }
 
-    for (unsigned int row = 0; row < h; row++) {
-        row_pointers[row] = (png_bytep)&(this->pic)[row * rowbytes];
+    for (int pass = 0; pass < passes; pass++) {
+        for (png_uint_32 row = 0; row < h; row++) {
+            png_read_row(png, pic + row * pitch, nullptr);
+        }
     }
 
-    // read image data
-    png_read_image(png, row_pointers);
-
-    // read rest of file, and get additional chunks in info
     png_read_end(png, info);
-
-    // clean up after the read, and free any memory allocated
-    png_destroy_read_struct(&png, &info, (png_infopp)nullptr);
-
-    Mem_AlignedFree(row_pointers);
-
+    png_destroy_read_struct(&png, &info, nullptr);
     return true;
 }
 
-struct PNGWriteContext {
-    File *file;
+struct PNGWriteSource {
+    Image image;
+    int colorType;
+    int bitDepth;
 };
 
-static void png_write_data(png_structp png, png_bytep data, png_size_t length) {
-    auto *ctx = static_cast<PNGWriteContext *>(png_get_io_ptr(png));
-    if (!ctx || !ctx->file || !ctx->file->Write(data, length)) {
-        png_error(png, "PNG write failed");
-        return;
-    }
-}
-
-static void png_flush_data(png_structp png) {
-}
-
-bool Image::WritePNG(File *fp) const {
-    if (!fp) {
+static bool PreparePNGWrite(const Image &src, PNGWriteSource &out) {
+    using Format = Image::Format;
+    const int width = src.GetWidth();
+    const int height = src.GetHeight();
+    const Format format = src.GetFormat();
+    if (src.IsEmpty() || width <= 0 || height <= 0 || src.GetDepth() != 1 || src.GetArraySize() != 1 ||
+        src.Is3D() || src.IsCubeMap() || format == Format::Unknown || src.IsDepthStencilFormat()) {
         return false;
     }
 
-    png_structp	png = png_create_write_struct(PNG_LIBPNG_VER_STRING, nullptr, nullptr, nullptr);
+    const bool hasAlpha = src.HasAlpha() || format == Format::BC7;
+    if (src.NumComponents() == 1 && !hasAlpha) {
+        out.colorType = PNG_COLOR_TYPE_GRAY;
+    } else if (format == Format::L8A8 || format == Format::L16A16 || format == Format::L16A16_FLOAT || format == Format::L32A32_FLOAT) {
+        out.colorType = PNG_COLOR_TYPE_GRAY_ALPHA;
+    } else {
+        out.colorType = hasAlpha ? PNG_COLOR_TYPE_RGBA : PNG_COLOR_TYPE_RGB;
+    }
+
+    out.bitDepth = src.NeedFloatConversion() ? 16 : 8;
+    Format dstFormat = PNGPixelFormat(out.colorType, out.bitDepth);
+    if (out.colorType == PNG_COLOR_TYPE_GRAY && format != dstFormat) {
+        // A red-only texture stores its value in R. RGB luminance weights would darken it.
+        dstFormat = out.bitDepth == 16 ? Format::R16 : Format::R8;
+    }
+
+    if (static_cast<uint64_t>(width) * Image::BytesPerPixel(dstFormat) > INT32_MAX / height) {
+        return false;
+    }
+
+    // Borrow native pixels and restrict any conversion to the base mip.
+    if (format == dstFormat) {
+        out.image.Init2DFromMemory(width, height, 1, format, src.GetGammaSpace(), src.GetPixels());
+        return true;
+    }
+
+    Image base;
+    base.Init2DFromMemory(width, height, 1, format, src.GetGammaSpace(), src.GetPixels());
+    return base.ConvertFormat(dstFormat, out.image, src.GetGammaSpace());
+}
+
+static void PNGCBAPI png_write_data(png_structp png, png_bytep data, png_size_t length) {
+    File *file = static_cast<File *>(png_get_io_ptr(png));
+    if (!file->Write(data, length)) {
+        png_error(png, "PNG write failed");
+    }
+}
+
+static void PNGCBAPI png_flush_data(png_structp png) {
+}
+
+static bool WritePNGData(File *fp, const PNGWriteSource &src) {
+    png_structp png = png_create_write_struct(PNG_LIBPNG_VER_STRING, nullptr, nullptr, nullptr);
     if (!png) {
         return false;
     }
 
-    // Allocate/initialize the image information data.
     png_infop info = png_create_info_struct(png);
     if (!info) {
-        png_destroy_write_struct(&png, (png_infopp)nullptr);
+        png_destroy_write_struct(&png, nullptr);
         return false;
     }
 
-    int	colorType;
-    int	bpp;
-    Image convertedImage;
-    const byte *src = this->pic;
-
-    if (format == Format::R8G8B8) {
-        colorType = PNG_COLOR_TYPE_RGB;
-        bpp = 3;
-    } else if (format == Format::R8G8B8A8) {
-        colorType = PNG_COLOR_TYPE_RGBA;
-        bpp = 4;
-    } else {
-        if (Image::HasAlpha(format)) {
-            colorType = PNG_COLOR_TYPE_RGBA;
-            bpp = 4;
-            if (!ConvertFormat(Format::R8G8B8A8, convertedImage)) {
-                png_destroy_write_struct(&png, &info);
-                return false;
-            }
-        } else {
-            colorType = PNG_COLOR_TYPE_RGB;
-            bpp = 3;
-            if (!ConvertFormat(Format::R8G8B8, convertedImage)) {
-                png_destroy_write_struct(&png, &info);
-                return false;
-            }
-        }
-        src = convertedImage.pic;
-    }
-
-    png_bytep *row_pointers = (byte **)Mem_Alloc16(height * sizeof(png_bytep));
-
-    // Set error handling.
     if (setjmp(png_jmpbuf(png))) {
-        Mem_AlignedFree(row_pointers);
         png_destroy_write_struct(&png, &info);
         return false;
     }
 
-    PNGWriteContext ctx;
-    ctx.file = fp;
-    png_set_write_fn(png, &ctx, png_write_data, png_flush_data);
-    png_set_IHDR(png, info, width, height, 8, colorType, PNG_INTERLACE_NONE, PNG_COMPRESSION_TYPE_DEFAULT, PNG_FILTER_TYPE_DEFAULT);
+    const Image &image = src.image;
+    png_set_write_fn(png, fp, png_write_data, png_flush_data);
+    png_set_IHDR(png, info, image.GetWidth(), image.GetHeight(), src.bitDepth, src.colorType, PNG_INTERLACE_NONE, PNG_COMPRESSION_TYPE_DEFAULT, PNG_FILTER_TYPE_DEFAULT);
 
-    // Write the file header information.
-    png_write_info(png, info);
-
-    int row_stride = width * bpp;
-    byte *row = (byte *)(src + (0) * row_stride);
-    for (int i = 0; i < height; i++) {
-        row_pointers[i] = row;
-        row += row_stride;
+    // Record the source transfer function without changing stored samples.
+    if (image.GetGammaSpace() == Image::GammaSpace::sRGB) {
+        png_set_sRGB(png, info, PNG_sRGB_INTENT_PERCEPTUAL);
+    } else if (image.GetGammaSpace() == Image::GammaSpace::Linear) {
+        png_set_gAMA_fixed(png, info, PNG_GAMMA_LINEAR);
+    } else if (image.GetGammaSpace() == Image::GammaSpace::Pow22) {
+        png_set_gAMA_fixed(png, info, PNGGammaPow22);
     }
 
-    png_write_image(png, row_pointers);
+    png_write_info(png, info);
+
+    // libpng needs the IHDR bit depth before enabling the write-side byte swap.
+    if (src.bitDepth == 16 && ByteOrder::GetEndianness() == ByteOrder::Endianness::LittleEndian) {
+        png_set_swap(png);
+    }
+
+    const size_t pitch = static_cast<size_t>(image.GetWidth()) * image.BytesPerPixel();
+    for (int row = 0; row < image.GetHeight(); row++) {
+        png_write_row(png, image.GetPixels() + row * pitch);
+    }
+
     png_write_end(png, info);
-
-    // clean up after the write, and free any memory allocated
     png_destroy_write_struct(&png, &info);
-
-    Mem_AlignedFree(row_pointers);
-
     return true;
 }
 
+bool Image::WritePNG(File *fp) const {
+    PNGWriteSource src;
+    return fp && PreparePNGWrite(*this, src) && WritePNGData(fp, src);
+}
+
 bool Image::WritePNG(const char *filename) const {
+    PNGWriteSource src;
+    if (!filename || !filename[0] || !PreparePNGWrite(*this, src)) {
+        return false;
+    }
+
     File *fp = fileSystem.OpenFile(filename, File::Mode::Write);
     if (!fp) {
         BE_WARNLOG("Image::WritePNG: failed to open file '%s' for writing\n", filename);
         return false;
     }
 
-    bool ret = WritePNG(fp);
-
+    const bool written = WritePNGData(fp, src);
     fileSystem.CloseFile(fp);
-
-    return ret;
+    return written;
 }
 
 BE_NAMESPACE_END

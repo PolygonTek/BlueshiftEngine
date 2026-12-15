@@ -117,6 +117,8 @@ public:
         L8,
         A8,
         L8A8,
+        L16,
+        L16A16,
 
         // Compressed (BC) formats
         BC1,                // BC1(aka DXT1): RGB 5:6:5 color block, optional 1-bit alpha

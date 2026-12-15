@@ -2809,6 +2809,7 @@ DXGI_FORMAT D3D12Renderer::ToSRGBFormat(DXGI_FORMAT linearFormat) {
 UINT D3D12Renderer::GetComponentSwizzling(BE1::Image::Format format) {
     switch (format) {
     case BE1::Image::Format::L8:
+    case BE1::Image::Format::L16:
     case BE1::Image::Format::L16_FLOAT:
     case BE1::Image::Format::L32_FLOAT:
         // (R, R, R, 1)
@@ -2821,6 +2822,7 @@ UINT D3D12Renderer::GetComponentSwizzling(BE1::Image::Format format) {
         // (1, 1, 1, R)
         return D3D12_ENCODE_SHADER_4_COMPONENT_MAPPING(D3D12_SHADER_COMPONENT_MAPPING_FORCE_VALUE_1, D3D12_SHADER_COMPONENT_MAPPING_FORCE_VALUE_1, D3D12_SHADER_COMPONENT_MAPPING_FORCE_VALUE_1, D3D12_SHADER_COMPONENT_MAPPING_FROM_MEMORY_COMPONENT_0);
     case BE1::Image::Format::L8A8:
+    case BE1::Image::Format::L16A16:
     case BE1::Image::Format::L16A16_FLOAT:
     case BE1::Image::Format::L32A32_FLOAT:
         // (R, R, R, G)

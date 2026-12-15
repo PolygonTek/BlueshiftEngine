@@ -62,6 +62,18 @@ static void L16ToRGBA32F(const byte *src, byte *dst, int numPixels) {
     }
 }
 
+static void LA16ToRGBA32F(const byte *src, byte *dst, int numPixels) {
+    const float invNorm = 1.0f / UINT16_MAX;
+    const uint16_t *srcPtr = reinterpret_cast<const uint16_t *>(src);
+    const uint16_t *srcEnd = srcPtr + numPixels * 2;
+    float *dstPtr = reinterpret_cast<float *>(dst);
+
+    for (; srcPtr < srcEnd; srcPtr += 2, dstPtr += 4) {
+        dstPtr[0] = dstPtr[1] = dstPtr[2] = srcPtr[0] * invNorm;
+        dstPtr[3] = srcPtr[1] * invNorm;
+    }
+}
+
 static void L24X8ToRGBA32F(const byte *src, byte *dst, int numPixels) {
     const float invNorm = 1.0f / 0x00FFFFFF;
     const uint32_t *srcPtr = reinterpret_cast<const uint32_t *>(src);
