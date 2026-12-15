@@ -325,10 +325,17 @@ struct DdsFileHeaderDX10 {
 };
 
 static bool ParseDDSFormat(const DdsFileHeader &ddsHeader, Image::Format &format) {
-    switch (ddsHeader.ddsPixelFormat.fourCC) {
+    const auto &pf = ddsHeader.ddsPixelFormat;
+    switch (pf.fourCC) {
     case 0:
-        switch (ddsHeader.ddsPixelFormat.RGBBitCount >> 3) {
+        switch (pf.RGBBitCount >> 3) {
         case 4:
+            // Legacy G16R16 and V16U16 share the same masks. The bump flag denotes signed normals.
+            if (pf.RGBBitCount == 32 && pf.RBitMask == 0x0000ffff && pf.GBitMask == 0xffff0000 &&
+                !pf.BBitMask && !pf.ABitMask && (pf.flags & (DDSPF_RGB | DDSPF_BUMPDUDV))) {
+                format = (pf.flags & DDSPF_BUMPDUDV) ? Image::Format::R16G16_SNORM : Image::Format::R16G16;
+                break;
+            }
             if (ddsHeader.ddsPixelFormat.ABitMask == 0x000000ff) {
                 if (ddsHeader.ddsPixelFormat.RBitMask == 0xff000000) {
                     format = Image::Format::A8B8G8R8;
@@ -462,6 +469,18 @@ static bool ParseDDSFormat(const DdsFileHeader &ddsHeader, Image::Format &format
     case DDS_FORMAT_A8L8:
         format = Image::Format::L8A8;
         break;
+    case DDS_FORMAT_G16R16:
+        format = Image::Format::R16G16;
+        break;
+    case DDS_FORMAT_V16U16:
+        format = Image::Format::R16G16_SNORM;
+        break;
+    case DDS_FORMAT_A16B16G16R16:
+        format = Image::Format::R16G16B16A16;
+        break;
+    case DDS_FORMAT_Q16W16V16U16:
+        format = Image::Format::R16G16B16A16_SNORM;
+        break;
     case DDS_FORMAT_R16F:
         format = Image::Format::R16_FLOAT;
         break;
@@ -530,8 +549,20 @@ static bool ParseDX10Format(const DdsFileHeaderDX10 &dx10Header, Image::Format &
     case DX10_FORMAT_B8G8R8X8_UNORM:
     case DX10_FORMAT_B8G8R8X8_UNORM_SRGB: format = Image::Format::B8G8R8X8; break;
     case DX10_FORMAT_R16_FLOAT: format = Image::Format::R16_FLOAT; break;
+    case DX10_FORMAT_R16_UNORM: format = Image::Format::R16; break;
+    case DX10_FORMAT_R16_SNORM: format = Image::Format::R16_SNORM; break;
+    case DX10_FORMAT_R16_UINT: format = Image::Format::R16_UINT; break;
+    case DX10_FORMAT_R16_SINT: format = Image::Format::R16_SINT; break;
     case DX10_FORMAT_R16G16_FLOAT: format = Image::Format::R16G16_FLOAT; break;
+    case DX10_FORMAT_R16G16_UNORM: format = Image::Format::R16G16; break;
+    case DX10_FORMAT_R16G16_SNORM: format = Image::Format::R16G16_SNORM; break;
+    case DX10_FORMAT_R16G16_UINT: format = Image::Format::R16G16_UINT; break;
+    case DX10_FORMAT_R16G16_SINT: format = Image::Format::R16G16_SINT; break;
     case DX10_FORMAT_R16G16B16A16_FLOAT: format = Image::Format::R16G16B16A16_FLOAT; break;
+    case DX10_FORMAT_R16G16B16A16_UNORM: format = Image::Format::R16G16B16A16; break;
+    case DX10_FORMAT_R16G16B16A16_SNORM: format = Image::Format::R16G16B16A16_SNORM; break;
+    case DX10_FORMAT_R16G16B16A16_UINT: format = Image::Format::R16G16B16A16_UINT; break;
+    case DX10_FORMAT_R16G16B16A16_SINT: format = Image::Format::R16G16B16A16_SINT; break;
     case DX10_FORMAT_R32_FLOAT: format = Image::Format::R32_FLOAT; break;
     case DX10_FORMAT_R32_SINT: format = Image::Format::R32_SINT; break;
     case DX10_FORMAT_R32_UINT: format = Image::Format::R32_UINT; break;
@@ -914,8 +945,25 @@ bool Image::LoadDDSMipRangeForMaxDimension(File *fp, size_t size, int32_t maxDim
     return true;
 }
 
+static bool WriteDDSRGB16(File *fp, const byte *src, uint64_t pixelCount, uint16_t alpha) {
+    // Preserve the original RGB bits across all mips and slices, including half floats and signed normals.
+    uint16_t rgba[2048][4];
+    while (pixelCount) {
+        const size_t count = static_cast<size_t>(Min(pixelCount, static_cast<uint64_t>(COUNT_OF(rgba))));
+        for (size_t i = 0; i < count; i++, src += 6) {
+            memcpy(rgba[i], src, 6);
+            rgba[i][3] = alpha;
+        }
+        if (!fp->Write(rgba, count * sizeof(rgba[0]))) {
+            return false;
+        }
+        pixelCount -= count;
+    }
+    return true;
+}
+
 bool Image::WriteDDS(File *fp) const {
-    if (!fp) {
+    if (!fp || !pic || width <= 0 || height <= 0 || depth <= 0 || arraySize <= 0 || numMipLevels <= 0) {
         return false;
     }
 
@@ -925,15 +973,12 @@ bool Image::WriteDDS(File *fp) const {
         return false;
     }
 
-    fp->WriteUInt32(DDS_MAGIC);
-
     DdsFileHeader header;
     memset(&header, 0, sizeof(header));
     header.size = sizeof(header);
     header.flags = DDSD_CAPS | DDSD_PIXELFORMAT | DDSD_WIDTH | DDSD_HEIGHT;
     header.height = height;
     header.width = width;
-    header.pitchOrLinearSize = 0;
     header.ddsCaps.caps1 = DDSCAPS_TEXTURE;
 
     if (numMipLevels > 1) {
@@ -954,14 +999,6 @@ bool Image::WriteDDS(File *fp) const {
         header.ddsCaps.caps2 |= DDSCAPS2_CUBEMAP | DDSCAPS2_CUBEMAP_ALL_FACES;
     }
 
-    if (IsCompressed()) {
-        header.flags |= DDSD_LINEARSIZE;
-        header.pitchOrLinearSize = static_cast<uint32_t>(SizeInBytesForSlice());
-    } else {
-        header.flags |= DDSD_PITCH;
-        header.pitchOrLinearSize = width * BytesPerPixel();
-    }
-
     header.ddsPixelFormat.size = sizeof(header.ddsPixelFormat);
 
     DdsFileHeaderDX10 dx10Header;
@@ -971,6 +1008,8 @@ bool Image::WriteDDS(File *fp) const {
     dx10Header.arraySize = arraySize / (isCubemap ? 6 : 1);
     dx10Header.miscFlag2 = DX10_RESOURCE_MISC2_UNKNOWN;
 
+    // DXGI has no RGB16 storage. A nonzero value requests expansion to RGBA16.
+    uint16_t rgb16Alpha = 0;
     switch (format) {
     case Format::A8B8G8R8:
         header.ddsPixelFormat.flags = DDSPF_RGBA;
@@ -1001,8 +1040,6 @@ bool Image::WriteDDS(File *fp) const {
         break;
     case Format::R8G8B8A8:
         // Retain color space with DX10 metadata for every texture dimension.
-        header.ddsPixelFormat.flags = DDSPF_FOURCC;
-        header.ddsPixelFormat.fourCC = MAKE_FOURCC('D', 'X', '1', '0');
         dx10Header.dxgiFormat = gammaSpace == GammaSpace::sRGB ? DX10_FORMAT_R8G8B8A8_UNORM_SRGB : DX10_FORMAT_R8G8B8A8_UNORM;
         break;
     case Format::B8G8R8X8:
@@ -1195,18 +1232,12 @@ bool Image::WriteDDS(File *fp) const {
         header.ddsPixelFormat.ABitMask = 0x000000FF;
         break;
     case Format::BC1:
-        header.ddsPixelFormat.flags = DDSPF_FOURCC;
-        header.ddsPixelFormat.fourCC = MAKE_FOURCC('D', 'X', '1', '0');
         dx10Header.dxgiFormat = gammaSpace == GammaSpace::sRGB ? DX10_FORMAT_BC1_UNORM_SRGB : DX10_FORMAT_BC1_UNORM;
         break;
     case Format::BC2:
-        header.ddsPixelFormat.flags = DDSPF_FOURCC;
-        header.ddsPixelFormat.fourCC = MAKE_FOURCC('D', 'X', '1', '0');
         dx10Header.dxgiFormat = gammaSpace == GammaSpace::sRGB ? DX10_FORMAT_BC2_UNORM_SRGB : DX10_FORMAT_BC2_UNORM;
         break;
     case Format::BC3:
-        header.ddsPixelFormat.flags = DDSPF_FOURCC;
-        header.ddsPixelFormat.fourCC = MAKE_FOURCC('D', 'X', '1', '0');
         dx10Header.dxgiFormat = gammaSpace == GammaSpace::sRGB ? DX10_FORMAT_BC3_UNORM_SRGB : DX10_FORMAT_BC3_UNORM;
         break;
     case Format::BC3XGBR:
@@ -1215,68 +1246,73 @@ bool Image::WriteDDS(File *fp) const {
         header.ddsPixelFormat.RGBBitCount = MAKE_FOURCC('x', 'G', 'B', 'R');
         break;
     case Format::BC4:
-        header.ddsPixelFormat.flags = DDSPF_FOURCC;
-        header.ddsPixelFormat.fourCC = MAKE_FOURCC('D', 'X', '1', '0');
         dx10Header.dxgiFormat = DX10_FORMAT_BC4_UNORM;
         break;
     case Format::BC5:
-        header.ddsPixelFormat.flags = DDSPF_FOURCC;
-        header.ddsPixelFormat.fourCC = MAKE_FOURCC('D', 'X', '1', '0');
         dx10Header.dxgiFormat = DX10_FORMAT_BC5_UNORM;
         break;
     case Format::R8:
-        header.ddsPixelFormat.flags = DDSPF_FOURCC;
-        header.ddsPixelFormat.fourCC = MAKE_FOURCC('D', 'X', '1', '0');
         dx10Header.dxgiFormat = DX10_FORMAT_R8_UNORM;
         break;
     case Format::R8G8:
-        header.ddsPixelFormat.flags = DDSPF_FOURCC;
-        header.ddsPixelFormat.fourCC = MAKE_FOURCC('D', 'X', '1', '0');
         dx10Header.dxgiFormat = DX10_FORMAT_R8G8_UNORM;
         break;
-    case Format::R16_FLOAT:
-        header.ddsPixelFormat.flags = DDSPF_FOURCC;
-        header.ddsPixelFormat.fourCC = MAKE_FOURCC('D', 'X', '1', '0');
-        dx10Header.dxgiFormat = DX10_FORMAT_R16_FLOAT;
-        break;
-    case Format::R16G16_FLOAT:
-        header.ddsPixelFormat.flags = DDSPF_FOURCC;
-        header.ddsPixelFormat.fourCC = MAKE_FOURCC('D', 'X', '1', '0');
-        dx10Header.dxgiFormat = DX10_FORMAT_R16G16_FLOAT;
-        break;
+    case Format::R16_FLOAT: dx10Header.dxgiFormat = DX10_FORMAT_R16_FLOAT; break;
+    case Format::R16: dx10Header.dxgiFormat = DX10_FORMAT_R16_UNORM; break;
+    case Format::R16_SNORM: dx10Header.dxgiFormat = DX10_FORMAT_R16_SNORM; break;
+    case Format::R16_UINT: dx10Header.dxgiFormat = DX10_FORMAT_R16_UINT; break;
+    case Format::R16_SINT: dx10Header.dxgiFormat = DX10_FORMAT_R16_SINT; break;
+    case Format::R16G16_FLOAT: dx10Header.dxgiFormat = DX10_FORMAT_R16G16_FLOAT; break;
+    case Format::R16G16: dx10Header.dxgiFormat = DX10_FORMAT_R16G16_UNORM; break;
+    case Format::R16G16_SNORM: dx10Header.dxgiFormat = DX10_FORMAT_R16G16_SNORM; break;
+    case Format::R16G16_UINT: dx10Header.dxgiFormat = DX10_FORMAT_R16G16_UINT; break;
+    case Format::R16G16_SINT: dx10Header.dxgiFormat = DX10_FORMAT_R16G16_SINT; break;
+    case Format::R16G16B16_FLOAT:
+        rgb16Alpha = F16Converter::FromF32(1.0f);
+        [[fallthrough]];
     case Format::R16G16B16A16_FLOAT:
-        header.ddsPixelFormat.flags = DDSPF_FOURCC;
-        header.ddsPixelFormat.fourCC = MAKE_FOURCC('D', 'X', '1', '0');
         dx10Header.dxgiFormat = DX10_FORMAT_R16G16B16A16_FLOAT;
         break;
+    case Format::R16G16B16:
+        rgb16Alpha = UINT16_MAX;
+        [[fallthrough]];
+    case Format::R16G16B16A16:
+        dx10Header.dxgiFormat = DX10_FORMAT_R16G16B16A16_UNORM;
+        break;
+    case Format::R16G16B16_SNORM:
+        rgb16Alpha = INT16_MAX;
+        [[fallthrough]];
+    case Format::R16G16B16A16_SNORM:
+        dx10Header.dxgiFormat = DX10_FORMAT_R16G16B16A16_SNORM;
+        break;
+    case Format::R16G16B16_UINT:
+        rgb16Alpha = 1;
+        [[fallthrough]];
+    case Format::R16G16B16A16_UINT:
+        dx10Header.dxgiFormat = DX10_FORMAT_R16G16B16A16_UINT;
+        break;
+    case Format::R16G16B16_SINT:
+        rgb16Alpha = 1;
+        [[fallthrough]];
+    case Format::R16G16B16A16_SINT:
+        dx10Header.dxgiFormat = DX10_FORMAT_R16G16B16A16_SINT;
+        break;
     case Format::R32_FLOAT:
-        header.ddsPixelFormat.flags = DDSPF_FOURCC;
-        header.ddsPixelFormat.fourCC = MAKE_FOURCC('D', 'X', '1', '0');
         dx10Header.dxgiFormat = DX10_FORMAT_R32_FLOAT;
         break;
     case Format::R32G32_FLOAT:
-        header.ddsPixelFormat.flags = DDSPF_FOURCC;
-        header.ddsPixelFormat.fourCC = MAKE_FOURCC('D', 'X', '1', '0');
         dx10Header.dxgiFormat = DX10_FORMAT_R32G32_FLOAT;
         break;
     case Format::R32G32B32_FLOAT:
-        header.ddsPixelFormat.flags = DDSPF_FOURCC;
-        header.ddsPixelFormat.fourCC = MAKE_FOURCC('D', 'X', '1', '0');
         dx10Header.dxgiFormat = DX10_FORMAT_R32G32B32_FLOAT;
         break;
     case Format::R32G32B32A32_FLOAT:
-        header.ddsPixelFormat.flags = DDSPF_FOURCC;
-        header.ddsPixelFormat.fourCC = MAKE_FOURCC('D', 'X', '1', '0');
         dx10Header.dxgiFormat = DX10_FORMAT_R32G32B32A32_FLOAT;
         break;
     case Format::R9G9B9E5_FLOAT:
-        header.ddsPixelFormat.flags = DDSPF_FOURCC;
-        header.ddsPixelFormat.fourCC = MAKE_FOURCC('D', 'X', '1', '0');
         dx10Header.dxgiFormat = DX10_FORMAT_R9G9B9E5_SHAREDEXP;
         break;
     case Format::R11G11B10_FLOAT:
-        header.ddsPixelFormat.flags = DDSPF_FOURCC;
-        header.ddsPixelFormat.fourCC = MAKE_FOURCC('D', 'X', '1', '0');
         dx10Header.dxgiFormat = DX10_FORMAT_R11G11B10_FLOAT;
         break;
     default:
@@ -1284,20 +1320,46 @@ bool Image::WriteDDS(File *fp) const {
         return false;
     }
 
-    fp->Write(&header, sizeof(header));
+    const bool useDX10 = dx10Header.dxgiFormat != DX10_FORMAT_UNKNOWN;
+    if (useDX10) {
+        header.ddsPixelFormat.flags = DDSPF_FOURCC;
+        header.ddsPixelFormat.fourCC = MAKE_FOURCC('D', 'X', '1', '0');
+    }
 
-    if (header.ddsPixelFormat.fourCC == MAKE_FOURCC('D', 'X', '1', '0')) {
-        fp->Write(&dx10Header, sizeof(dx10Header));
+    if (rgb16Alpha) {
+        dx10Header.miscFlag2 = DX10_RESOURCE_MISC2_OPAQUE;
+    }
+
+    if (IsCompressed()) {
+        header.flags |= DDSD_LINEARSIZE;
+        header.pitchOrLinearSize = static_cast<uint32_t>(SizeInBytesForSlice());
+    } else {
+        const uint64_t pitch = static_cast<uint64_t>(width) * (rgb16Alpha ? 8 : BytesPerPixel());
+        if (pitch > UINT32_MAX) {
+            return false;
+        }
+        header.flags |= DDSD_PITCH;
+        header.pitchOrLinearSize = static_cast<uint32_t>(pitch);
+    }
+
+    if (!fp->WriteUInt32(DDS_MAGIC) || !fp->Write(&header, sizeof(header)) ||
+        (useDX10 && !fp->Write(&dx10Header, sizeof(dx10Header)))) {
+        return false;
     }
 
     // DDS 와 Image 는 모두 slice-major order 이며 각 slice 의 전체 mip chain 이 연속으로 저장된다.
     // Cubemap 은 Image::CubeMapFace 순서와 engine-axis 방향을 그대로 저장한다.
-    fp->Write(pic, SizeInBytes(0, numMipLevels));
-
-    return true;
+    if (rgb16Alpha) {
+        return WriteDDSRGB16(fp, pic, NumPixels(0, numMipLevels), rgb16Alpha);
+    }
+    return fp->Write(pic, SizeInBytes(0, numMipLevels));
 }
 
 bool Image::WriteDDS(const char *filename) const {
+    if (!filename || !filename[0] || !pic) {
+        return false;
+    }
+
     File *fp = fileSystem.OpenFile(filename, File::Mode::Write);
     if (!fp) {
         BE_WARNLOG("Image::WriteDDS: failed to open file '%s' for writing\n", filename);
