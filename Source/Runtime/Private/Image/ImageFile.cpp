@@ -416,6 +416,8 @@ bool Image::Write(const char *filename) const {
         ret = WritePCX(filename);
     } else if (!extension.Icmp("hdr")) {
         ret = WriteHDR(filename);
+    } else if (!extension.Icmp("exr")) {
+        ret = WriteEXR(filename);
     }
 
     return ret;

@@ -526,6 +526,7 @@ public:
     bool                WritePNG(const char *filename) const;
     bool                WriteTIF(const char *filename) const;
     bool                WriteHDR(const char *filename) const;
+    bool                WriteEXR(const char *filename) const;
 
                         // static helper functions to get image information
     static const char * FormatName(Format imageFormat);

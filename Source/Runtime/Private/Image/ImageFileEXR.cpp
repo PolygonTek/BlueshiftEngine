@@ -13,10 +13,13 @@
 // limitations under the License.
 
 #include "Precompiled.h"
+#include "Core/Heap.h"
 #include "Math/Math.h"
+#include "IO/FileSystem.h"
 #include "Image/Image.h"
 #include "ImageInternal.h"
 #include "zlib/zlib.h"
+#include <memory>
 
 #define TINYEXR_USE_MINIZ 0
 #define TINYEXR_IMPLEMENTATION
@@ -277,6 +280,134 @@ bool Image::LoadEXRFromMemory(const char *name, const byte *data, size_t size) {
     }
 
     return true;
+}
+
+template <typename T, int NumChannels>
+static void SplitEXRChannels(const byte *pixels, byte *planes, size_t pixelCount) {
+    const T *src = reinterpret_cast<const T *>(pixels);
+    T *dst = reinterpret_cast<T *>(planes);
+
+    // EXR scanlines store channels in alphabetical order (BGR or ABGR).
+    for (size_t i = 0; i < pixelCount; i++) {
+        for (int c = 0; c < NumChannels; c++) {
+            dst[(NumChannels - 1 - c) * pixelCount + i] = *src++;
+        }
+    }
+}
+
+static Image::Format EXRPixelFormat(int numChannels, bool useHalf) {
+    if (numChannels == 1) {
+        return useHalf ? Image::Format::R16_FLOAT : Image::Format::R32_FLOAT;
+    }
+    if (numChannels == 3) {
+        return useHalf ? Image::Format::R16G16B16_FLOAT : Image::Format::R32G32B32_FLOAT;
+    }
+    return useHalf ? Image::Format::R16G16B16A16_FLOAT : Image::Format::R32G32B32A32_FLOAT;
+}
+
+bool Image::WriteEXR(const char *filename) const {
+    if (!filename || !filename[0] || !pic || width <= 0 || height <= 0 ||
+        depth != 1 || arraySize != 1 || Is3D() || IsCubeMap() || format == Format::Unknown || IsDepthStencilFormat()) {
+        return false;
+    }
+
+    const bool isDepth = IsDepthFormat();
+    const bool useHalf = !isDepth && !IsCompressed() && IsHalfFormat();
+    const bool hasAlpha = HasAlpha() || format == Format::BC7;
+    const int numChannels = hasAlpha ? 4 : NumComponents() == 1 ? 1 : 3;
+    const int sampleSize = useHalf ? sizeof(float16_t) : sizeof(float);
+    // The loader expands single-channel images to RGB.
+    if (static_cast<uint64_t>(width) * height > INT_MAX / ((hasAlpha ? 4 : 3) * sampleSize)) {
+        return false;
+    }
+
+    const Format dstFormat = EXRPixelFormat(numChannels, useHalf);
+    const GammaSpace srcGamma = isDepth || gammaSpace == GammaSpace::DontCare ? GammaSpace::Linear : gammaSpace;
+    Image converted;
+    byte *pixels = pic;
+    // Luminance and depth floats already have the same layout as a single R channel.
+    if (srcGamma != GammaSpace::Linear || (format != dstFormat && format != Format::L16_FLOAT && format != Format::L32_FLOAT && format != Format::D32_FLOAT)) {
+        Image base;
+        base.Init2DFromMemory(width, height, 1, format, srcGamma, pic);
+        if (!base.ConvertFormat(dstFormat, converted, GammaSpace::Linear)) {
+            return false;
+        }
+
+        pixels = converted.GetPixels();
+    }
+
+    const size_t pixelCount = static_cast<size_t>(width) * height;
+    const size_t planeSize = pixelCount * sampleSize;
+    byte *planar = nullptr;
+    if (numChannels > 1) {
+        planar = static_cast<byte *>(Mem_Alloc(planeSize * numChannels));
+        if (!planar) {
+            return false;
+        }
+
+        if (useHalf) {
+            if (hasAlpha) {
+                SplitEXRChannels<float16_t, 4>(pixels, planar, pixelCount);
+            } else {
+                SplitEXRChannels<float16_t, 3>(pixels, planar, pixelCount);
+            }
+        } else {
+            if (hasAlpha) {
+                SplitEXRChannels<float, 4>(pixels, planar, pixelCount);
+            } else {
+                SplitEXRChannels<float, 3>(pixels, planar, pixelCount);
+            }
+        }
+        converted.Clear();
+        pixels = planar;
+    }
+
+    // TinyEXR borrows the channel descriptors and planes for the duration of the call.
+    const char *names = isDepth ? "Z" : numChannels == 1 ? "Y" : hasAlpha ? "ABGR" : "BGR";
+    EXRChannelInfo channels[4] = {};
+    int pixelTypes[4];
+    byte *planes[4];
+    for (int c = 0; c < numChannels; c++) {
+        channels[c].name[0] = names[c];
+        pixelTypes[c] = useHalf ? TINYEXR_PIXELTYPE_HALF : TINYEXR_PIXELTYPE_FLOAT;
+        planes[c] = pixels + c * planeSize;
+    }
+
+    EXRHeader header;
+    InitEXRHeader(&header);
+    header.num_channels = numChannels;
+    header.channels = channels;
+    header.pixel_types = pixelTypes;
+    header.requested_pixel_types = pixelTypes;
+    header.compression_type = TINYEXR_COMPRESSIONTYPE_ZIP;
+
+    EXRImage image;
+    InitEXRImage(&image);
+    image.width = width;
+    image.height = height;
+    image.num_channels = numChannels;
+    image.images = planes;
+
+    byte *encoded = nullptr;
+    const char *err = nullptr;
+    const size_t size = SaveEXRImageToMemory(&image, &header, &encoded, &err);
+    Mem_Free(planar);
+    std::unique_ptr<byte, decltype(&free)> buffer(encoded, &free);
+    if (!encoded || !size || err) {
+        BE_WARNLOG("Image::WriteEXR: failed to encode '%s' (%s)\n", filename, err ? err : "unknown error");
+        FreeEXRErrorMessage(err);
+        return false;
+    }
+
+    File *fp = fileSystem.OpenFile(filename, File::Mode::Write);
+    if (!fp) {
+        BE_WARNLOG("Image::WriteEXR: failed to open file '%s' for writing\n", filename);
+        return false;
+    }
+
+    const bool written = fp->Write(buffer.get(), size);
+    fileSystem.CloseFile(fp);
+    return written;
 }
 
 BE_NAMESPACE_END
