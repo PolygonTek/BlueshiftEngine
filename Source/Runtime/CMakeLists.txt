@@ -355,6 +355,7 @@ set(COMMON_ENGINE_FILES
     Private/Image/ImageFilePCX.cpp
     Private/Image/ImageFilePNG.cpp
     Private/Image/ImageFileTGA.cpp
+    Private/Image/ImageFileTIF.cpp
     Private/Image/ImageFormat.cpp
     Private/Image/ImageFormatUnpackRGBA8888.inl
     Private/Image/ImageFormatPackRGBA8888.inl
@@ -1069,6 +1070,7 @@ target_link_libraries(${PROJECT_NAME}
     minizip
     libjpeg
     libpng
+    libtiff
     libpvrt
     etcpack_lib
     Etc2CompLib

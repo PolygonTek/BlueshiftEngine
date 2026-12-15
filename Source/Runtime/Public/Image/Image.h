@@ -524,6 +524,7 @@ public:
                         /// @param quality  value has the range [0, 100]
     bool                WriteJPG(const char *filename, int quality = 100) const;
     bool                WritePNG(const char *filename) const;
+    bool                WriteTIF(const char *filename) const;
     bool                WriteHDR(const char *filename) const;
 
                         // static helper functions to get image information
@@ -596,6 +597,7 @@ private:
     bool                WritePCX(File *fp) const;
     bool                WriteTGA(File *fp) const;
     bool                WritePNG(File *fp) const;
+    bool                WriteTIF(File *fp) const;
     bool                WriteHDR(File *fp) const;
 
     bool                LoadBTEXFromMemory(const char *name, const byte *data, size_t size);
@@ -608,6 +610,7 @@ private:
     bool                LoadTGAFromMemory(const char *name, const byte *data, size_t size);
     bool                LoadJPGFromMemory(const char *name, const byte *data, size_t size);
     bool                LoadPNGFromMemory(const char *name, const byte *data, size_t size);
+    bool                LoadTIFFromMemory(const char *name, const byte *data, size_t size);
     bool                LoadHDRFromMemory(const char *name, const byte *data, size_t size);
     bool                LoadEXRFromMemory(const char *name, const byte *data, size_t size);
 

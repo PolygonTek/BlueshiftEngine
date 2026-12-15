@@ -279,6 +279,7 @@ elseif (BUILD_PLAYER)
         minizip
         libjpeg
         libpng
+        libtiff
         libpvrt
         etcpack_lib
         Etc2CompLib
@@ -347,6 +348,7 @@ elseif (BUILD_PLAYER)
 
     set_property(TARGET minizip PROPERTY IMPORTED_LINK_INTERFACE_LIBRARIES zlib)
     set_property(TARGET libpng PROPERTY IMPORTED_LINK_INTERFACE_LIBRARIES zlib)
+    set_property(TARGET libtiff PROPERTY IMPORTED_LINK_INTERFACE_LIBRARIES zlib)
     set_property(TARGET libvorbis PROPERTY IMPORTED_LINK_INTERFACE_LIBRARIES libogg)
     set_property(TARGET BlueshiftRuntime PROPERTY IMPORTED_LINK_INTERFACE_LIBRARIES ${THIRDPARTY_LIB_FILES})
 

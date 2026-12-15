@@ -370,6 +370,8 @@ bool Image::Load(const char *filename) {
         loaded = LoadJPGFromMemory(name, data, size);
     } else if (name.CheckExtension(".png")) {
         loaded = LoadPNGFromMemory(name, data, size);
+    } else if (name.CheckExtension(".tif") || name.CheckExtension(".tiff")) {
+        loaded = LoadTIFFromMemory(name, data, size);
     } else if (name.CheckExtension(".bmp")) {
         loaded = LoadBMPFromMemory(name, data, size);
     } else if (name.CheckExtension(".pcx")) {
@@ -406,6 +408,8 @@ bool Image::Write(const char *filename) const {
         ret = WriteJPG(filename, 100);
     } else if (!extension.Icmp("png")) {
         ret = WritePNG(filename);
+    } else if (!extension.Icmp("tif") || !extension.Icmp("tiff")) {
+        ret = WriteTIF(filename);
     } else if (!extension.Icmp("bmp")) {
         ret = WriteBMP(filename);
     } else if (!extension.Icmp("pcx")) {
