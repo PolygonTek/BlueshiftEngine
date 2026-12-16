@@ -389,7 +389,7 @@ private:
     uint64_t                        frameSerial = 0;
     static uint64_t                 globalFrameSerial;
     RenderFrameSettings             renderFrameSettings;
-    DisplayOutputSettings            displayOutputSettings;
+    DisplayOutputSettings           displayOutputSettings;
     float                           frameTime = 0.0f;
     float                           elapsedTime = 0.0f;
     float                           elapsedPrevTime = 0.0f;

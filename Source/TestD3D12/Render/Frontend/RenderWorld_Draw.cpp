@@ -754,9 +754,9 @@ void RenderWorld::FindFrameLocalFogVolumes(RenderFrame *frame, const RenderCamer
 
         frameVolume->origin = desc.origin;
         frameVolume->axis = desc.axis;
-        frameVolume->halfExtents = desc.halfExtents;
+        frameVolume->halfExtents = localVolume->shaderParams.halfExtents;
         frameVolume->medium = desc.medium;
-        frameVolume->radius = desc.radius;
+        frameVolume->boundaryFadeDistanceRcp = localVolume->shaderParams.boundaryFadeDistanceRcp;
         frameVolume->boundaryFade = desc.boundaryFade;
         frameVolume->heightFogFalloff = desc.heightFogFalloff;
         frameVolume->heightFogOffset = desc.heightFogOffset;
@@ -766,18 +766,8 @@ void RenderWorld::FindFrameLocalFogVolumes(RenderFrame *frame, const RenderCamer
         frameVolume->maskTexture = maskTexture;
         if (maskTexture) {
             frame->RetainTexture(desc.maskTexture);
-
-            // shader 에서 localPos * scale + bias 형태로 계산할 수 있게 준비한다.
-            const BE1::Vec3 maskHalfExtents = desc.shape == LocalFogVolume::Shape::Box ? desc.halfExtents : BE1::Vec3(desc.radius);
-            for (int axisIndex = 0; axisIndex < 3; ++axisIndex) {
-                frameVolume->maskUVWScale[axisIndex] = (0.5f * desc.maskTiling[axisIndex]) / maskHalfExtents[axisIndex];
-                // Clamp 에서 음수 tiling 도 [abs(tiling), 0] 을 훑도록 한다. Repeat 의 기존 위상은 유지한다.
-                const float biasTiling = desc.maskAddressMode == LocalFogVolume::MaskAddressMode::Clamp ? BE1::Math::Abs(desc.maskTiling[axisIndex]) : desc.maskTiling[axisIndex];
-                frameVolume->maskUVWBias[axisIndex] = 0.5f * biasTiling - localVolume->maskScrollOffset[axisIndex];
-            }
-        } else {
-            frameVolume->maskUVWScale = BE1::Vec3::origin;
-            frameVolume->maskUVWBias = BE1::Vec3::origin;
+            frameVolume->maskUVWScale = localVolume->shaderParams.maskUVWScale;
+            frameVolume->maskUVWBias = localVolume->shaderParams.maskUVWBias - localVolume->maskScrollOffset;
         }
 
         frameCamera->numFrameLocalFogVolumes++;
@@ -968,7 +958,7 @@ static ShaderLocalFogVolumeBounds ComputeLocalFogVolumeBounds(const FrameLocalFo
     ShaderLocalFogVolumeBounds bounds = { uint3(params.tileCount.x << 16, params.tileCount.y << 16, params.sliceCount << 16) };
 
     const BE1::Vec3 viewCenter = viewMatrix.TransformPos(volume.origin);
-    BE1::Vec3 viewExtents(volume.radius);
+    BE1::Vec3 viewExtents = volume.halfExtents;
     if (volume.shape == LocalFogVolume::Shape::Box) {
         viewExtents = viewMatrix.TransformDir(volume.axis[0]).Abs() * volume.halfExtents.x + viewMatrix.TransformDir(volume.axis[1]).Abs() * volume.halfExtents.y + viewMatrix.TransformDir(volume.axis[2]).Abs() * volume.halfExtents.z;
     }

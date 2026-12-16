@@ -55,10 +55,21 @@ bool LocalFogVolume::Update(const Desc &desc) {
         worldAABB = bounds;
     }
 
+    shaderParams.halfExtents = desc.shape == Shape::Box ? desc.halfExtents : BE1::Vec3(desc.radius);
+    const float boundaryFadeDistance = desc.boundaryFade * shaderParams.halfExtents.MinComponent();
+    shaderParams.boundaryFadeDistanceRcp = desc.boundaryFade > 0.0f ? 1.0f / BE1::Max(boundaryFadeDistance, FLT_MIN) : 0.0f;
+
+    if (desc.maskTexture) {
+        // shader 에서 localPos * scale + bias 형태로 계산할 수 있게 준비한다.
+        const BE1::Vec3 halfTiling = 0.5f * desc.maskTiling;
+        shaderParams.maskUVWScale = halfTiling / shaderParams.halfExtents;
+
+        // Clamp 에서 음수 tiling 도 [abs(tiling), 0] 을 훑도록 한다. Repeat 의 기존 위상은 유지한다.
+        shaderParams.maskUVWBias = desc.maskAddressMode == MaskAddressMode::Clamp ? halfTiling.Abs() : halfTiling;
+    }
+
     if (this->desc.maskAddressMode != desc.maskAddressMode) {
-        maskScrollOffset[0] = 0.0f;
-        maskScrollOffset[1] = 0.0f;
-        maskScrollOffset[2] = 0.0f;
+        maskScrollOffset = BE1::Vec3::origin;
     }
 
     this->desc = desc;

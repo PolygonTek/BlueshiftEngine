@@ -75,24 +75,17 @@ void ShaderLocalFogVolumeTable::DestroyBuffer(TableBuffer &buffer) {
 }
 
 void ShaderLocalFogVolumeTable::Build(const FrameLocalFogVolume &frameFogVolume, ShaderLocalFogVolume &shaderFogVolume) {
-    const float fadeExtent = frameFogVolume.shape == LocalFogVolume::Shape::Box ? BE1::Min3(frameFogVolume.halfExtents.x, frameFogVolume.halfExtents.y, frameFogVolume.halfExtents.z) : frameFogVolume.radius;
-    const float boundaryFadeDistance = frameFogVolume.boundaryFade * fadeExtent;
-
     shaderFogVolume.medium = frameFogVolume.medium;
     shaderFogVolume.origin = float3(frameFogVolume.origin);
     shaderFogVolume.shape = static_cast<uint32_t>(frameFogVolume.shape);
 
-    if (frameFogVolume.shape == LocalFogVolume::Shape::Box) {
-        shaderFogVolume.halfExtents = float3(frameFogVolume.halfExtents);
-    } else {
-        shaderFogVolume.halfExtents = float3(frameFogVolume.radius, frameFogVolume.radius, frameFogVolume.radius);
-    }
+    shaderFogVolume.halfExtents = float3(frameFogVolume.halfExtents);
     shaderFogVolume.heightFogFalloff = frameFogVolume.heightFogFalloff;
 
     shaderFogVolume.axisX = float3(frameFogVolume.axis[0]);
     shaderFogVolume.maskAddressMode = static_cast<uint32_t>(frameFogVolume.maskAddressMode);
     shaderFogVolume.axisY = float3(frameFogVolume.axis[1]);
-    shaderFogVolume.boundaryFadeDistanceRcp = frameFogVolume.boundaryFade > 0.0f ? 1.0f / BE1::Max(boundaryFadeDistance, FLT_MIN) : 0.0f;
+    shaderFogVolume.boundaryFadeDistanceRcp = frameFogVolume.boundaryFadeDistanceRcp;
     shaderFogVolume.axisZ = float3(frameFogVolume.axis[2]);
     shaderFogVolume.heightFogOffset = frameFogVolume.heightFogOffset;
 

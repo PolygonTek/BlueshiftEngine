@@ -171,9 +171,7 @@ void RenderContext::UpdateDisplayOutputSettings(const RenderFrameSettings &rende
     if (!settings.hdrOutputActive) {
         static const GT7ToneMappingParams sdrGT7 = ComputeGT7ToneMappingParams(GT7_SDR_PAPER_WHITE_NITS, GT7_SDR_PAPER_WHITE_NITS);
         settings.gt7 = sdrGT7;
-    } else if (displayOutputSettings.hdrOutputActive &&
-        displayOutputSettings.paperWhiteNits == settings.paperWhiteNits &&
-        displayOutputSettings.maxDisplayLinearValue == settings.maxDisplayLinearValue) {
+    } else if (displayOutputSettings.hdrOutputActive && displayOutputSettings.paperWhiteNits == settings.paperWhiteNits && displayOutputSettings.maxDisplayLinearValue == settings.maxDisplayLinearValue) {
         // 디스플레이를 주기적으로 다시 조회해도 출력 휘도가 같으면 기존 계수를 사용한다.
         settings.hdrToneMappingOperator = displayOutputSettings.hdrToneMappingOperator;
         settings.gt7 = displayOutputSettings.gt7;
@@ -658,6 +656,7 @@ bool RenderContext::BeginFrame(const FrameOptions &options) {
     }
 
     const RenderFrameSettings renderFrameSettings = CaptureRenderFrameSettings();
+
     UpdateDisplayOutput(renderFrameSettings);
 
     const bool mainFrame = options.useSwapChainOutput && this == renderSystem->mainRenderContext;

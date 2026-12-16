@@ -342,10 +342,11 @@ void RenderBackend::DrawDebugLocalFogVolumes() {
                 unitRadiusToPixelsScale = GetUnitRadiusToPixelsScale(currentFrameCamera);
                 hasSpheres = true;
             }
-            const uint32_t numSegments = GetDebugSphereCircleSegments(currentFrameCamera, volume->origin, volume->radius, unitRadiusToPixelsScale);
+            const float radius = volume->halfExtents.x;
+            const uint32_t numSegments = GetDebugSphereCircleSegments(currentFrameCamera, volume->origin, radius, unitRadiusToPixelsScale);
             numVerts += 6u * numSegments;
             if (numSegments > 0 && volume->boundaryFade > 0.0f) {
-                const float innerRadius = volume->radius - volume->radius * volume->boundaryFade;
+                const float innerRadius = radius - radius * volume->boundaryFade;
                 numVerts += innerRadius > 0.0f ? 6u * GetDebugSphereCircleSegments(currentFrameCamera, volume->origin, innerRadius, unitRadiusToPixelsScale) : 6u;
             }
         } else {
@@ -378,25 +379,29 @@ void RenderBackend::DrawDebugLocalFogVolumes() {
     DebugDrawVertex *vertexPtr = static_cast<DebugDrawVertex *>(vertexBuffer->mappedPtr);
     DebugDrawVertex *const firstVertexPtr = vertexPtr;
     volume = volumes.begin();
+
     for (uint32_t i = 0; i < numVolumes; ++i, ++volume) {
         if (volume->shape == LocalFogVolume::Shape::Sphere) {
-            const uint32_t numSegments = GetDebugSphereCircleSegments(currentFrameCamera, volume->origin, volume->radius, unitRadiusToPixelsScale);
+            const float radius = volume->halfExtents.x;
+            const uint32_t numSegments = GetDebugSphereCircleSegments(currentFrameCamera, volume->origin, radius, unitRadiusToPixelsScale);
             if (numSegments > 0) {
-                WriteDebugSphere(vertexPtr, volume->origin, volume->radius, numSegments, sphereColor);
+                WriteDebugSphere(vertexPtr, volume->origin, radius, numSegments, sphereColor);
+
                 if (volume->boundaryFade > 0.0f) {
-                    const float innerRadius = volume->radius - volume->radius * volume->boundaryFade;
+                    const float innerRadius = radius - radius * volume->boundaryFade;
                     if (innerRadius > 0.0f) {
                         const uint32_t innerSegments = GetDebugSphereCircleSegments(currentFrameCamera, volume->origin, innerRadius, unitRadiusToPixelsScale);
                         if (innerSegments > 0) {
                             WriteDebugSphere(vertexPtr, volume->origin, innerRadius, innerSegments, innerColor);
                         }
                     } else {
-                        WriteDebugCross(vertexPtr, volume->origin, BE1::Mat3::identity, volume->radius * 0.025f, innerColor);
+                        WriteDebugCross(vertexPtr, volume->origin, BE1::Mat3::identity, radius * 0.025f, innerColor);
                     }
                 }
             }
         } else {
             WriteDebugBox(vertexPtr, *volume, volume->halfExtents, boxColor);
+
             if (volume->boundaryFade > 0.0f) {
                 WriteDebugFogInnerBox(vertexPtr, *volume, GetDebugFogInnerBoxHalfExtents(*volume), innerColor);
             }

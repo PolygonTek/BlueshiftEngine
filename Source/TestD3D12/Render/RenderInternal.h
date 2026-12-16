@@ -339,16 +339,16 @@ struct VFogHistoryRenderState {
 struct FrameLocalFogVolume {
     BE1::Vec3                       origin;
     BE1::Mat3                       axis;
-    BE1::Vec3                       halfExtents;
+    BE1::Vec3                       halfExtents; // 구는 세 축 모두 반지름.
     MediumParams                    medium;
-    float                           radius;
+    float                           boundaryFadeDistanceRcp;
     float                           boundaryFade; // [0, 1], relative to sphere radius or minimum box half extent.
     float                           heightFogFalloff;
     float                           heightFogOffset;
     LocalFogVolume::Shape           shape;
     LocalFogVolume::MaskAddressMode maskAddressMode;
     RHI::Texture *                  maskTexture;
-    BE1::Vec3                       maskUVWScale;
+    BE1::Vec3                       maskUVWScale; // maskTexture 가 있을 때만 유효하다.
     BE1::Vec3                       maskUVWBias;
     ShaderLocalFogVolumeBounds      froxelBounds = {};
 };

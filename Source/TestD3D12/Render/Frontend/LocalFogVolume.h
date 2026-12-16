@@ -65,6 +65,13 @@ public:
     const BE1::AABB &               GetWorldAABB() const { return worldAABB; }
 
 private:
+    struct ShaderParams {
+        BE1::Vec3                   halfExtents;
+        float                       boundaryFadeDistanceRcp;
+        BE1::Vec3                   maskUVWScale;
+        BE1::Vec3                   maskUVWBias;                       // 스크롤 적용 전의 UVW 오프셋.
+    };
+
                                     // 검증된 설정을 반영한다. bounds 를 표현할 수 없으면 기존 상태를 유지한다.
     bool                            Update(const Desc &desc);
 
@@ -73,7 +80,8 @@ private:
 
     Desc                            desc;
     BE1::AABB                       worldAABB = BE1::AABB::empty;
-    float                           maskScrollOffset[3] = {};           // Repeat 에서는 [0, 1) 로 정규화한 누적 UVW 이동량. Clamp 에서는 0 을 유지한다.
+    ShaderParams                    shaderParams;
+    BE1::Vec3                       maskScrollOffset = BE1::Vec3::origin; // Repeat 에서는 [0, 1) 로 정규화한 누적 UVW 이동량. Clamp 에서는 0 을 유지한다.
     uint64_t                        maskScrollFrameIndex = 0;
     int                             index = -1;
 };
