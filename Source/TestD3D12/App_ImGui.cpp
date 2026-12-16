@@ -1338,6 +1338,17 @@ void App::BuildImGuiOverlay() {
                             r_csmBlendFraction.Set(blendFraction);
                         }
 
+                        const bool canDitherCSM = shadows && distance > 0.0f && cascadeCount > 1 && blendFraction > 0.0f;
+                        ImGui::BeginDisabled(!canDitherCSM);
+                        bool ditheredTransition = r_csmDitheredTransition.Get();
+                        if (ImGui::Checkbox("Dithered CSM transition##Shadows", &ditheredTransition)) {
+                            r_csmDitheredTransition.Set(ditheredTransition);
+                        }
+                        ImGui::SetItemTooltip("Use blue noise to sample one cascade per pixel or froxel in the blend region.\n"
+                            "Opaque surfaces and the ocean change patterns with TAA. Transparent surfaces always use STBN slice 0.\n"
+                            "Volumetric fog changes patterns only when its own history is valid.");
+                        ImGui::EndDisabled();
+
                         ImGui::SetNextItemWidth(fontSize * 12.0f);
                         float fadeFraction = r_csmFadeFraction.Get();
                         if (ImGui::SliderFloat("CSM distance fade fraction", &fadeFraction, 0.01f, 1.0f, "%.2f")) {

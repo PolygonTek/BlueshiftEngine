@@ -2,6 +2,7 @@
 #define __SHADOW_LIBRARY_HLSLI__
 
 #include "../ShaderInterop.h"
+#include "../STBN.hlsli"
 
 #ifndef SHADOW_MAP_QUALITY
 #define SHADOW_MAP_QUALITY 2
@@ -17,26 +18,37 @@
 #define DEBUG_CASCADED_SHADOW_MAP 0
 #endif
 
-// 한 픽셀에서 필요한 Q3 회전을 최초 샘플링 때 계산하고 모든 shadow light 에 재사용한다.
+// Q3 회전은 최초 샘플링 때 계산해 모든 shadow light 에 재사용한다.
+// CSM 전환은 프록셀 좌표와 별도 히스토리를 쓸 수 있으므로 PCF 회전과 분리한다.
 struct ShadowSamplingContext {
     uint2 pixelCoord;
+    uint3 csmNoiseCoord; // 표면은 (pixelCoord, 0), 안개는 프록셀 XYZ
+    uint csmNoiseFrameIndex;
 #if SHADOW_MAP_QUALITY == 3
     float2 rotationCosSin;
     bool hasRotation;
 #endif
 };
 
-ShadowSamplingContext InitShadowSamplingContext(uint2 pixelCoord) {
+ShadowSamplingContext InitShadowSamplingContext(uint2 pixelCoord, uint3 csmNoiseCoord, uint csmNoiseFrameIndex) {
     ShadowSamplingContext context = (ShadowSamplingContext)0;
     context.pixelCoord = pixelCoord;
+    context.csmNoiseCoord = csmNoiseCoord;
+    context.csmNoiseFrameIndex = csmNoiseFrameIndex;
     return context;
+}
+
+ShadowSamplingContext InitShadowSamplingContext(uint2 pixelCoord, uint csmNoiseFrameIndex) {
+    return InitShadowSamplingContext(pixelCoord, uint3(pixelCoord, 0u), csmNoiseFrameIndex);
+}
+
+uint GetShadowNoiseFrameIndex() {
+    // TAA 를 사용하지 않는 카메라는 0 번 슬라이스로 고정한다.
+    return (cameraConstants.flags & ShaderCameraFlagUseTAA) != 0u ? frameConstants.frameCount : 0u;
 }
 
 #if SHADOW_MAP_QUALITY == 3
 #include "../Random.hlsli"
-#if USE_SHADOW_ROTATION_TEXTURE
-#include "../STBN.hlsli"
-#endif
 
 static const float4 poissonDisk16[8] = {
     float4(-0.763426298f, -0.323406895f, +0.766319366f, -0.623135770f),
@@ -51,9 +63,7 @@ static const float4 poissonDisk16[8] = {
 
 float4 GetShadowRotationMatrix(uint2 pixelCoord) {
 #if USE_SHADOW_ROTATION_TEXTURE
-    // TAA 로 누적할 때만 시간 슬라이스를 바꾼다. TAA 를 사용하지 않는 카메라는 패턴을 고정한다.
-    const uint noiseFrameIndex = (cameraConstants.flags & ShaderCameraFlagUseTAA) != 0u ? frameConstants.frameCount : 0u;
-    const float2 cs = ReadSTBNUnitVec2(GetTexture2DArray(frameConstants.stbnUnitVec2TextureIndex), pixelCoord, noiseFrameIndex);
+    const float2 cs = ReadSTBNUnitVec2(GetTexture2DArray(frameConstants.stbnUnitVec2TextureIndex), pixelCoord, GetShadowNoiseFrameIndex());
     return float4(cs.x, -cs.y, cs.y, cs.x); // column-major rotation matrix
 #else
     // STBN 회전 옵션을 끈 경우 전체 픽셀 좌표와 고정 seed 로 타일 반복 및 프레임마다 바뀌는 노이즈를 피한다.
@@ -320,7 +330,7 @@ float SampleShadowMapArray(Texture2DArray<float> shadowMap, float3 shadowCoord, 
 }
 #endif
 
-// 유효한 shadow-map XYZ 영역의 가장 가까운 경계까지 거리를 구한다. 음수면 영역 밖이다.
+// cascade 의 유효 영역을 구성하는 6개 경계면 중 가장 가까운 면까지의 정규화 거리를 구한다. 음수라면 영역 밖이다.
 float CalcShadowMapCoverageMargin(float normalizedBorder, float3 shadowCoord) {
     float3 margins = min(shadowCoord, 1.0f - shadowCoord);
     margins.xy -= normalizedBorder;
@@ -328,10 +338,15 @@ float CalcShadowMapCoverageMargin(float normalizedBorder, float3 shadowCoord) {
     return min(min(margins.x, margins.y), margins.z);
 }
 
-// firstCascadeIndex 부터 worldPos 이 유효 XYZ 영역에 들어가는 첫 cascade 와 shadow 좌표를 얻는다.
-bool FindShadowMapCascade(ShaderCSMData csm, float3 worldPos, uint firstCascadeIndex, out uint outCascadeIndex, out float3 outShadowCoord) {
-    outCascadeIndex = 0;
-    outShadowCoord = 0.0f;
+struct ShadowMapCascade {
+    uint index;           // 이 cascade 가 사용하는 shadow map 배열의 슬라이스 번호
+    float3 coord;         // XY 는 shadow map UV 좌표, Z 는 비교에 사용할 깊이
+    float coverageMargin; // cascade 의 유효 영역을 구성하는 6개 경계면 중 가장 가까운 면까지의 정규화 거리
+};
+
+// worldPos 가 유효 XYZ 영역에 속하는 첫 cascade 를 firstCascadeIndex 부터 찾아서 index, shadow map 좌표, coverageMargin 을 함께 가져온다.
+bool FindShadowMapCascade(ShaderCSMData csm, float3 worldPos, uint firstCascadeIndex, out ShadowMapCascade cascade) {
+    cascade = (ShadowMapCascade)0;
 
     [unroll(ShaderCSMCascadeMaxCount)]
     for (uint candidateIndex = 0; candidateIndex < csm.cascadeCount; candidateIndex++) {
@@ -340,12 +355,14 @@ bool FindShadowMapCascade(ShaderCSMData csm, float3 worldPos, uint firstCascadeI
         }
 
         const float3 candidateCoord = mul(csm.worldToShadowCoordMatrices[candidateIndex], float4(worldPos, 1.0f));
-        if (CalcShadowMapCoverageMargin(csm.normalizedBorder, candidateCoord) < 0.0f) {
+        const float coverageMargin = CalcShadowMapCoverageMargin(csm.normalizedBorder, candidateCoord);
+        if (coverageMargin < 0.0f) {
             continue;
         }
 
-        outCascadeIndex = candidateIndex;
-        outShadowCoord = candidateCoord;
+        cascade.index = candidateIndex;
+        cascade.coord = candidateCoord;
+        cascade.coverageMargin = coverageMargin;
         return true;
     }
 
@@ -359,7 +376,29 @@ static const float3 CSMCoverageOutsideColor = float3(1.0f, 0.02f, 0.02f);
 typedef float ShadowVisibility;
 #endif
 
-ShadowVisibility SampleCascadedShadowMap(ShaderCSMData csm, inout ShadowSamplingContext shadowSampling, float3 worldPos) {
+// context.csmNoiseCoord 기반으로 STBN 를 읽어 0~1 사이의 psuedo random 값을 반환한다.
+float GetCSMTransitionNoise(ShadowSamplingContext context) {
+    // context.csmNoiseCoord 는 VFog 에서만 (froxelX, froxelY, froxelZ) 이고, 나머지 경로에서는 (pixelX, pixelY, 0) 이다.
+    const uint z = context.csmNoiseCoord.z;
+    // 같은 XY 위치의 프록셀이 깊이에 관계없이 같은 노이즈를 읽는 것을 피하려고 Z 에 따라 STBN 샘플 위치를 옮긴다.
+    // 128x128 타일에서 Y 를 73 텍셀씩 옮기면 128 개의 행을 모두 거친 뒤 처음 행으로 돌아온다.
+    // X 오프셋은 (Z * 193) / 2 의 소수점을 버린 값이므로 96 텍셀과 97 텍셀씩 번갈아 증가한다.
+    // 128 슬라이스 뒤에는 Y 가 같아도 X 가 64 텍셀 어긋나므로, 256 개 슬라이스가 모두 다른 위치를 읽는다.
+    const uint2 noiseCoord = context.csmNoiseCoord.xy + uint2((z * 193u) >> 1u, z * 73u);
+    const float noise = ReadSTBNScalar(GetTexture2DArray(frameConstants.stbnScalarTextureIndex), noiseCoord, context.csmNoiseFrameIndex);
+    // R8 UNORM 값을 각 구간의 중심으로 옮겨 가중치 0 과 1 에서 선택이 확정되도록 한다.
+    return (noise * 255.0f + 0.5f) * (1.0f / 256.0f);
+}
+
+// 지정한 cascade 의 shadow map 을 품질 설정에 따라 샘플링해 visibility 를 구한다.
+ShadowVisibility SampleSingleCascade(Texture2DArray<float> shadowMapArray, ShaderCSMData csm, inout ShadowSamplingContext shadowSampling, ShadowMapCascade cascade) {
+#if SHADOW_MAP_QUALITY == 3
+    const float4 rotMat = GetShadowRotationMatrix(shadowSampling);
+    const float shadowFactor = SampleShadowMapArray(shadowMapArray, cascade.coord, cascade.index, csm.texelSize, csm.cascadeFilterRadii[cascade.index], rotMat);
+#else
+    const float shadowFactor = SampleShadowMapArray(shadowMapArray, cascade.coord, cascade.index, csm.texelSize);
+#endif
+
 #if DEBUG_CASCADED_SHADOW_MAP == 2
     static const float3 cascadeDebugColors[ShaderCSMCascadeMaxCount] = {
         float3(0.00f, 0.75f, 1.00f), // Cyan
@@ -367,11 +406,17 @@ ShadowVisibility SampleCascadedShadowMap(ShaderCSMData csm, inout ShadowSampling
         float3(1.00f, 0.85f, 0.00f), // Yellow
         float3(0.65f, 0.00f, 1.00f)  // Violet
     };
+    // 그림자 안에서도 cascade 색을 식별할 수 있도록 최소 밝기를 유지한다.
+    return cascadeDebugColors[cascade.index] * lerp(0.25f, 1.0f, shadowFactor);
+#else
+    return shadowFactor;
 #endif
+}
 
-    uint cascadeIndex;
-    float3 shadowCoord;
-    if (!FindShadowMapCascade(csm, worldPos, 0, cascadeIndex, shadowCoord)) {
+// worldPos 를 포함하는 cascade 를 찾고, transition 영역에서는 두 visibility 를 보간하거나 디더링으로 cascade 하나를 선택한다.
+ShadowVisibility SampleCascadedShadowMap(ShaderCSMData csm, inout ShadowSamplingContext shadowSampling, float3 worldPos) {
+    ShadowMapCascade cascade;
+    if (!FindShadowMapCascade(csm, worldPos, 0, cascade)) {
 #if DEBUG_CASCADED_SHADOW_MAP == 2
         return CSMCoverageOutsideColor;
 #else
@@ -379,48 +424,39 @@ ShadowVisibility SampleCascadedShadowMap(ShaderCSMData csm, inout ShadowSampling
 #endif
     }
 
-    Texture2DArray<float> shadowMapArray = GetTexture2DArrayFloat(csm.textureIndex);
+    // transition 영역에서 coverageMargin 이 blendWidth 에서 0 으로 줄어들면 next cascade 의 가중치 blendAlpha 는 0 에서 1 로 증가한다.
+    const float blendAlpha = csm.invBlendWidth > 0.0f ? saturate(1.0f - cascade.coverageMargin * csm.invBlendWidth) : 0.0f;
 
-#if SHADOW_MAP_QUALITY == 3
-    const float4 rotMat = GetShadowRotationMatrix(shadowSampling);
-    const float shadowFactor = SampleShadowMapArray(shadowMapArray, shadowCoord, cascadeIndex, csm.texelSize, csm.cascadeFilterRadii[cascadeIndex], rotMat);
-#else
-    const float shadowFactor = SampleShadowMapArray(shadowMapArray, shadowCoord, cascadeIndex, csm.texelSize);
-#endif
-
-    ShadowVisibility shadowVisibility = shadowFactor;
-#if DEBUG_CASCADED_SHADOW_MAP == 2
-    // 그림자 안에서도 cascade 색을 식별할 수 있도록 최소 밝기를 유지한다.
-    shadowVisibility = cascadeDebugColors[cascadeIndex] * lerp(0.25f, 1.0f, shadowFactor);
-#endif
-
-    const float coverageMargin = CalcShadowMapCoverageMargin(csm.normalizedBorder, shadowCoord);
-
-    // XYZ 경계 안쪽에서 blending 한다. coverageMargin >= blendWidth 면 가중치 0, 경계에서는 1 이다.
-    const float blendBandWeight = csm.invBlendWidth > 0.0f ? saturate(1.0f - coverageMargin * csm.invBlendWidth) : 0.0f;
-
+    bool blendCascades = false;
+    ShadowMapCascade nextCascade = (ShadowMapCascade)0;
     [branch]
-    if (cascadeIndex < csm.cascadeCount - 1 && blendBandWeight > 0.0f) {
-        uint cascadeIndex2;
-        float3 shadowCoord2;
-
-        if (FindShadowMapCascade(csm, worldPos, cascadeIndex + 1, cascadeIndex2, shadowCoord2)) {
-#if SHADOW_MAP_QUALITY == 3
-            const float shadowFactor2 = SampleShadowMapArray(shadowMapArray, shadowCoord2, cascadeIndex2, csm.texelSize, csm.cascadeFilterRadii[cascadeIndex2], rotMat);
-#else
-            const float shadowFactor2 = SampleShadowMapArray(shadowMapArray, shadowCoord2, cascadeIndex2, csm.texelSize);
-#endif
-            ShadowVisibility shadowVisibility2 = shadowFactor2;
-
-#if DEBUG_CASCADED_SHADOW_MAP == 2
-            shadowVisibility2 = cascadeDebugColors[cascadeIndex2] * lerp(0.25f, 1.0f, shadowFactor2);
-#endif
-            shadowVisibility = lerp(shadowVisibility, shadowVisibility2, blendBandWeight);
+    if (cascade.index + 1 < csm.cascadeCount && blendAlpha > 0.0f) {
+        if (FindShadowMapCascade(csm, worldPos, cascade.index + 1, nextCascade)) {
+            [branch]
+            if ((cameraConstants.flags & ShaderCameraFlagUseDitheredCSM) != 0u) {
+                // cascade transition 영역에서 STBN 값을 blendAlpha 와 비교해 샘플링할 cascade 하나를 확률적으로 선택한다.
+                const float noise = GetCSMTransitionNoise(shadowSampling);
+                [flatten]
+                if (noise < blendAlpha) {
+                    cascade = nextCascade;
+                }
+            } else {
+                blendCascades = true;
+            }
         }
+    }
+
+    Texture2DArray<float> shadowMapArray = GetTexture2DArrayFloat(csm.textureIndex);
+    ShadowVisibility shadowVisibility = SampleSingleCascade(shadowMapArray, csm, shadowSampling, cascade);
+    [branch]
+    if (blendCascades) {
+        const ShadowVisibility nextVisibility = SampleSingleCascade(shadowMapArray, csm, shadowSampling, nextCascade);
+        shadowVisibility = lerp(shadowVisibility, nextVisibility, blendAlpha);
     }
     return shadowVisibility;
 }
 
+// directional light 의 CSM visibility 를 구하고, 카메라 전방 깊이가 최대 그림자 거리에 가까워질수록 그림자를 옅게 한다.
 ShadowVisibility SampleDirectionalShadowVisibility(inout ShadowSamplingContext shadowSampling, float3 worldPos) {
     if (cameraConstants.csm.cascadeCount == 0) {
 #if DEBUG_CASCADED_SHADOW_MAP == 2
@@ -447,8 +483,9 @@ ShadowVisibility SampleDirectionalShadowVisibility(inout ShadowSamplingContext s
     return lerp(shadowVisibility, outsideVisibility, farFade);
 }
 
+// pixelCoord 로 ShadowSamplingContext 를 초기화해 worldPos 에서 directional light 의 visibility 를 구한다.
 ShadowVisibility SampleDirectionalShadowVisibility(uint2 pixelCoord, float3 worldPos) {
-    ShadowSamplingContext shadowSampling = InitShadowSamplingContext(pixelCoord);
+    ShadowSamplingContext shadowSampling = InitShadowSamplingContext(pixelCoord, GetShadowNoiseFrameIndex());
     return SampleDirectionalShadowVisibility(shadowSampling, worldPos);
 }
 

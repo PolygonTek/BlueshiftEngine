@@ -108,9 +108,10 @@ static const uint ShaderCameraFlagUseTransparentSSR = 1u << 7;
 static const uint ShaderCameraFlagUseVFog = 1u << 8; // This camera's fog volume is ready for surface shading.
 static const uint ShaderCameraFlagUseHeightFog = 1u << 9; // This camera's analytic height fog is enabled for surface shading.
 static const uint ShaderCameraFlagSkyBackground = 1u << 10; // TAA reprojects atmosphere and skybox backgrounds at infinity (perspective only).
+static const uint ShaderCameraFlagUseDitheredCSM = 1u << 11;
 
-// Bits 11..14 encode the number of populated CameraConstants::directionalLights slots (0..8).
-static const uint ShaderCameraDirectionalLightCountShift = 11;
+// Bits 12..15 encode the number of populated CameraConstants::directionalLights slots (0..8).
+static const uint ShaderCameraDirectionalLightCountShift = 12;
 static const uint ShaderCameraDirectionalLightCountMask = 0xFu;
 
 struct GenLDSumGGXParams {
@@ -207,18 +208,22 @@ struct FrameConstants {
     uint shaderLocalFogVolumeTableIndex;
     uint feedbackBufferIndex;
     uint dfgSumGGXTextureIndex;
-    uint stbnUnitVec2TextureIndex;
-    uint stbnVec2TextureIndex;
+    uint2 padding0;
     float specularAAVariance;
     float specularAALimit; // Maximum additive squared perceptual roughness.
     uint shaderLocalShadowTableIndex;
     uint shaderLocalShadowViewTableIndex;
+    uint stbnScalarTextureIndex;
+    uint stbnUnitVec2TextureIndex;
+    uint stbnVec2TextureIndex;
+    uint padding1;
 };
 
 #ifdef __cplusplus
-static_assert(sizeof(FrameConstants) == 80, "FrameConstants must match the HLSL constant-buffer layout");
+static_assert(sizeof(FrameConstants) == 96, "FrameConstants must match the HLSL constant-buffer layout");
 static_assert(offsetof(FrameConstants, shaderLocalShadowTableIndex) == 72, "Shadow table indices must occupy the former frame padding");
 static_assert(offsetof(FrameConstants, shaderLocalShadowViewTableIndex) == 76, "Shadow view table index must match the HLSL offset");
+static_assert(offsetof(FrameConstants, stbnScalarTextureIndex) == 80, "STBN texture indices must start at the HLSL register boundary");
 #endif
 
 // 광원 하나의 샘플링 정보. 광원 타입은 ShaderPointLight/ShaderSpotLight 에서 이미 결정된다.
@@ -404,6 +409,7 @@ struct CameraConstants {
 
 #ifdef __cplusplus
 static_assert(ShaderMaxDirectionalLightsPerView <= ShaderCameraDirectionalLightCountMask, "Directional light count must fit camera flags");
+static_assert((ShaderCameraFlagUseDitheredCSM & (ShaderCameraDirectionalLightCountMask << ShaderCameraDirectionalLightCountShift)) == 0, "Dithered CSM must not overlap the directional light count");
 static_assert(offsetof(CameraConstants, directionalLights) == 1232, "Directional light constants must match the HLSL offset");
 static_assert(sizeof(CameraConstants) == 1488, "CameraConstants must match the HLSL constant-buffer layout");
 #endif

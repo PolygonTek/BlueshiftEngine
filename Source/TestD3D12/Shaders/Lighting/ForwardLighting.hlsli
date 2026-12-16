@@ -97,7 +97,7 @@ uint LoadWaveShaderLightRef(uint lightIndex) {
 }
 #endif
 
-float3 EvaluateDirectLighting(uint2 pixelCoord, float depth, float3 worldPos, in ShadingParams shading) {
+float3 EvaluateDirectLighting(inout ShadowSamplingContext shadowSampling, float depth, float3 worldPos, in ShadingParams shading) {
 #if SHADER_LIGHT_USE_WAVE_OPS
     // Helper lane 은 wave 연산에 참여하지 않으므로 wave 결과에 의존하는 반복문에서 제외한다.
     if (IsHelperLane()) {
@@ -105,7 +105,7 @@ float3 EvaluateDirectLighting(uint2 pixelCoord, float depth, float3 worldPos, in
     }
 #endif
 
-    ShadowSamplingContext shadowSampling = InitShadowSamplingContext(pixelCoord);
+    const uint2 pixelCoord = shadowSampling.pixelCoord;
     float3 directLighting = 0.0f;
     [loop]
     for (uint i = 0; i < cameraConstants.GetDirectionalLightCount(); ++i) {

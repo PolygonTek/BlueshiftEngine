@@ -310,7 +310,7 @@ VFogFroxelSample VFogGetFroxelSample(uint3 id) {
 }
 
 // 산란 가능한 매질에 대해 밀도와 같은 위치에서 광원/그림자를 한 번 샘플링하고, 공통 phase 와 합산 산란계수를 적용한다.
-void AccumulateVFogSceneLighting(VFogFroxelSample sample, float2 centerRayXY, inout VFogMedia media) {
+void AccumulateVFogSceneLighting(uint3 id, VFogFroxelSample sample, float2 centerRayXY, inout VFogMedia media) {
     const float3 wo = VFogGetOutgoingDirection(sample.rayXY);
 
     // 합산한 산란계수와 공통 anisotropy 로 환경광 산란 source 를 추가 누적한다.
@@ -322,7 +322,8 @@ void AccumulateVFogSceneLighting(VFogFroxelSample sample, float2 centerRayXY, in
 
     const bool useShadows = (vfogLightingParams.flags & VFogFlagShadows) != 0;
 
-    ShadowSamplingContext shadowSampling = InitShadowSamplingContext(sample.pixelCoord);
+    // 안개 history 가 없으면 noiseFrameIndex 는 0이다. PCF 와 라이트 컬링은 지터가 적용된 픽셀 좌표를 유지한다.
+    ShadowSamplingContext shadowSampling = InitShadowSamplingContext(sample.pixelCoord, id, vfogTemporalParams.noiseFrameIndex);
 
     // 각 방향광을 매질 위치에서 감쇠시키고 CSM 소유 광원에만 지형 그림자를 적용한다.
     [loop]
@@ -400,7 +401,7 @@ void CSMain(uint3 id : SV_DispatchThreadID) {
     // 산란 가능한 매질이 있으면 환경광과 씬 광원의 산란 기여를 누적한다.
     [branch]
     if (VFogHasScattering(media)) {
-        AccumulateVFogSceneLighting(sample, centerRayXY, media);
+        AccumulateVFogSceneLighting(id, sample, centerRayXY, media);
     }
 
     // 프록셀별 scattering + emissive source (RGB) 와 extinction 계수 (A) 를 temporal 누적해 저장한다.

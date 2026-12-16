@@ -237,8 +237,6 @@ bool RenderBackend::UploadFrameConstants() {
     constants->feedbackBufferIndex = useTextureStreamingFeedback ? currentContext->textureStreamingFeedback.GetBindlessIndex() : 0;
 
     constants->dfgSumGGXTextureIndex = renderSystem->dfgSumGGXTexture->GetRHITexture()->GetBindlessIndex(RHI::ViewType::SRV);
-    constants->stbnUnitVec2TextureIndex = renderSystem->GetSTBNUnitVec2Texture()->GetRHITexture()->GetBindlessIndex(RHI::ViewType::SRV);
-    constants->stbnVec2TextureIndex = renderSystem->GetSTBNVec2Texture()->GetRHITexture()->GetBindlessIndex(RHI::ViewType::SRV);
 
     const RenderFrameSettings &frameSettings = frame->GetRenderFrameSettings();
     constants->specularAAVariance = frameSettings.specularAAVariance;
@@ -246,6 +244,10 @@ bool RenderBackend::UploadFrameConstants() {
 
     constants->shaderLocalShadowTableIndex = frame->GetShaderLocalShadowTableBindlessIndex();
     constants->shaderLocalShadowViewTableIndex = frame->GetShaderLocalShadowViewTableBindlessIndex();
+
+    constants->stbnScalarTextureIndex = renderSystem->GetSTBNScalarTexture()->GetRHITexture()->GetBindlessIndex(RHI::ViewType::SRV);
+    constants->stbnUnitVec2TextureIndex = renderSystem->GetSTBNUnitVec2Texture()->GetRHITexture()->GetBindlessIndex(RHI::ViewType::SRV);
+    constants->stbnVec2TextureIndex = renderSystem->GetSTBNVec2Texture()->GetRHITexture()->GetBindlessIndex(RHI::ViewType::SRV);
 
     return true;
 }
@@ -273,10 +275,6 @@ void RenderBackend::InitCameraShaderParams() {
 
     if (frameSettings.specularAA) {
         flags |= ShaderCameraFlagUseSpecularAA;
-    }
-
-    if (currentFrameCamera->taaResolve && frameTAAResolvePSO) {
-        flags |= ShaderCameraFlagUseTAA;
     }
 
     cameraShaderFlags = flags;
@@ -312,10 +310,12 @@ void RenderBackend::UploadCameraConstants(const ShaderCSMData *csmData, const Sh
         constants->viewRotation.m[row][3] = 0.0f;
     }
 
+    const bool useDitheredCSM = frameSettings.csmDitheredTransition && csmData && csmData->cascadeCount > 1 && csmData->invBlendWidth > 0.0f;
+
     constants->cameraOrigin = float3(currentFrameCamera->origin);
     constants->depthClearValue = currentFrameCamera->projectionPolicy.GetDepthClearValue();
     constants->cameraForward = float3(currentFrameCamera->axis[0]);
-    constants->flags = cameraShaderFlags;
+    constants->flags = cameraShaderFlags | (useDitheredCSM ? ShaderCameraFlagUseDitheredCSM : 0u);
     constants->prevCameraOrigin = float3(currentFrameCamera->prevOrigin);
     constants->cameraUnchanged = currentFrameCamera->cameraUnchanged ? 1u : 0u;
     constants->prevCameraForward = float3(currentFrameCamera->prevForward);
@@ -389,6 +389,7 @@ void RenderBackend::UploadCameraConstants(const ShaderCSMData *csmData, const Sh
     } else {
         constants->csm.cascadeCount = 0;
     }
+
     constants->shadowAtlas = shadowAtlasData;
     const BE1::Color3 &skyboxRadianceScale = currentFrameCamera->skyboxRadianceScale;
     constants->skyboxRadianceScale = float4(skyboxRadianceScale.r, skyboxRadianceScale.g, skyboxRadianceScale.b, 1.0f);
@@ -1631,6 +1632,7 @@ void RenderBackend::PostProcessAndBlitToOutput(bool velocityReady, const RHI::Te
         }
 
         if (velocityReady && depthHistoryReady && DispatchTAAResolve()) {
+            cameraShaderFlags |= ShaderCameraFlagUseTAA;
             currentPostProcessInputTexture = currentFrameCamera->colorHistoryTextures[currentFrameCamera->currentHistoryTextureIndex];
             finalColorTexture = currentPostProcessInputTexture;
         }

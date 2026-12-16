@@ -193,6 +193,7 @@ struct RenderFrameSettings {
     bool                        meshLOD;
 
     bool                        shadows;
+    bool                        csmDitheredTransition;
 
     bool                        lightCullingZBin;
     bool                        indirectLighting;

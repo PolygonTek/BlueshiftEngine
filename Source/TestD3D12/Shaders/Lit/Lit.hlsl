@@ -49,8 +49,11 @@ MainPSOutput PSMain(PSInput input) {
     MainPSOutput result;
     result.color = baseColor;
 
+    // Keep the CSM pattern fixed on blended surfaces because they do not write the depth and velocity used by TAA.
+    const bool isTransparent = (shaderMaterial.flags & ShaderMaterialFlagTransparent) != 0u;
+    ShadowSamplingContext shadowSampling = InitShadowSamplingContext((uint2)input.position.xy, isTransparent ? 0u : GetShadowNoiseFrameIndex());
 #if DEBUG_CASCADED_SHADOW_MAP == 1 || DEBUG_CASCADED_SHADOW_MAP == 2
-    result.color.rgb = SampleDirectionalShadowVisibility((uint2)input.position.xy, input.worldPos);
+    result.color.rgb = SampleDirectionalShadowVisibility(shadowSampling, input.worldPos);
     return result;
 #endif
 
@@ -75,12 +78,12 @@ MainPSOutput PSMain(PSInput input) {
     float3 lighting = 0.0f;
 
 #ifdef DIRECT_LIGHTING
-    lighting += EvaluateDirectLighting((uint2)input.position.xy, input.position.z, input.worldPos, shading);
+    lighting += EvaluateDirectLighting(shadowSampling, input.position.z, input.worldPos, shading);
 #endif
 
 #ifdef INDIRECT_LIGHTING
     // Opaque and alpha-tested surfaces use screen-space AO from the prepass.
-    if ((cameraConstants.flags & ShaderCameraFlagUseScreenSpaceAO) != 0 && (shaderMaterial.flags & ShaderMaterialFlagTransparent) == 0) {
+    if ((cameraConstants.flags & ShaderCameraFlagUseScreenSpaceAO) != 0 && !isTransparent) {
         const float screenAO = GetTexture2D(cameraConstants.aoTextureIndex).Load(int3(uint2(input.position.xy), 0)).r;
         // Material AO and screen-space AO can describe the same cavity; use the stronger
         // occlusion instead of counting it twice. The IBL path also derives
@@ -91,7 +94,6 @@ MainPSOutput PSMain(PSInput input) {
     ImageBasedLightingSample envLightSample = SampleEnvironmentLight(shading);
 
     #if USE_SSR
-    const bool isTransparent = (shaderMaterial.flags & ShaderMaterialFlagTransparent) != 0u;
     const uint ssrCameraFlag = isTransparent ? ShaderCameraFlagUseTransparentSSR : ShaderCameraFlagUseSSR;
     [branch]
     if ((cameraConstants.flags & ssrCameraFlag) != 0u) {

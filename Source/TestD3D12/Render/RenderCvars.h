@@ -77,6 +77,7 @@ extern BE1::TRangedCVar<int>        r_csmCount;
 extern BE1::TRangedCVar<float>      r_csmSplitLambda;
 extern BE1::TRangedCVar<float>      r_csmMaxDistance;
 extern BE1::TRangedCVar<float>      r_csmBlendFraction;
+extern BE1::TCVar<bool>             r_csmDitheredTransition;
 extern BE1::TRangedCVar<float>      r_csmFadeFraction;
 extern BE1::TCVar<float>            r_csmConstantDepthBias0;
 extern BE1::TCVar<float>            r_csmConstantDepthBias1;
