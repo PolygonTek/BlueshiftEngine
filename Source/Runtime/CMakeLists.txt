@@ -76,6 +76,7 @@ set(COMMON_ENGINE_FILES
     Public/Image/BCEncoder.h
 
     Public/Math/AABB.h
+    Public/Math/AABBAccumulator.h
     Public/Math/Angles.h
     Public/Math/Barycentric.h
     Public/Math/BestFit.h

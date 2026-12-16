@@ -460,7 +460,13 @@ BE_INLINE Color3 &Color3::operator/=(const Color3 &rhs) {
 };
 
 BE_INLINE bool Color3::Equals(const Color3 &rhs) const {
+#if defined(ENABLE_SIMD4_INTRIN)
+    const simd4f lhsRGB = set_ps(r, g, b, 0.0f);
+    const simd4f rhsRGB = set_ps(rhs.r, rhs.g, rhs.b, 0.0f);
+    return all_b32(lhsRGB == rhsRGB);
+#else
     return ((r == rhs.r) && (g == rhs.g) && (b == rhs.b));
+#endif
 }
 
 BE_INLINE bool Color3::Equals(const Color3 &rhs, const float epsilon) const {

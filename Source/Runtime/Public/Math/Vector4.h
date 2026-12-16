@@ -400,7 +400,11 @@ BE_INLINE Vec4 &Vec4::operator/=(const Vec4 &rhs) {
 }
 
 BE_INLINE bool Vec4::Equals(const Vec4 &a) const {
+#if defined(ENABLE_SIMD4_INTRIN)
+    return all_b32(loadu_ps(Ptr()) == loadu_ps(a.Ptr()));
+#else
     return x != a.x || y != a.y || z != a.z || w != a.w ? false : true;
+#endif
 }
 
 BE_INLINE bool Vec4::Equals(const Vec4 &a, const float epsilon) const {

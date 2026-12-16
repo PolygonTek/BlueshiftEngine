@@ -99,7 +99,7 @@ public:
     Angles &            operator/=(const float rhs);
 
                         /// Exact compare, no epsilon.
-    bool                Equals(const Angles &a) const { return ((a.x == x) && (a.y == y) && (a.z == z)); }
+    bool                Equals(const Angles &a) const;
                         /// Compare with epsilon.
     bool                Equals(const Angles &a, const float epsilon) const;
                         /// Exact compare, no epsilon.
@@ -245,6 +245,16 @@ BE_INLINE Angles &Angles::operator/=(float a) {
     y *= invA;
     z *= invA;
     return *this;
+}
+
+BE_INLINE bool Angles::Equals(const Angles &a) const {
+#if defined(ENABLE_SIMD4_INTRIN)
+    const simd4f lhs = set_ps(x, y, z, 0.0f);
+    const simd4f rhs = set_ps(a.x, a.y, a.z, 0.0f);
+    return all_b32(lhs == rhs);
+#else
+    return ((a.x == x) && (a.y == y) && (a.z == z));
+#endif
 }
 
 BE_INLINE bool Angles::Equals(const Angles &a, const float epsilon) const {

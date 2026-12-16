@@ -419,7 +419,13 @@ BE_INLINE Vec2 &Vec2::operator/=(const Vec2 &rhs) {
 };
 
 BE_INLINE bool Vec2::Equals(const Vec2 &a) const {
+#if defined(ENABLE_SIMD4_INTRIN)
+    const simd4f lhs = set_ps(x, y, 0.0f, 0.0f);
+    const simd4f rhs = set_ps(a.x, a.y, 0.0f, 0.0f);
+    return all_b32(lhs == rhs);
+#else
     return x != a.x || y != a.y ? false : true;
+#endif
 }
 
 BE_INLINE bool Vec2::Equals(const Vec2 &a, const float epsilon) const {

@@ -404,6 +404,10 @@ public:
     Vec3                mat[Cols];
 };
 
+#if defined(ENABLE_SIMD4_INTRIN)
+static_assert(sizeof(Mat3) == sizeof(float) * 9, "SIMD Mat3 operations require tightly packed elements");
+#endif
+
 BE_INLINE Mat3::Mat3(const Vec3 &col0, const Vec3 &col1, const Vec3 &col2) {
     mat[0] = col0;
     mat[1] = col1;
@@ -414,16 +418,16 @@ BE_INLINE Mat3::Mat3(
     float _00, float _01, float _02,
     float _10, float _11, float _12,
     float _20, float _21, float _22) {
-    mat[0][0] = _00; 
-    mat[0][1] = _01; 
-    mat[0][2] = _02; 
+    mat[0][0] = _00;
+    mat[0][1] = _01;
+    mat[0][2] = _02;
 
-    mat[1][0] = _10; 
-    mat[1][1] = _11; 
-    mat[1][2] = _12; 
+    mat[1][0] = _10;
+    mat[1][1] = _11;
+    mat[1][2] = _12;
 
-    mat[2][0] = _20; 
-    mat[2][1] = _21; 
+    mat[2][0] = _20;
+    mat[2][1] = _21;
     mat[2][2] = _22;
 }
 
@@ -531,6 +535,17 @@ BE_INLINE Mat3 Mat3::operator*(const Mat3 &a) const & {
 }
 
 BE_INLINE Mat3 Mat3::TransposedMul(const Mat3 &a) const {
+#if defined(ENABLE_SIMD4_INTRIN)
+    simd4f r0, r1, r2;
+    load_transposed3x3(Ptr(), r0, r1, r2);
+
+    Mat3 dst;
+    storeu_ps(lincomb3x3(a[0].Ptr(), r0, r1, r2), dst.Ptr());
+    storeu_ps(lincomb3x3(a[1].Ptr(), r0, r1, r2), dst.Ptr() + 3);
+    const simd4f last = lincomb3x3(a[2].Ptr(), r0, r1, r2);
+    dst[2].Set(x_ps(last), y_ps(last), z_ps(last));
+    return dst;
+#else
     Mat3 dst;
     float *dstPtr = dst.Ptr();
     const float *m1Ptr = Ptr();
@@ -547,6 +562,7 @@ BE_INLINE Mat3 Mat3::TransposedMul(const Mat3 &a) const {
         m2Ptr += Rows;
     }
     return dst;
+#endif
 }
 
 BE_INLINE Vec3 Mat3::operator*(const Vec3 &vec) const {
@@ -569,17 +585,24 @@ BE_INLINE Vec3 Mat3::operator*(const Vec3 &vec) const {
 }
 
 BE_INLINE Vec3 Mat3::TransposedMulVec(const Vec3 &vec) const {
+#if defined(ENABLE_SIMD4_INTRIN)
+    simd4f r0, r1, r2;
+    load_transposed3x3(Ptr(), r0, r1, r2);
+    const simd4f result = lincomb3x3(vec.Ptr(), r0, r1, r2);
+    return Vec3(
+        x_ps(result),
+        x_ps(shuffle_ps<1, 1, 1, 1>(result)),
+        x_ps(shuffle_ps<2, 2, 2, 2>(result)));
+#else
     return Vec3(
         mat[0].x * vec.x + mat[0].y * vec.y + mat[0].z * vec.z,
         mat[1].x * vec.x + mat[1].y * vec.y + mat[1].z * vec.z,
         mat[2].x * vec.x + mat[2].y * vec.y + mat[2].z * vec.z);
+#endif
 }
 
 BE_INLINE Vec3 Mat3::Transform(const Vec3 &vec) const {
-    return Vec3(
-        mat[0].x * vec.x + mat[1].x * vec.y + mat[2].x * vec.z,
-        mat[0].y * vec.x + mat[1].y * vec.y + mat[2].y * vec.z,
-        mat[0].z * vec.x + mat[1].z * vec.y + mat[2].z * vec.z);
+    return *this * vec;
 }
 
 BE_INLINE void Mat3::BatchTransform(Vec3 *vectorArray, int numElements) const {
@@ -612,32 +635,32 @@ BE_INLINE Mat3 &Mat3::operator=(const Mat3 &rhs) {
 }
 
 BE_INLINE Mat3 &Mat3::operator+=(const Mat3 &a) {
-    mat[0].x += a[0].x; 
-    mat[0].y += a[0].y; 
+    mat[0].x += a[0].x;
+    mat[0].y += a[0].y;
     mat[0].z += a[0].z;
 
-    mat[1].x += a[1].x; 
-    mat[1].y += a[1].y; 
+    mat[1].x += a[1].x;
+    mat[1].y += a[1].y;
     mat[1].z += a[1].z;
 
-    mat[2].x += a[2].x; 
-    mat[2].y += a[2].y; 
+    mat[2].x += a[2].x;
+    mat[2].y += a[2].y;
     mat[2].z += a[2].z;
 
     return *this;
 }
 
 BE_INLINE Mat3 &Mat3::operator-=(const Mat3 &a) {
-    mat[0].x -= a[0].x; 
-    mat[0].y -= a[0].y; 
+    mat[0].x -= a[0].x;
+    mat[0].y -= a[0].y;
     mat[0].z -= a[0].z;
 
-    mat[1].x -= a[1].x; 
-    mat[1].y -= a[1].y; 
+    mat[1].x -= a[1].x;
+    mat[1].y -= a[1].y;
     mat[1].z -= a[1].z;
 
-    mat[2].x -= a[2].x; 
-    mat[2].y -= a[2].y; 
+    mat[2].x -= a[2].x;
+    mat[2].y -= a[2].y;
     mat[2].z -= a[2].z;
 
     return *this;
@@ -726,17 +749,28 @@ BE_INLINE float Mat3::Trace() const {
 };
 
 BE_INLINE bool Mat3::Equals(const Mat3 &a) const {
-    if (mat[0].Equals(a[0]) && 
-        mat[1].Equals(a[1]) && 
+#if defined(ENABLE_SIMD4_INTRIN)
+    const float *lhs = Ptr();
+    const float *rhs = a.Ptr();
+
+    // Overlap the last two loads to cover all nine elements without reading past the matrix.
+    const simd4f eq0 = loadu_ps(lhs + 0) == loadu_ps(rhs + 0);
+    const simd4f eq1 = loadu_ps(lhs + 4) == loadu_ps(rhs + 4);
+    const simd4f eq2 = loadu_ps(lhs + 5) == loadu_ps(rhs + 5);
+    return all_b32(eq0 & eq1 & eq2);
+#else
+    if (mat[0].Equals(a[0]) &&
+        mat[1].Equals(a[1]) &&
         mat[2].Equals(a[2])) {
         return true;
     }
     return false;
+#endif
 }
 
 BE_INLINE bool Mat3::Equals(const Mat3 &a, const float epsilon) const {
-    if (mat[0].Equals(a[0], epsilon) && 
-        mat[1].Equals(a[1], epsilon) && 
+    if (mat[0].Equals(a[0], epsilon) &&
+        mat[1].Equals(a[1], epsilon) &&
         mat[2].Equals(a[2], epsilon)) {
         return true;
     }

@@ -166,6 +166,46 @@ bool Frustum::CullLocalOBB(const Vec3 &localOrigin, const Vec3 &extents, const M
     return false;
 }
 
+#if defined(ENABLE_SIMD4_INTRIN)
+// The four lanes test near, left/right, up/down and far. Reflect the two side
+// planes toward the box center just as CullLocalOBB does.
+template <bool TestDepthFirst>
+static BE_FORCE_INLINE bool CullLocalBoxSIMD(const Frustum &frustum, const simd4f &center, const simd4f &extents, const simd4f &axis0, const simd4f &axis1, const simd4f &axis2) {
+    const simd4f extentX = shuffle_ps<0, 0, 0, 0>(extents);
+    const simd4f extentY = shuffle_ps<1, 1, 1, 1>(extents);
+    const simd4f extentZ = shuffle_ps<2, 2, 2, 2>(extents);
+    const float dNear = frustum.GetNearDistance();
+    const float dFar = frustum.GetFarDistance();
+
+    if constexpr (TestDepthFirst) {
+        const simd4f radii = abs_ps(axis0) * extentX + abs_ps(axis1) * extentY + abs_ps(axis2) * extentZ;
+        const float x = x_ps(center);
+        const float radius = x_ps(radii);
+        if (dNear - x - radius > 0.0f || x - dFar - radius > 0.0f) {
+            return true;
+        }
+    }
+
+    const simd4f planeX = set_ps(-1.0f, -frustum.GetLeft(), -frustum.GetUp(), 1.0f);
+    const simd4f sideScale = set_ps(0.0f, dFar, dFar, 0.0f);
+    const simd4f planeYZ = select_ps(sideScale, -sideScale, center < setzero_ps());
+    const auto project = [&](const simd4f &v) {
+        return planeX * shuffle_ps<0, 0, 0, 0>(v) + planeYZ * v;
+    };
+
+    const simd4f distances = project(center);
+    const simd4f radii = abs_ps(project(axis0)) * extentX +
+                         abs_ps(project(axis1)) * extentY +
+                         abs_ps(project(axis2)) * extentZ;
+    if constexpr (TestDepthFirst) {
+        return (movemask_b32(distances - radii > setzero_ps()) & 6) != 0;
+    } else {
+        const simd4f offsets = set_ps(dNear, 0.0f, 0.0f, -dFar);
+        return any_b32(distances + offsets - radii > setzero_ps());
+    }
+}
+#endif
+
 // Tests if any of the planes of the frustum can be used as a separating plane.
 //
 // The SIMD path evaluates the planes without materializing a transposed matrix.
@@ -181,44 +221,13 @@ bool Frustum::CullAABB(const AABB &bounds) const {
     // Transform the bounds into the space of this frustum.
     const simd4f localOffset = center - set_ps(origin.x, origin.y, origin.z, 0.0f);
 
-    const float *axisPtr = axis.Ptr();
-    const simd4f axis0 = loadu_ps(axisPtr + 0) & SIMD_4::F4_mask_xxx0;
-    const simd4f axis1 = loadu_ps(axisPtr + 3) & SIMD_4::F4_mask_xxx0;
-    const simd4f axis2 = shuffle_ps<1, 2, 3, 0>(loadu_ps(axisPtr + 5)) & SIMD_4::F4_mask_xxx0;
-
-    simd4f row0 = axis0;
-    simd4f row1 = axis1;
-    simd4f row2 = axis2;
-    simd4f row3 = setzero_ps();
-    transpose4x4(row0, row1, row2, row3);
-
+    simd4f row0, row1, row2;
+    load_transposed3x3(axis.Ptr(), row0, row1, row2);
     simd4f localCenter = row0 * shuffle_ps<0, 0, 0, 0>(localOffset);
     localCenter = madd_ps(row1, shuffle_ps<1, 1, 1, 1>(localOffset), localCenter);
     localCenter = madd_ps(row2, shuffle_ps<2, 2, 2, 2>(localOffset), localCenter);
 
-    simd4f localExtents = abs_ps(row0) * shuffle_ps<0, 0, 0, 0>(extents);
-    localExtents = madd_ps(abs_ps(row1), shuffle_ps<1, 1, 1, 1>(extents), localExtents);
-    localExtents = madd_ps(abs_ps(row2), shuffle_ps<2, 2, 2, 2>(extents), localExtents);
-
-    const float localX = x_ps(localCenter);
-    const float radiusX = x_ps(localExtents);
-    if (dNear - localX - radiusX > 0.0f || localX - dFar - radiusX > 0.0f) {
-        return true;
-    }
-
-    const float localY = y_ps(localCenter);
-    const float sideSign = localY < 0.0f ? -dFar : dFar;
-    const simd4f sidePlane = axis1 * set1_ps(sideSign) - axis0 * set1_ps(dLeft);
-    const float sideRadius = x_ps(dot4_ps(abs_ps(sidePlane), extents));
-    if (dFar * Math::Abs(localY) - dLeft * localX - sideRadius > 0.0f) {
-        return true;
-    }
-
-    const float localZ = z_ps(localCenter);
-    const float upSign = localZ < 0.0f ? -dFar : dFar;
-    const simd4f upPlane = axis2 * set1_ps(upSign) - axis0 * set1_ps(dUp);
-    const float upRadius = x_ps(dot4_ps(abs_ps(upPlane), extents));
-    return dFar * Math::Abs(localZ) - dUp * localX - upRadius > 0.0f;
+    return CullLocalBoxSIMD<true>(*this, localCenter, extents, row0, row1, row2);
 #else
     Vec3 center = (bounds[0] + bounds[1]) * 0.5f;
     Vec3 extents = bounds[1] - center;
@@ -233,21 +242,65 @@ bool Frustum::CullAABB(const AABB &bounds) const {
 
 // Tests if any of the planes of the frustum can be used as a separating plane.
 //
-//  39 muls best case
-//  61 muls worst case
+// Scalar fallback: 39 muls best case, 61 muls worst case.
 bool Frustum::CullOBB(const OBB &box) const {
+#if defined(ENABLE_SIMD4_INTRIN)
+    simd4f row0, row1, row2;
+    load_transposed3x3(axis.Ptr(), row0, row1, row2);
+
+    // Transform the center and all three box axes with the same transposed basis.
+    const Vec3 offset = box.Center() - origin;
+    const simd4f localCenter = lincomb3x3(offset.Ptr(), row0, row1, row2);
+    const simd4f localAxis0 = lincomb3x3(box.Axis()[0].Ptr(), row0, row1, row2);
+    const simd4f localAxis1 = lincomb3x3(box.Axis()[1].Ptr(), row0, row1, row2);
+    const simd4f localAxis2 = lincomb3x3(box.Axis()[2].Ptr(), row0, row1, row2);
+    const Vec3 &e = box.Extents();
+    const simd4f extents = abs_ps(set_ps(e.x, e.y, e.z, 0.0f));
+    return CullLocalBoxSIMD<false>(*this, localCenter, extents, localAxis0, localAxis1, localAxis2);
+#else
     // transform the box into the space of this frustum
     Vec3 localOrigin = axis.TransposedMulVec(box.Center() - origin);
     Mat3 localAxis = axis.TransposedMul(box.Axis());
 
     return CullLocalOBB(localOrigin, box.Extents(), localAxis);
+#endif
 }
 
 // Tests if any of the planes of the frustum can be used as a separating plane.
 //
-//   9 muls best case
-//  21 muls worst case
+// Scalar fallback: 9 muls best case, 21 muls worst case.
 bool Frustum::CullSphere(const Sphere &sphere) const {
+#if defined(ENABLE_SIMD4_INTRIN)
+    static_assert(offsetof(Sphere, radius) == 3 * sizeof(float) && sizeof(Sphere) == 4 * sizeof(float),
+                  "SIMD sphere load requires a tightly packed center and radius");
+    static_assert(offsetof(Frustum, axis) == offsetof(Frustum, origin) + 3 * sizeof(float),
+                  "SIMD origin load requires the first axis to follow the origin");
+    static_assert(offsetof(Frustum, dLeft) == offsetof(Frustum, dFar) + sizeof(float) &&
+                  offsetof(Frustum, dUp) == offsetof(Frustum, dFar) + 2 * sizeof(float) &&
+                  offsetof(Frustum, invFar) == offsetof(Frustum, dFar) + 3 * sizeof(float),
+                  "SIMD plane load requires consecutive dFar, dLeft, dUp and invFar");
+
+    simd4f row0, row1, row2;
+    load_transposed3x3(axis.Ptr(), row0, row1, row2);
+
+    // The fourth lanes contain the radius and axis[0].x. Only XYZ contributes to the transform.
+    const simd4f offset = loadu_ps(sphere.Center().Ptr()) - loadu_ps(origin.Ptr());
+    simd4f center = row0 * shuffle_ps<0, 0, 0, 0>(offset);
+    center = madd_ps(row1, shuffle_ps<1, 1, 1, 1>(offset), center);
+    center = madd_ps(row2, shuffle_ps<2, 2, 2, 2>(offset), center);
+
+    const float x = x_ps(center);
+    const float r = sphere.Radius();
+    if (dNear - x > r || x - dFar > r) {
+        return true;
+    }
+
+    // Y and Z test the side and vertical planes. Only positive distances can separate the sphere.
+    const simd4f sides = loadu_ps(&dFar); // (dFar, dLeft, dUp, invFar)
+    const simd4f d = abs_ps(center) * set1_ps(dFar) - sides * set1_ps(x);
+    const simd4f radiusSqr = set1_ps(r * r) * (set1_ps(dFar * dFar) + sides * sides);
+    return (movemask_b32((d > setzero_ps()) & (d * d > radiusSqr)) & 6) != 0;
+#else
     Vec3 center = axis.TransposedMulVec(sphere.Center() - origin);
     float r = sphere.Radius();
 
@@ -281,6 +334,7 @@ bool Frustum::CullSphere(const Sphere &sphere) const {
     }
 
     return false;
+#endif
 }
 
 // Tests if any of the planes of this frustum can be used as a separating plane.

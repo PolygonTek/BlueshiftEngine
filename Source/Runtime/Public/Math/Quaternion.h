@@ -414,7 +414,11 @@ BE_INLINE Quat& Quat::operator*=(float a) {
 }
 
 BE_INLINE bool Quat::Equals(const Quat &a) const {
+#if defined(ENABLE_SIMD4_INTRIN)
+    return all_b32(loadu_ps(Ptr()) == loadu_ps(a.Ptr()));
+#else
     return ((x == a.x) && (y == a.y) && (z == a.z) && (w == a.w));
+#endif
 }
 
 BE_INLINE bool Quat::Equals(const Quat &a, const float epsilon) const {

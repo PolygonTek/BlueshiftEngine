@@ -107,10 +107,11 @@ void SubMesh::CopyFrom(const SubMesh *other) {
 }
 
 void SubMesh::ComputeBounds() {
-    boundingBox.Clear();
-    for (int i = 0; i < numVerts; ++i) {
-        boundingBox.AddPoint(verts[i].xyz);
+    BE1::AABBAccumulator bounds;
+    for (uint32_t i = 0; i < numVerts; ++i) {
+        bounds.AddPoint(verts[i].xyz);
     }
+    boundingBox = bounds.ToAABB();
 
     boundingSphere.Clear();
     if (!boundingBox.IsCleared()) {

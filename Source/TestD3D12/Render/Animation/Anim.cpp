@@ -431,8 +431,8 @@ void Anim::ComputeFrameAABBs(const Skeleton *skeleton, const Mesh *mesh, BE1::Ar
 
         BE1::simdProcessor->MultiplyJoints(jointMats2, jointMats, skeleton->GetInvBindPoseMatrices(), internalData.numJoints);
 
-        frameAABB.Clear();
-
+        // Accumulate across all surfaces and write the bounds once per frame.
+        BE1::AABBAccumulator bounds;
         for (int surfaceIndex = 0; surfaceIndex < numSurfaces; surfaceIndex++) {
             const SubMesh *subMesh = mesh->GetSurface(surfaceIndex)->subMesh;
             const int numVerts = subMesh->NumVerts();
@@ -457,7 +457,7 @@ void Anim::ComputeFrameAABBs(const Skeleton *skeleton, const Mesh *mesh, BE1::Ar
                         }
                     }
 
-                    frameAABB.AddPoint(resultPos);
+                    bounds.AddPoint(resultPos);
                 }
                 break; }
             case 4: {
@@ -478,7 +478,7 @@ void Anim::ComputeFrameAABBs(const Skeleton *skeleton, const Mesh *mesh, BE1::Ar
                         }
                     }
 
-                    frameAABB.AddPoint(resultPos);
+                    bounds.AddPoint(resultPos);
                 }
                 break; }
             case 1: {
@@ -489,11 +489,13 @@ void Anim::ComputeFrameAABBs(const Skeleton *skeleton, const Mesh *mesh, BE1::Ar
                     const BE1::Vec3 &pos = subMesh->Verts()[vertexIndex].xyz;
                     BE1::Vec3 resultPos = jointMats2[vw->jointIndex].TransformPos(pos);
 
-                    frameAABB.AddPoint(resultPos);
+                    bounds.AddPoint(resultPos);
                 }
                 break; }
             }
         }
+
+        frameAABB = bounds.ToAABB();
     }
 }
 

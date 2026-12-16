@@ -97,6 +97,26 @@ BE_FORCE_INLINE simd4f cross_ps(const simd4f &a, const simd4f &b) {
     return shuffle_ps<1, 2, 0, 3>(msub_ps(b_yzxw, a, ab_yzxw)); // (a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x, 0)
 }
 
+// Load a tightly packed column-major 3x3 matrix as three rows. Only XYZ is used.
+BE_FORCE_INLINE void load_transposed3x3(const float *m, simd4f &r0, simd4f &r1, simd4f &r2) {
+    r0 = loadu_ps(m);
+    r1 = loadu_ps(m + 3);
+    r2 = shuffle_ps<1, 2, 3, 0>(loadu_ps(m + 5));
+#if defined(HAVE_X86_SSE_INTRIN)
+    transpose3x3(r0, r1, r2);
+#else
+    simd4f r3 = setzero_ps();
+    transpose4x4(r0, r1, r2, r3);
+#endif
+}
+
+// r = v[0] * b0 + v[1] * b1 + v[2] * b2
+BE_FORCE_INLINE simd4f lincomb3x3(const float *v, const simd4f &b0, const simd4f &b1, const simd4f &b2) {
+    simd4f result = b0 * set1_ps(v[0]);
+    result = madd_ps(b1, set1_ps(v[1]), result);
+    return madd_ps(b2, set1_ps(v[2]), result);
+}
+
 // Linear combination.
 // r = a[0] * b0 + a[1] * b1 + a[2] * b2 + a[3] * b3
 BE_FORCE_INLINE simd4f lincomb4x4(const simd4f &a, const simd4f &br0, const simd4f &br1, const simd4f &br2, const simd4f &br3) {

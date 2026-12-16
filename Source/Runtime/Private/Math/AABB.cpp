@@ -264,25 +264,11 @@ float AABB::IntersectRay(const Ray &ray) const {
 }
 
 void AABB::SetFromPoints(const Vec3 *points, int numPoints) {
-    b[0][0] = Math::BigNumber;
-    b[0][1] = Math::BigNumber;
-    b[0][2] = Math::BigNumber;
-
-    b[1][0] = -Math::BigNumber;
-    b[1][1] = -Math::BigNumber;
-    b[1][2] = -Math::BigNumber;
-
-    for (int i = 0; i < numPoints; i++)	{
-        for (int j = 0; j < 3; j++)	{
-            if (points[i][j] < b[0][j]) {
-                b[0][j] = points[i][j];
-            }
-
-            if (points[i][j] > b[1][j]) {
-                b[1][j] = points[i][j];
-            }
-        }
+    AABBAccumulator bounds;
+    for (int i = 0; i < numPoints; ++i) {
+        bounds.AddPoint(points[i]);
     }
+    *this = bounds.ToAABB();
 }
 
 void AABB::SetFromPointTranslation(const Vec3 &point, const Vec3 &translation) {

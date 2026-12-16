@@ -439,7 +439,11 @@ BE_INLINE Color4 &Color4::operator/=(const Color4 &rhs) {
 };
 
 BE_INLINE bool Color4::Equals(const Color4 &c) const {
+#if defined(ENABLE_SIMD4_INTRIN)
+    return all_b32(loadu_ps(Ptr()) == loadu_ps(c.Ptr()));
+#else
     return ((r == c.r) && (g == c.g) && (b == c.b) && (a == c.a));
+#endif
 }
 
 BE_INLINE bool Color4::Equals(const Color4 &c, const float epsilon) const {

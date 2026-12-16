@@ -554,12 +554,24 @@ BE_INLINE bool Mat4::Equals(const Mat4 &a) const {
     const float *ptr1 = reinterpret_cast<const float *>(mat);
     const float *ptr2 = reinterpret_cast<const float *>(a.mat);
 
+#if defined(ENABLE_SIMD8_INTRIN)
+    const simd8f eq0 = loadu_256ps(ptr1 + 0) == loadu_256ps(ptr2 + 0);
+    const simd8f eq1 = loadu_256ps(ptr1 + 8) == loadu_256ps(ptr2 + 8);
+    return all_256b32(eq0 & eq1);
+#elif defined(ENABLE_SIMD4_INTRIN)
+    const simd4f eq0 = loadu_ps(ptr1 + 0) == loadu_ps(ptr2 + 0);
+    const simd4f eq1 = loadu_ps(ptr1 + 4) == loadu_ps(ptr2 + 4);
+    const simd4f eq2 = loadu_ps(ptr1 + 8) == loadu_ps(ptr2 + 8);
+    const simd4f eq3 = loadu_ps(ptr1 + 12) == loadu_ps(ptr2 + 12);
+    return all_b32((eq0 & eq1) & (eq2 & eq3));
+#else
     for (int i = 0; i < Rows * Cols; i++) {
         if (ptr1[i] != ptr2[i]) {
             return false;
         }
     }
     return true;
+#endif
 }
 
 BE_INLINE bool Mat4::Equals(const Mat4 &a, const float epsilon) const {

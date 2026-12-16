@@ -525,7 +525,13 @@ BE_INLINE Vec3 &Vec3::operator/=(const Vec3 &rhs) {
 };
 
 BE_INLINE bool Vec3::Equals(const Vec3 &a) const {
+#if defined(ENABLE_SIMD4_INTRIN)
+    const simd4f lhs = set_ps(x, y, z, 0.0f);
+    const simd4f rhs = set_ps(a.x, a.y, a.z, 0.0f);
+    return all_b32(lhs == rhs);
+#else
     return x != a.x || y != a.y || z != a.z ? false : true;
+#endif
 }
 
 BE_INLINE bool Vec3::Equals(const Vec3 &a, const float epsilon) const {

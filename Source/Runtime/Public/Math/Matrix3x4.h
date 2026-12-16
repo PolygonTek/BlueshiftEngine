@@ -449,12 +449,19 @@ BE_INLINE Vec4 &Mat3x4::operator[](int index) {
 }
 
 BE_INLINE bool Mat3x4::Equals(const Mat3x4 &a) const {
+#if defined(ENABLE_SIMD4_INTRIN)
+    const simd4f eq0 = loadu_ps(mat[0].Ptr()) == loadu_ps(a.mat[0].Ptr());
+    const simd4f eq1 = loadu_ps(mat[1].Ptr()) == loadu_ps(a.mat[1].Ptr());
+    const simd4f eq2 = loadu_ps(mat[2].Ptr()) == loadu_ps(a.mat[2].Ptr());
+    return all_b32(eq0 & eq1 & eq2);
+#else
     if (mat[0].Equals(a[0]) &&
         mat[1].Equals(a[1]) &&
         mat[2].Equals(a[2])) {
         return true;
     }
     return false;
+#endif
 }
 
 BE_INLINE bool Mat3x4::Equals(const Mat3x4 &a, const float epsilon) const {

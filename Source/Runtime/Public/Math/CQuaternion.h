@@ -116,7 +116,13 @@ BE_INLINE float& CQuat::operator[](int index) {
 }
 
 BE_INLINE bool CQuat::Equals(const CQuat &a) const {
+#if defined(ENABLE_SIMD4_INTRIN)
+    const simd4f lhs = set_ps(x, y, z, 0.0f);
+    const simd4f rhs = set_ps(a.x, a.y, a.z, 0.0f);
+    return all_b32(lhs == rhs);
+#else
     return ((x == a.x) && (y == a.y) && (z == a.z));
+#endif
 }
 
 BE_INLINE bool CQuat::Equals(const CQuat &a, const float epsilon) const {

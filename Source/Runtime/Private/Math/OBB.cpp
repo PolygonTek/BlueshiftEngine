@@ -669,9 +669,30 @@ bool OBB::IsIntersectOBB(const OBB &b, float epsilon) const {
 }
 
 bool OBB::IsIntersectSphere(const Sphere &sphere) const {
+#if defined(ENABLE_SIMD4_INTRIN)
+    simd4f row0, row1, row2;
+    load_transposed3x3(axis.Ptr(), row0, row1, row2);
+    const Vec3 offset = sphere.Center() - center;
+    const simd4f local = lincomb3x3(offset.Ptr(), row0, row1, row2);
+    const simd4f halfSize = set_ps(extents.x, extents.y, extents.z, 0.0f);
+    const simd4f clamped = select_ps(select_ps(local, -halfSize, local < -halfSize), halfSize, local > halfSize);
+
+    // Reconstruct the closest point in world space to preserve the rounding at tangency.
+    const float *m = axis.Ptr();
+    simd4f point = set_ps(center.x, center.y, center.z, 0.0f);
+    point += loadu_ps(m) * shuffle_ps<0, 0, 0, 0>(clamped);
+    point += loadu_ps(m + 3) * shuffle_ps<1, 1, 1, 1>(clamped);
+    point += shuffle_ps<1, 2, 3, 0>(loadu_ps(m + 5)) * shuffle_ps<2, 2, 2, 2>(clamped);
+
+    const Vec3 &c = sphere.Center();
+    const simd4f delta = point - set_ps(c.x, c.y, c.z, 0.0f);
+    const simd4f sqr = delta * delta;
+    return x_ps(sqr) + y_ps(sqr) + z_ps(sqr) <= sphere.Radius() * sphere.Radius();
+#else
     Vec3 p;
     GetClosestPoint(sphere.Center(), p);
     return p.DistanceSqr(sphere.Center()) <= sphere.Radius() * sphere.Radius();
+#endif
 }
 
 bool OBB::IsIntersectLine(const Vec3 &start, const Vec3 &end) const {

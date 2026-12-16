@@ -48,6 +48,7 @@
 #include "Math/Sphere.h"
 #include "Math/Cylinder.h"
 #include "Math/AABB.h"
+#include "Math/AABBAccumulator.h"
 #include "Math/OBB.h"
 #include "Math/Frustum.h"
 #include "Math/Triangle.h"

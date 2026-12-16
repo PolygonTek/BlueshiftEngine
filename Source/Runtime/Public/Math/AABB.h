@@ -75,7 +75,7 @@ public:
     Vec3 &              operator[](const int index);
 
                         /// Exact compare, no epsilon.
-    bool                Equals(const AABB &a) const { return (b[0].Equals(a.b[0]) && b[1].Equals(a.b[1])); }
+    bool                Equals(const AABB &a) const;
                         /// Compare with epsilon.
     bool                Equals(const AABB &a, const float epsilon) const { return (b[0].Equals(a.b[0], epsilon) && b[1].Equals(a.b[1], epsilon)); }
                         /// Exact compare, no epsilon.
@@ -249,6 +249,20 @@ BE_INLINE Vec3 &AABB::operator[](const int index) {
     return b[index];
 }
 
+BE_INLINE bool AABB::Equals(const AABB &a) const {
+#if defined(ENABLE_SIMD4_INTRIN)
+    const float *lhs = b[0].Ptr();
+    const float *rhs = a.b[0].Ptr();
+
+    // Overlap the two loads to cover all six components within the bounds.
+    const simd4f eq0 = loadu_ps(lhs + 0) == loadu_ps(rhs + 0);
+    const simd4f eq2 = loadu_ps(lhs + 2) == loadu_ps(rhs + 2);
+    return all_b32(eq0 & eq2);
+#else
+    return b[0].Equals(a.b[0]) && b[1].Equals(a.b[1]);
+#endif
+}
+
 BE_INLINE AABB &AABB::operator+=(const Vec3 &rhs) {
     b[0] += rhs;
     b[1] += rhs;
@@ -330,7 +344,7 @@ BE_INLINE float AABB::Area() const {
 BE_INLINE float AABB::Volume() const {
     if (b[0][0] >= b[1][0] || b[0][1] >= b[1][1] || b[0][2] >= b[1][2]) {
         return 0.0f;
-    }    
+    }
     return ((b[1][0] - b[0][0]) * (b[1][1] - b[0][1]) * (b[1][2] - b[0][2]));
 }
 
@@ -475,19 +489,37 @@ BE_INLINE AABB &AABB::RotateSelf(const Mat3 &rotation) {
 }
 
 BE_INLINE bool AABB::IsContainPoint(const Vec3 &p) const {
+#if defined(ENABLE_SIMD4_INTRIN)
+    const float *boundsPtr = b[0].Ptr();
+    const simd4f boundsMin = loadu_ps(boundsPtr);
+    const simd4f boundsMax = shuffle_ps<1, 2, 3, 0>(loadu_ps(boundsPtr + 2));
+    const simd4f point = set_ps(p.x, p.y, p.z, 0.0f);
+    return (movemask_b32((point < boundsMin) | (point > boundsMax)) & 7) == 0;
+#else
     if (p[0] < b[0][0] || p[1] < b[0][1] || p[2] < b[0][2] || 
         p[0] > b[1][0] || p[1] > b[1][1] || p[2] > b[1][2]) {
         return false;
     }
     return true;
+#endif
 }
 
 BE_INLINE bool AABB::IsContainAABB(const AABB &a) const {
+#if defined(ENABLE_SIMD4_INTRIN)
+    const float *boundsPtr = b[0].Ptr();
+    const float *aPtr = a.b[0].Ptr();
+    const simd4f boundsMin = loadu_ps(boundsPtr);
+    const simd4f boundsMax = shuffle_ps<1, 2, 3, 0>(loadu_ps(boundsPtr + 2));
+    const simd4f aMin = loadu_ps(aPtr);
+    const simd4f aMax = shuffle_ps<1, 2, 3, 0>(loadu_ps(aPtr + 2));
+    return (movemask_b32((aMin < boundsMin) | (aMax > boundsMax)) & 7) == 0;
+#else
     if (a.b[0][0] < b[0][0] || a.b[0][1] < b[0][1] || a.b[0][2] < b[0][2] ||
         a.b[1][0] > b[1][0] || a.b[1][1] > b[1][1] || a.b[1][2] > b[1][2]) {
         return false;
     }
     return true;
+#endif
 }
 
 BE_INLINE bool AABB::IsIntersectAABB(const AABB &a, bool ignoreBorders) const {

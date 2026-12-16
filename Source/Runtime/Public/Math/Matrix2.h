@@ -299,6 +299,10 @@ public:
     Vec2                mat[Rows];
 };
 
+#if defined(ENABLE_SIMD4_INTRIN)
+static_assert(sizeof(Mat2) == sizeof(float) * 4, "SIMD Mat2 operations require tightly packed elements");
+#endif
+
 BE_INLINE Mat2::Mat2(const Vec2 &row0, const Vec2 &row1) {
     mat[0] = row0;
     mat[1] = row1;
@@ -423,11 +427,15 @@ BE_INLINE Mat2 &Mat2::operator*=(float a) {
 }
 
 BE_INLINE bool Mat2::Equals(const Mat2 &a) const {
+#if defined(ENABLE_SIMD4_INTRIN)
+    return all_b32(loadu_ps(Ptr()) == loadu_ps(a.Ptr()));
+#else
     if (mat[0].Equals(a[0]) && 
         mat[1].Equals(a[1])) {
         return true;
     }
     return false;
+#endif
 }
 
 BE_INLINE bool Mat2::Equals(const Mat2 &a, const float epsilon) const {
