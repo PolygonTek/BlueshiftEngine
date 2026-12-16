@@ -694,8 +694,9 @@ bool D3D12Renderer::ExecuteUploadTexture(D3D12ResourceCommandContext &commandCon
         int numSlices = request.srcImage->GetArraySize();
 
         // 이미지 데이터를 업로드 버퍼에 write
+        const D3D12_RANGE readRange = { 0, 0 };
         UINT8 *mappedPtr = nullptr;
-        if (FAILED(uploadBuffer->Map(0, nullptr, reinterpret_cast<void **>(&mappedPtr)))) {
+        if (FAILED(uploadBuffer->Map(0, &readRange, reinterpret_cast<void **>(&mappedPtr)))) {
             uploadBuffer->Release();
             return false;
         }
@@ -1612,8 +1613,9 @@ bool D3D12Renderer::SetTextureSubImage(RHI::Texture *texture, int mipLevel, int 
     }
 
     // 이미지 데이터를 업로드 버퍼에 write
+    const D3D12_RANGE readRange = { 0, 0 };
     UINT8 *mappedPtr = nullptr;
-    uploadBuffer->Map(0, nullptr, reinterpret_cast<void **>(&mappedPtr));
+    uploadBuffer->Map(0, &readRange, reinterpret_cast<void **>(&mappedPtr));
 
     byte *dstPtr = mappedPtr;
     const byte *srcPtr = (byte *)pixels;

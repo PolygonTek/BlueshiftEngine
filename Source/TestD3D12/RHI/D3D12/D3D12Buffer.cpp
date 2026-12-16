@@ -348,7 +348,8 @@ RHI::Buffer *D3D12Renderer::CreateBuffer(RHI::BufferUsage usage, RHI::BufferFlag
             EnqueueResourceRequest(D3D12ResourceRequest(buffer, D3D12UploadBufferRequest{ uploadBuffer, size }));
         }
     } else if (usage == RHI::BufferUsage::Upload) {
-        bufferResource->Map(0, nullptr, reinterpret_cast<void **>(&buffer->mappedPtr));
+        const D3D12_RANGE readRange = { 0, 0 };
+        bufferResource->Map(0, &readRange, reinterpret_cast<void **>(&buffer->mappedPtr));
 
         if (data) {
             BE1::simdProcessor->Memcpy(buffer->mappedPtr, data, size);
@@ -667,8 +668,9 @@ bool D3D12Renderer::SetBufferSubData(RHI::Buffer *buffer, uint64_t offset, uint6
         return false;
     }
 
+    const D3D12_RANGE readRange = { 0, 0 };
     void *mappedPtr = nullptr;
-    uploadBuffer->Map(0, nullptr, &mappedPtr);
+    uploadBuffer->Map(0, &readRange, &mappedPtr);
 
     BE1::simdProcessor->Memcpy(mappedPtr, data, size);
 
