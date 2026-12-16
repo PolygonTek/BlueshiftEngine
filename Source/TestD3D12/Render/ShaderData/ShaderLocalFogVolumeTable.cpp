@@ -74,44 +74,43 @@ void ShaderLocalFogVolumeTable::DestroyBuffer(TableBuffer &buffer) {
     buffer.bindlessIndex = 0;
 }
 
-void ShaderLocalFogVolumeTable::Build(const FrameLocalFogVolume &frameVolume, ShaderLocalFogVolume &shaderVolume) {
-    const float fadeExtent = frameVolume.shape == LocalFogVolume::Shape::Box ? BE1::Min3(frameVolume.halfExtents.x, frameVolume.halfExtents.y, frameVolume.halfExtents.z) : frameVolume.radius;
-    const float boundaryFadeDistance = frameVolume.boundaryFade * fadeExtent;
+void ShaderLocalFogVolumeTable::Build(const FrameLocalFogVolume &frameFogVolume, ShaderLocalFogVolume &shaderFogVolume) {
+    const float fadeExtent = frameFogVolume.shape == LocalFogVolume::Shape::Box ? BE1::Min3(frameFogVolume.halfExtents.x, frameFogVolume.halfExtents.y, frameFogVolume.halfExtents.z) : frameFogVolume.radius;
+    const float boundaryFadeDistance = frameFogVolume.boundaryFade * fadeExtent;
 
-    shaderVolume.medium = frameVolume.medium;
-    shaderVolume.origin = float3(frameVolume.origin);
-    shaderVolume.shape = static_cast<uint32_t>(frameVolume.shape);
-    shaderVolume.maskAddressMode = static_cast<uint32_t>(frameVolume.maskAddressMode);
-    shaderVolume.boundaryFadeDistanceRcp = frameVolume.boundaryFade > 0.0f ? 1.0f / BE1::Max(boundaryFadeDistance, FLT_MIN) : 0.0f;
+    shaderFogVolume.medium = frameFogVolume.medium;
+    shaderFogVolume.origin = float3(frameFogVolume.origin);
+    shaderFogVolume.shape = static_cast<uint32_t>(frameFogVolume.shape);
 
-    shaderVolume.heightFogFalloff = frameVolume.heightFogFalloff;
-    shaderVolume.heightFogOffset = frameVolume.heightFogOffset;
-
-    shaderVolume.axisX = float3(frameVolume.axis[0]);
-    shaderVolume.axisY = float3(frameVolume.axis[1]);
-    shaderVolume.axisZ = float3(frameVolume.axis[2]);
-
-    if (frameVolume.shape == LocalFogVolume::Shape::Box) {
-        shaderVolume.halfExtents = float3(frameVolume.halfExtents);
+    if (frameFogVolume.shape == LocalFogVolume::Shape::Box) {
+        shaderFogVolume.halfExtents = float3(frameFogVolume.halfExtents);
     } else {
-        shaderVolume.halfExtents = float3(frameVolume.radius, frameVolume.radius, frameVolume.radius);
+        shaderFogVolume.halfExtents = float3(frameFogVolume.radius, frameFogVolume.radius, frameFogVolume.radius);
     }
+    shaderFogVolume.heightFogFalloff = frameFogVolume.heightFogFalloff;
 
-    const RHI::Texture *maskTexture = frameVolume.maskTexture;
+    shaderFogVolume.axisX = float3(frameFogVolume.axis[0]);
+    shaderFogVolume.maskAddressMode = static_cast<uint32_t>(frameFogVolume.maskAddressMode);
+    shaderFogVolume.axisY = float3(frameFogVolume.axis[1]);
+    shaderFogVolume.boundaryFadeDistanceRcp = frameFogVolume.boundaryFade > 0.0f ? 1.0f / BE1::Max(boundaryFadeDistance, FLT_MIN) : 0.0f;
+    shaderFogVolume.axisZ = float3(frameFogVolume.axis[2]);
+    shaderFogVolume.heightFogOffset = frameFogVolume.heightFogOffset;
+
+    const RHI::Texture *maskTexture = frameFogVolume.maskTexture;
     if (maskTexture) {
-        const BE1::Vec3 &uvwScale = frameVolume.maskUVWScale;
-        shaderVolume.maskUVWScale = float3(uvwScale);
-        shaderVolume.maskTextureIndex = maskTexture->GetBindlessIndex(RHI::ViewType::SRV);
-        shaderVolume.maskUVWBias = float3(frameVolume.maskUVWBias);
-        shaderVolume.maskTexelsPerMeter = BE1::Max3(
+        const BE1::Vec3 &uvwScale = frameFogVolume.maskUVWScale;
+        shaderFogVolume.maskUVWScale = float3(uvwScale);
+        shaderFogVolume.maskTextureIndex = maskTexture->GetBindlessIndex(RHI::ViewType::SRV);
+        shaderFogVolume.maskUVWBias = float3(frameFogVolume.maskUVWBias);
+        shaderFogVolume.maskTexelsPerMeter = BE1::Max3(
             BE1::Math::Abs(uvwScale.x) * static_cast<float>(maskTexture->GetWidth()),
             BE1::Math::Abs(uvwScale.y) * static_cast<float>(maskTexture->GetHeight()),
             BE1::Math::Abs(uvwScale.z) * static_cast<float>(maskTexture->GetDepth()));
     } else {
-        shaderVolume.maskUVWScale = float3(0, 0, 0);
-        shaderVolume.maskTextureIndex = 0;
-        shaderVolume.maskUVWBias = float3(0, 0, 0);
-        shaderVolume.maskTexelsPerMeter = 0.0f;
+        shaderFogVolume.maskUVWScale = float3(0, 0, 0);
+        shaderFogVolume.maskTextureIndex = 0;
+        shaderFogVolume.maskUVWBias = float3(0, 0, 0);
+        shaderFogVolume.maskTexelsPerMeter = 0.0f;
     }
 }
 

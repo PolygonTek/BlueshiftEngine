@@ -109,16 +109,16 @@ bool AtmosphereSkyRenderer::Prepare(RHI::FrameThreadData *frameThreadData, const
     params.nightSkyLuminanceScale = frameSky.nightSkyTexture ? frameSky.nightSkyLuminanceScale : 0.0f;
 
     if (skyViewParams) {
-        params.skyViewSizeRcp = skyViewParams->skyViewLUT.sizeRcp;
         params.outwardAngleScale = skyViewParams->outwardAngleScale;
+        params.skyViewSizeRcp = skyViewParams->skyViewLUT.sizeRcp;
         params.horizonCosine = skyViewParams->horizonCosine;
         params.horizonAngle = skyViewParams->horizonAngle;
         params.skyAngleRcp = skyViewParams->skyAngleRcp;
         params.groundAngleRcp = skyViewParams->groundAngleRcp;
     } else {
         // 밤하늘만 그릴 때는 SkyView LUT 를 사용하지 않는다.
-        params.skyViewSizeRcp = float2(0.0f, 0.0f);
         params.outwardAngleScale = 0.0f;
+        params.skyViewSizeRcp = float2(0.0f, 0.0f);
         params.horizonCosine = 0.0f;
         params.horizonAngle = 0.0f;
         params.skyAngleRcp = 0.0f;

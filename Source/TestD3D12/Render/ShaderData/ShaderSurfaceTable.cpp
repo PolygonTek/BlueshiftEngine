@@ -150,10 +150,12 @@ void ShaderSurfaceTable::Build(const FrameSurf *frameSurf, ShaderSurface &outSha
         outShaderSurface.localBoundingSphere = float4(0.0f, 0.0f, 0.0f, 0.0f);
     }
 
+    uint32_t flags = BE1::HasFlag(frameSurf->space->flags, FrameObject::Flag::NonUniformScale) ? ShaderSurfaceFlagNonUniformScale : 0u;
+    flags |= (static_cast<uint32_t>(frameSurf->space->ditherPatternSeed) & ShaderSurfaceDitherPatternMask) << ShaderSurfaceDitherPatternShift;
+    flags |= static_cast<uint32_t>(frameSurf->space->fadeOpacity * 65535.0f + 0.5f) << ShaderSurfaceFadeOpacityShift;
+
     outShaderSurface.shaderMaterialIndex = frameSurf->shaderMaterialIndex;
-    outShaderSurface.flags = BE1::HasFlag(frameSurf->space->flags, FrameObject::Flag::NonUniformScale) ? ShaderSurfaceFlagNonUniformScale : 0;
-    outShaderSurface.flags |= (static_cast<uint32_t>(frameSurf->space->ditherPatternSeed) & ShaderSurfaceDitherPatternMask) << ShaderSurfaceDitherPatternShift;
-    outShaderSurface.flags |= static_cast<uint32_t>(frameSurf->space->fadeOpacity * 65535.0f + 0.5f) << ShaderSurfaceFadeOpacityShift;
+    outShaderSurface.flags = flags;
 
     const FrameSkinnedMesh *frameSkinnedMesh = frameSurf->space->skinnedMesh;
     if (frameSkinnedMesh) {

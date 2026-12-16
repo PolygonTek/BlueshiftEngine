@@ -233,17 +233,19 @@ bool RenderBackend::UploadFrameConstants() {
     constants->shaderLightZBinTableIndex = frame->GetShaderLightZBinTableBindlessIndex();
     constants->shaderLightTileWordTableIndex = frame->GetShaderLightTileWordTableBindlessIndex();
     constants->shaderLocalFogVolumeTableIndex = frame->GetShaderLocalFogVolumeTableBindlessIndex();
-    constants->shaderLocalShadowTableIndex = frame->GetShaderLocalShadowTableBindlessIndex();
-    constants->shaderLocalShadowViewTableIndex = frame->GetShaderLocalShadowViewTableBindlessIndex();
 
     constants->feedbackBufferIndex = useTextureStreamingFeedback ? currentContext->textureStreamingFeedback.GetBindlessIndex() : 0;
 
     constants->dfgSumGGXTextureIndex = renderSystem->dfgSumGGXTexture->GetRHITexture()->GetBindlessIndex(RHI::ViewType::SRV);
     constants->stbnUnitVec2TextureIndex = renderSystem->GetSTBNUnitVec2Texture()->GetRHITexture()->GetBindlessIndex(RHI::ViewType::SRV);
     constants->stbnVec2TextureIndex = renderSystem->GetSTBNVec2Texture()->GetRHITexture()->GetBindlessIndex(RHI::ViewType::SRV);
+
     const RenderFrameSettings &frameSettings = frame->GetRenderFrameSettings();
     constants->specularAAVariance = frameSettings.specularAAVariance;
     constants->specularAALimit = frameSettings.specularAALimit;
+
+    constants->shaderLocalShadowTableIndex = frame->GetShaderLocalShadowTableBindlessIndex();
+    constants->shaderLocalShadowViewTableIndex = frame->GetShaderLocalShadowViewTableBindlessIndex();
 
     return true;
 }
