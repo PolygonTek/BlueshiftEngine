@@ -25,9 +25,9 @@ class AtmosphereSkyViewLUTGenerator;
 
     Atmosphere Sky View LUT
 
-    구형 행성의 관측 위치 반지름과 태양 천정각에 대한 scattering response (L_sky / E_sun) LUT 를 저장한다.
+    구형 행성의 관측 위치 반지름과 광원 천정각에 대한 scattering response (L_sky / E_light) LUT 를 저장한다.
     LUT texture RGB 는 680/550/440 nm 의 spectral response (단위: 1/sr) 이다.
-    최종 조회에서 태양 RGB illuminance 를 한 번 곱하여 하늘의 luminance (단위: cd/m^2) 를 얻는다.
+    최종 조회에서 광원의 RGB illuminance 를 한 번 곱하여 하늘의 luminance (단위: cd/m^2) 를 얻는다.
     설정 변경과 리소스 해제는 Generator 의 생성 명령 기록과 동시에 수행하지 않아야 한다.
 
 ---------------------------------------------------------------------------------------------------
@@ -54,11 +54,11 @@ public:
     void                            Destroy();
 
     static bool                     ValidateSettings(const AtmosphereSettings &atmosphere, const LUTSettings &lut);
-    static bool                     ValidateView(const AtmosphereSettings &atmosphere, float viewRadius, float sunZenithCosine);
+    static bool                     ValidateView(const AtmosphereSettings &atmosphere, float viewRadius, float lightZenithCosine);
 
     const AtmosphereSettings &      GetAtmosphereSettings() const { return atmosphereSettings; }
     bool                            SetSettings(const AtmosphereSettings &atmosphere, const LUTSettings &lut);
-    bool                            SetView(float viewRadius, float sunZenithCosine);
+    bool                            SetView(float viewRadius, float lightZenithCosine);
     void                            Invalidate() { dirty = true; }
 
     bool                            IsReady() const;
@@ -72,8 +72,8 @@ private:
 
     AtmosphereSettings              atmosphereSettings;
     LUTSettings                     lutSettings;
-    float                           viewRadius = 0.0f;          // R_g <= r < R_a, 단위: km.
-    float                           sunZenithCosine = 1.0f;     // 관측 위치의 행성 바깥쪽 수직 방향과 태양 방향의 내적.
+    float                           viewRadius = 0.0f;          // 대기 밖을 포함한 관측 반지름 (r >= R_g, 단위: km).
+    float                           lightZenithCosine = 1.0f;   // 관측 위치의 행성 바깥쪽 수직 방향과 광원 방향의 내적.
 
     AtmosphereSkyViewParams         shaderParams = {};
     RHI::Texture *                  texture = nullptr;          // LUT texture

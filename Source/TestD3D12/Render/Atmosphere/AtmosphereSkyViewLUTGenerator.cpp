@@ -75,22 +75,22 @@ bool AtmosphereSkyViewLUTGenerator::Generate(RenderBackend &backend, const Atmos
         return false;
     }
 
-    if (!AtmosphereSkyViewLUT::ValidateView(skyViewLUT.atmosphereSettings, skyViewLUT.viewRadius, skyViewLUT.sunZenithCosine) ||
+    if (!AtmosphereSkyViewLUT::ValidateView(skyViewLUT.atmosphereSettings, skyViewLUT.viewRadius, skyViewLUT.lightZenithCosine) ||
         !skyViewLUT.atmosphereSettings.HasSameTransmittanceSettings(transmittanceLUT.GetAtmosphereSettings())) {
         return false;
     }
 
     RHI::Texture *transmittanceLutTexture = transmittanceLUT.GetTexture();
-    RHI::Texture *multipleScatteringLutTexture = nullptr;
-    float2 multipleScatteringLutSizeRcp(0, 0);
+    RHI::Texture *msLutTexture = nullptr;
+    float2 msLutSizeRcp(0, 0);
 
     if (useMultipleScattering) {
         if (!skyViewLUT.atmosphereSettings.HasSameMultipleScatteringSettings(multipleScatteringLUT->GetAtmosphereSettings())) {
             return false;
         }
 
-        multipleScatteringLutTexture = multipleScatteringLUT->GetTexture();
-        multipleScatteringLutSizeRcp = multipleScatteringLUT->GetShaderParams()->lut.sizeRcp;
+        msLutTexture = multipleScatteringLUT->GetTexture();
+        msLutSizeRcp = multipleScatteringLUT->GetShaderParams()->lut.sizeRcp;
     }
 
     if (!skyViewLUT.EnsureResources()) {
@@ -100,8 +100,8 @@ bool AtmosphereSkyViewLUTGenerator::Generate(RenderBackend &backend, const Atmos
     const AtmosphereTransmittanceParams &params = *transmittanceLUT.GetShaderParams();
     skyViewLUT.shaderParams.atmosphere = params.atmosphere;
     skyViewLUT.shaderParams.transmittanceLUT = params.lut;
-    skyViewLUT.shaderParams.multipleScatteringLutSizeRcp = multipleScatteringLutSizeRcp;
-    skyViewLUT.shaderParams.multipleScatteringEnabled = useMultipleScattering ? 1u : 0u;
+    skyViewLUT.shaderParams.msLutSizeRcp = msLutSizeRcp;
+    skyViewLUT.shaderParams.msEnabled = useMultipleScattering ? 1u : 0u;
 
     RHI::ConstantBuffer *constantBuffer = backend.GetFrameThreadData()->AllocConstant(sizeof(skyViewLUT.shaderParams), &skyViewLUT.shaderParams);
     if (!constantBuffer) {
@@ -116,7 +116,7 @@ bool AtmosphereSkyViewLUTGenerator::Generate(RenderBackend &backend, const Atmos
     RHI::renderer->SetPSO(commandList, pso);
     RHI::renderer->SetTexture(commandList, 0, false, transmittanceLutTexture);
     // single scattering 셰이더 경로는 t1 을 읽지 않으므로 transmittance LUT texture 의 SRV 로 슬롯을 채운다.
-    RHI::renderer->SetTexture(commandList, 1, false, multipleScatteringLutTexture ? multipleScatteringLutTexture : transmittanceLutTexture);
+    RHI::renderer->SetTexture(commandList, 1, false, msLutTexture ? msLutTexture : transmittanceLutTexture);
     RHI::renderer->SetTexture(commandList, 0, true, skyViewLUT.texture);
     RHI::renderer->SetConstantBuffer(commandList, 0, constantBuffer);
     RHI::renderer->Dispatch(commandList, BE1::DivCeil(skyViewLUT.lutSettings.width, AtmosphereSkyViewBlockSize), BE1::DivCeil(skyViewLUT.lutSettings.height, AtmosphereSkyViewBlockSize), 1);

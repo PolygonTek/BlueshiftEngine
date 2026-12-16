@@ -23,8 +23,8 @@ bool AtmosphereSkyViewLUT::ValidateSettings(const AtmosphereSettings &atmosphere
     return atmosphere.IsValid() && lut.width >= 2 && lut.height >= 4 && (lut.height & 1u) == 0 && lut.width <= 16384 && lut.height <= 16384 && lut.sampleCount > 0;
 }
 
-bool AtmosphereSkyViewLUT::ValidateView(const AtmosphereSettings &atmosphere, float viewRadius, float sunZenithCosine) {
-    return viewRadius >= atmosphere.groundRadius && viewRadius < atmosphere.topRadius && sunZenithCosine >= -1.0f && sunZenithCosine <= 1.0f;
+bool AtmosphereSkyViewLUT::ValidateView(const AtmosphereSettings &atmosphere, float viewRadius, float lightZenithCosine) {
+    return viewRadius >= atmosphere.groundRadius && lightZenithCosine >= -1.0f && lightZenithCosine <= 1.0f;
 }
 
 bool AtmosphereSkyViewLUT::SetSettings(const AtmosphereSettings &atmosphere, const LUTSettings &lut) {
@@ -56,17 +56,17 @@ bool AtmosphereSkyViewLUT::SetSettings(const AtmosphereSettings &atmosphere, con
     return true;
 }
 
-bool AtmosphereSkyViewLUT::SetView(float viewRadius, float sunZenithCosine) {
-    if (!hasSettings || !ValidateView(atmosphereSettings, viewRadius, sunZenithCosine)) {
+bool AtmosphereSkyViewLUT::SetView(float viewRadius, float lightZenithCosine) {
+    if (!hasSettings || !ValidateView(atmosphereSettings, viewRadius, lightZenithCosine)) {
         return false;
     }
 
-    if (hasView && this->viewRadius == viewRadius && this->sunZenithCosine == sunZenithCosine) {
+    if (hasView && this->viewRadius == viewRadius && this->lightZenithCosine == lightZenithCosine) {
         return true;
     }
 
     this->viewRadius = viewRadius;
-    this->sunZenithCosine = sunZenithCosine;
+    this->lightZenithCosine = lightZenithCosine;
     hasView = true;
     dirty = true;
 
@@ -76,20 +76,34 @@ bool AtmosphereSkyViewLUT::SetView(float viewRadius, float sunZenithCosine) {
 }
 
 void AtmosphereSkyViewLUT::UpdateViewParams() {
-    if (!hasView || !ValidateView(atmosphereSettings, viewRadius, sunZenithCosine)) {
+    if (!hasView || !ValidateView(atmosphereSettings, viewRadius, lightZenithCosine)) {
         return;
     }
 
     const float groundRadius = atmosphereSettings.groundRadius;
+    const float topRadius = atmosphereSettings.topRadius;
+
+    // 행성 중심에서 적분 시작점까지의 거리
+    const float startRadius = BE1::Min(viewRadius, topRadius);
 
     shaderParams.viewRadius = viewRadius;
-    shaderParams.sunZenithCosine = sunZenithCosine;
-    shaderParams.sunZenithSine = BE1::Math::Sqrt(BE1::Max(1.0f - shaderParams.sunZenithCosine * shaderParams.sunZenithCosine, 0.0f));
-    shaderParams.horizonCosine = -BE1::Math::Sqrt((viewRadius - groundRadius) * (viewRadius + groundRadius)) / viewRadius;
+    shaderParams.lightZenithCosine = lightZenithCosine;
+    shaderParams.lightZenithSine = BE1::Math::Sqrt(BE1::Max(1.0f - shaderParams.lightZenithCosine * shaderParams.lightZenithCosine, 0.0f));
+    shaderParams.horizonCosine = -BE1::Math::Sqrt((startRadius - groundRadius) * (startRadius + groundRadius)) / startRadius;
     shaderParams.horizonAngle = BE1::Math::ACos(shaderParams.horizonCosine);
-    shaderParams.horizonAngleRcp = 1.0f / shaderParams.horizonAngle;
     shaderParams.groundAngle = BE1::Math::Pi - shaderParams.horizonAngle;
     shaderParams.groundAngleRcp = 1.0f / shaderParams.groundAngle;
+
+    // 적분 시작점의 고도가 대기 두께의 절반을 넘으면 천정각 0..pi/2 구간의 할당 폭을 부드럽게 줄인다. (pi/2..horzonAngle 구간은 항상 할당)
+    // 적분 시작점이 대기 상단인 경우: outwardAngleScale = 0.0f, skyAngle = horizonAngle - 90
+    // 적분 시작점이 대기 중간~상단까지: outwardAngleScale = 0..1, skyAngle = horizonAngle - 0..90
+    const float halfAtmosphereHeight = (topRadius - groundRadius) * 0.5f;
+    const float heightToTop = topRadius - startRadius;
+    shaderParams.outwardAngleScale = BE1::Math::SmoothStep(0.0f, halfAtmosphereHeight, heightToTop);
+
+    // SkyView LUT 상단 절반에 매핑하는 전체 각도 범위
+    shaderParams.skyAngle = shaderParams.horizonAngle - BE1::Math::HalfPi * (1.0f - shaderParams.outwardAngleScale);
+    shaderParams.skyAngleRcp = 1.0f / shaderParams.skyAngle;
 }
 
 bool AtmosphereSkyViewLUT::IsReady() const {

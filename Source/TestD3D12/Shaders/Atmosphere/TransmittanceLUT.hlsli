@@ -9,7 +9,9 @@
 // V 는 지표면 위치에서 대기 상단 경계로 갈수록 증가한다.
 float2 TransmittanceLUTUVLinear(AtmosphereCommonParams atmosphere, TransmittanceLUTParams lut, float r, float mu) {
     const float mu_h = AtmosphereHorizonCosine(atmosphere, r);
-    const float2 uv = saturate(float2((mu - mu_h) / (1.0f - mu_h), (r - atmosphere.groundRadius) * atmosphere.atmosphereHeightRcp));
+    const float u = (mu - mu_h) / (1.0f - mu_h);
+    const float v = (r - atmosphere.groundRadius) * atmosphere.atmosphereHeightRcp;
+    const float2 uv = saturate(float2(u, v));
 
     // 양 끝값이 첫 번째와 마지막 texel 의 중심에 대응하도록 좌표를 조정한다.
     return 0.5f * lut.sizeRcp + uv * (1.0f - lut.sizeRcp);
@@ -41,7 +43,9 @@ float2 TransmittanceLUTUV(AtmosphereCommonParams atmosphere, TransmittanceLUTPar
     // 관측 위치에서 지표면 접점까지의 거리 + 지표면 접점에서 대기 상단까지의 거리
     const float maxDistance = horizonDistance + atmosphere.topHorizonDistance;
 
-    const float2 uv = saturate(float2((distance - minDistance) / (maxDistance - minDistance), horizonDistance / atmosphere.topHorizonDistance));
+    const float u = (distance - minDistance) / (maxDistance - minDistance);
+    const float v = horizonDistance / atmosphere.topHorizonDistance;
+    const float2 uv = saturate(float2(u, v));
 
     // 양 끝값이 첫 번째와 마지막 texel 의 중심에 대응하도록 좌표를 조정한다.
     return 0.5f * lut.sizeRcp + uv * (1.0f - lut.sizeRcp);

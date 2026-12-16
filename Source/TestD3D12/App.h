@@ -99,6 +99,7 @@ public:
     void                            AddCameraDistance(int delta);
     void                            SetCameraPitchYaw(float pitch, float yaw);
     void                            SetCameraDistance(float distance);
+    void                            SetCameraMaxDistance(float maxDistance);
 
     BE1::Vec3                       GetCameraOrigin() const;
     BE1::Mat3                       GetCameraAxis() const;
@@ -186,6 +187,9 @@ private:
     uint32_t                        statRenderFrontendFrameCount = 0;
     float                           statRenderFrontendAverageMsec = 0.0f;
 
+    static constexpr float          CameraMinDistance = 1.0f;
+    static constexpr float          DefaultCameraMaxDistance = 1000.0f;
+    float                           cameraMaxDistance = DefaultCameraMaxDistance;
     float                           targetCameraYaw = 0.0f;
     float                           targetCameraPitch = 45.0f;
     float                           targetCameraDistance = 300.0f;

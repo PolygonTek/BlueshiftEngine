@@ -64,6 +64,27 @@ bool AtmosphereRayIntersectsGround(AtmosphereCommonParams atmosphere, float r, f
     return mu < 0.0f && mu <= AtmosphereHorizonCosine(atmosphere, r);
 }
 
+// 대기 밖에서 출발한 광선이 대기와 교차하는지 검사하고, 교차한다면 r 과 mu 를 대기 진입점 기준으로 변환한다.
+// minDistanceToCenter 는 행성 중심과 광선의 최소 거리이다.
+bool AtmosphereMoveToEntry(float topRadius, float minDistanceToCenter, inout float r, inout float mu) {
+    if (mu >= 0.0f || minDistanceToCenter >= topRadius) {
+        return false;
+    }
+    r = topRadius;
+    mu = -sqrt((topRadius - minDistanceToCenter) * (topRadius + minDistanceToCenter)) / topRadius;
+    return true;
+}
+
+// r 지점에서 mu 가 나타내는 방향 (지표면 방향이라고 가정) 으로 지표면에 도달하는 가까운 교차점까지의 거리.
+// mu 가 지표면 방향이 아닌 경우 잘못된 결과를 반환한다.
+float AtmosphereDistanceToGround(AtmosphereCommonParams atmosphere, float r, float mu) {
+    const float groundDelta = max((r - atmosphere.groundRadius) * (r + atmosphere.groundRadius), 0.0f);
+    const float b = r * mu;
+    const float root = sqrt(max(b * b - groundDelta, 0.0f));
+    const float denominator = -b + root;
+    return denominator > 0.0f ? groundDelta / denominator : 0.0f;
+}
+
 // r 지점에서 mu 가 나타내는 방향으로 행성 대기권 바깥쪽까지의 거리.
 float AtmosphereDistanceToTop(AtmosphereCommonParams atmosphere, float r, float mu) {
     const float b = r * mu;
@@ -76,16 +97,6 @@ float AtmosphereDistanceToTop(AtmosphereCommonParams atmosphere, float r, float 
         return denominator > 0.0f ? topDelta / denominator : 0.0f;
     }
     return root - b;
-}
-
-// r 지점에서 mu 가 나타내는 방향 (지표면 방향이라고 가정) 으로 지표면에 도달하는 가까운 교차점까지의 거리.
-// mu 가 지표면 방향이 아닌 경우 잘못된 결과를 반환한다.
-float AtmosphereDistanceToGround(AtmosphereCommonParams atmosphere, float r, float mu) {
-    const float groundDelta = max((r - atmosphere.groundRadius) * (r + atmosphere.groundRadius), 0.0f);
-    const float b = r * mu;
-    const float root = sqrt(max(b * b - groundDelta, 0.0f));
-    const float denominator = -b + root;
-    return denominator > 0.0f ? groundDelta / denominator : 0.0f;
 }
 
 // r 지점에서 mu 가 나타내는 방향으로 distance 거리에서의 높이를 계산한다.

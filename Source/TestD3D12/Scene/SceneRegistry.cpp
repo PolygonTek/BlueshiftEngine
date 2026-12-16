@@ -17,6 +17,7 @@
 #include "Scene/SceneMatrix.h"
 #include "Scene/SceneDebugDraw.h"
 #include "Scene/SceneOcean.h"
+#include "Scene/ScenePlanet.h"
 #include "Scene/SceneReflection.h"
 #include "Scene/SceneSkinnedMesh.h"
 #include "Scene/SceneShadows.h"
@@ -53,6 +54,10 @@ static Scene *CreateSceneOcean() {
     return new SceneOcean;
 }
 
+static Scene *CreateScenePlanet() {
+    return new ScenePlanet;
+}
+
 static Scene *CreateSceneDebugDraw() {
     return new SceneDebugDraw;
 }
@@ -64,8 +69,9 @@ static constexpr SceneEntry SceneEntries[] = {
     { "Material Ball", CreateSceneMaterialBall },
     { "Skinned Mesh", CreateSceneSkinnedMesh },
     { "Ocean", CreateSceneOcean },
+    {"Planet", CreateScenePlanet},
     { "Debug Draw", CreateSceneDebugDraw },
-};
+ };
 
 int SceneRegistry::GetCount() {
     return COUNT_OF(SceneEntries);

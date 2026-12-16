@@ -34,6 +34,8 @@ set(SRC_FILES
     Scene/SceneDebugDraw.cpp
     Scene/SceneOcean.h
     Scene/SceneOcean.cpp
+    Scene/ScenePlanet.h
+    Scene/ScenePlanet.cpp
     WinMain.cpp
     WinResource.h
     WinRes/small.ico

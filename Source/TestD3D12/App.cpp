@@ -248,6 +248,7 @@ void App::ResetCamera() {
     targetCameraYaw = 0.0f;
     targetCameraPitch = 45.0f;
     targetCameraDistance = 300.0f;
+    SetCameraMaxDistance(DefaultCameraMaxDistance);
     targetCameraCenter = BE1::Vec3::origin;
 
     const BE1::Mat3 targetCameraAxis = BE1::Angles(0.0f, targetCameraPitch, targetCameraYaw).ToMat3();
@@ -553,9 +554,8 @@ void App::AddCameraDistance(int delta) {
     constexpr float MouseWheelDelta = 120.0f;
     constexpr float MouseWheelZoomRatio = 0.08f;
 
-    float wheelSteps = (float)delta / MouseWheelDelta;
-    targetCameraDistance *= BE1::Math::Pow(1.0f - MouseWheelZoomRatio, wheelSteps);
-    targetCameraDistance = BE1::Clamp(targetCameraDistance, 1.0f, 1000.0f);
+    const float wheelSteps = (float)delta / MouseWheelDelta;
+    SetCameraDistance(targetCameraDistance * BE1::Math::Pow(1.0f - MouseWheelZoomRatio, wheelSteps));
 }
 
 void App::SetCameraPitchYaw(float pitch, float yaw) {
@@ -564,8 +564,14 @@ void App::SetCameraPitchYaw(float pitch, float yaw) {
 }
 
 void App::SetCameraDistance(float distance) {
-    distance = BE1::Clamp(distance, 1.0f, 1000.0f);
-    targetCameraDistance = distance;
+    targetCameraDistance = BE1::Clamp(distance, CameraMinDistance, cameraMaxDistance);
+}
+
+void App::SetCameraMaxDistance(float maxDistance) {
+    cameraMaxDistance = BE1::Max(maxDistance, CameraMinDistance);
+    // 최대 거리를 줄이면 보간 중인 카메라도 즉시 제한한다.
+    cameraDistance = BE1::Min(cameraDistance, cameraMaxDistance);
+    targetCameraDistance = BE1::Min(targetCameraDistance, cameraMaxDistance);
 }
 
 BE1::Vec3 App::GetCameraOrigin() const {

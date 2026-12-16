@@ -23,15 +23,12 @@ float3 GetAtmosphericLightTransmittance(float3 worldPos, float3 lightDir) {
     // SkyAtmosphere::GetView 와 같이 지표면 아래에서도 최소 고도 0.01 km 로 보정한다.
     r = max(r, params.groundRadius + 0.01f);
 
-    // 대기 밖에서는 광선을 대기 진입점으로 옮긴 뒤 LUT 의 유효 반지름으로 조회한다.
+    // 대기 밖이라면 r, mu 를 대기 진입점으로 옮긴다.
     if (r > params.topRadius) {
-        const float b = r * mu;
-        const float discriminant = b * b - (r - params.topRadius) * (r + params.topRadius);
-        if (mu >= 0.0f || discriminant <= 0.0f) {
+        const float minDistanceToCenter = length(cross(planetPos, lightDir));
+        if (!AtmosphereMoveToEntry(params.topRadius, minDistanceToCenter, r, mu)) {
             return 1.0f;
         }
-        r = params.topRadius;
-        mu = -sqrt(discriminant) / r;
     }
 
     AtmosphereCommonParams atmosphere = (AtmosphereCommonParams)0;

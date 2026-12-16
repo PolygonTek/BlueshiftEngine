@@ -56,19 +56,33 @@ bool SampleNightSkyLuminance(Texture2D<float4> nightSkyTexture, SamplerState nig
 float4 PSMain(float4 position : SV_POSITION) : SV_TARGET {
     const float2 uv = position.xy * cameraConstants.renderSizeRcp;
     const float3 viewDir = cameraConstants.GetWorldRayDirection(uv);
-    const float mu = clamp(dot(skyRenderParams.planetUp, viewDir), -1.0f, 1.0f);
+    float mu = clamp(dot(skyRenderParams.planetUp, viewDir), -1.0f, 1.0f);
+    const float3 viewHorizontal = viewDir - mu * skyRenderParams.planetUp;
+
+    // 시선 방향이 대기 진입점과 교차한다면, r, mu 를 대기 진입점 기준으로 변환한다.
+    float r = skyRenderParams.viewRadius;
+    const float topRadius = skyRenderParams.atmosphere.topRadius;
+    bool hitsAtmosphere = true;
+    if (r > topRadius) {
+        const float minDistanceToCenter = r * length(viewHorizontal);
+        hitsAtmosphere = AtmosphereMoveToEntry(topRadius, minDistanceToCenter, r, mu);
+    }
 
     TransmittanceLUTParams lut = (TransmittanceLUTParams)0;
     lut.sizeRcp = skyRenderParams.transmittanceLutSizeRcp;
 
     const bool drawNightSky = skyRenderParams.nightSkyLuminanceScale > 0.0f;
-    float3 transmittance = 0.0f;
+
+    float3 transmittance = 1.0f;
     float3 nightSkyLuminance = 0.0f;
 
     // 대기 상단까지의 투과율이 적용된 밤하늘 휘도를 구한다.
     [branch]
     if (drawNightSky) {
-        transmittance = SampleTransmittanceToTop(transmittanceLUT, linearClamp, skyRenderParams.atmosphere, lut, skyRenderParams.viewRadius, mu);
+        [branch]
+        if (hitsAtmosphere) {
+            transmittance = SampleTransmittanceToTop(transmittanceLUT, linearClamp, skyRenderParams.atmosphere, lut, r, mu);
+        }
 
         const float3 dir = mul((float3x3)skyRenderParams.nightSkyWorldToLocalMatrix, viewDir);
         float3 luminance;
@@ -83,8 +97,7 @@ float4 PSMain(float4 position : SV_POSITION) : SV_TARGET {
     }
 
     const bool hitsGround = mu < 0.0f && mu <= skyRenderParams.horizonCosine;
-    const float v = SkyViewLUTCoordV(skyRenderParams, mu, hitsGround);
-    const float3 viewHorizontal = viewDir - mu * skyRenderParams.planetUp;
+    const float v = hitsAtmosphere ? SkyViewLUTCoordV(skyRenderParams, mu, hitsGround) : 0.0f;
     float3 color = 0.0f;
 
     [unroll]
@@ -97,7 +110,10 @@ float4 PSMain(float4 position : SV_POSITION) : SV_TARGET {
         const AtmosphereDiskLight disk = skyRenderParams.diskLights[i];
 
         // skyViewLUT 에서 viewDir 방향의 대기 스카이 색을 샘플링하여 색을 더한다.
-        color += SampleSkyViewLuminance(skyViewLUT[i], linearClamp, skyRenderParams, disk, viewHorizontal, v);
+        [branch]
+        if (hitsAtmosphere) {
+            color += SampleSkyViewLuminance(skyViewLUT[i], linearClamp, skyRenderParams, disk, viewHorizontal, v);
+        }
 
         [branch]
         if (disk.luminanceScale > 0.0f) {
@@ -112,8 +128,8 @@ float4 PSMain(float4 position : SV_POSITION) : SV_TARGET {
 
             // 밤하늘이 없으면 원반이 보이는 픽셀에서만 투과율을 조회한다.
             if (coverage > 0.0f) {
-                if (!drawNightSky) {
-                    transmittance = SampleTransmittanceToTop(transmittanceLUT, linearClamp, skyRenderParams.atmosphere, lut, skyRenderParams.viewRadius, mu);
+                if (!drawNightSky && hitsAtmosphere) {
+                    transmittance = SampleTransmittanceToTop(transmittanceLUT, linearClamp, skyRenderParams.atmosphere, lut, r, mu);
                 }
 
                 // 천체의 illuminance 와 viewDir 에서 천체 방향으로 광선이 대기를 통과할 때의 대기 투과율을 곱하여 천체 원반의 색을 계산한다.

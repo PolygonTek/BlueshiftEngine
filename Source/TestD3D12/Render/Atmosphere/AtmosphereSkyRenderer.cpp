@@ -107,20 +107,21 @@ bool AtmosphereSkyRenderer::Prepare(RHI::FrameThreadData *frameThreadData, const
     params.atmosphere = transmittanceParams->atmosphere;
     params.transmittanceLutSizeRcp = transmittanceParams->lut.sizeRcp;
     params.nightSkyLuminanceScale = frameSky.nightSkyTexture ? frameSky.nightSkyLuminanceScale : 0.0f;
-    params.padding = 0.0f;
 
     if (skyViewParams) {
         params.skyViewSizeRcp = skyViewParams->skyViewLUT.sizeRcp;
+        params.outwardAngleScale = skyViewParams->outwardAngleScale;
         params.horizonCosine = skyViewParams->horizonCosine;
         params.horizonAngle = skyViewParams->horizonAngle;
-        params.horizonAngleRcp = skyViewParams->horizonAngleRcp;
+        params.skyAngleRcp = skyViewParams->skyAngleRcp;
         params.groundAngleRcp = skyViewParams->groundAngleRcp;
     } else {
         // 밤하늘만 그릴 때는 SkyView LUT 를 사용하지 않는다.
         params.skyViewSizeRcp = float2(0.0f, 0.0f);
+        params.outwardAngleScale = 0.0f;
         params.horizonCosine = 0.0f;
         params.horizonAngle = 0.0f;
-        params.horizonAngleRcp = 0.0f;
+        params.skyAngleRcp = 0.0f;
         params.groundAngleRcp = 0.0f;
     }
 

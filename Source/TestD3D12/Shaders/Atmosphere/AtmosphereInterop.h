@@ -74,7 +74,7 @@ struct AtmosphereLightParams {
     float groundRadius;                 // 대기 계산의 거리는 km 단위.
     float topRadius;
     float topHorizonDistance;
-    uint transmittanceLutTextureIndex;  // 0 이면 surface/fog 태양광 보정과 LUT 조회를 생략한다.
+    uint transmittanceLutTextureIndex;  // 0 이면 surface/fog 광원의 대기 투과율 보정과 LUT 조회를 생략한다.
     float2 transmittanceLutSizeRcp;
     float2 padding;
 };
@@ -96,19 +96,19 @@ struct AtmosphereSkyViewParams {
     SkyViewLUTParams skyViewLUT;
 
     float viewRadius;                   // 관측 위치에서 행성 중심까지의 거리 (km).
-    float sunZenithCosine;              // mu_s
-    float sunZenithSine;                // sqrt(1 - mu_s^2)
-    float horizonCosine;                // 관측 위치에서 지평선의 천정각의 코사인: mu_h
-    float horizonAngle;                 // 관측 위치에서 지평선의 천정각: acos(mu_h)
-    float horizonAngleRcp;
-    float groundAngle;                  // 관측 위치에서 지평선 방향부터 행성 중심까지의 각도: pi - horizonAngle
+    float lightZenithCosine;            // 카메라 위치의 수평면에 대한 광원 방향 벡터의 수직 성분 (mu_s).
+    float lightZenithSine;              // 카메라 위치의 수평면에 투영한 광원 방향 벡터의 길이 (sqrt(1 - mu_s^2)).
+    float horizonCosine;                // 적분 시작점 (관측점 또는 대기 진입점) 에서의 지평선까지의 천정각 코사인.
+    float horizonAngle;                 // acos(horizonCosine)
+    float skyAngleRcp;
+    float groundAngle;                  // 적분 시작점에서 지평선 방향부터 행성 중심까지의 각도: pi - horizonAngle
     float groundAngleRcp;
 
-    float2 multipleScatteringLutSizeRcp; // 조회에 필요한 크기 역수만 전달한다.
-    uint multipleScatteringEnabled;     // 0 이면 MS 조회와 기여를 생략한다. 단일 산란 경로는 MS LUT 에 의존하지 않는다.
-    float padding0;
+    float2 msLutSizeRcp;                // 조회에 필요한 크기 역수만 전달한다.
+    uint msEnabled;                     // 0 이면 MS 조회와 기여를 생략한다. 단일 산란 경로는 MS LUT 에 의존하지 않는다.
+    float skyAngle;                     // 바깥쪽 반구를 압축한 후 SkyView 상단 절반에 할당한 각도.
     float3 groundAlbedo;                // 대표 파장별 Lambertian 지표 반사율, 각 성분 [0, 1].
-    float padding1;
+    float outwardAngleScale;            // 카메라 고도에 따른 천정각 0..pi/2 구간의 배율. 대기 바깥에서는 0.
 };
 
 static const uint AtmosphereSunIndex = 0;
@@ -126,12 +126,12 @@ struct AtmosphereSkyRenderParams {
     AtmosphereCommonParams atmosphere;
     float2 transmittanceLutSizeRcp;     // 투과율 조회에는 LUT 크기의 역수만 필요하다.
     float nightSkyLuminanceScale;       // 0 이면 밤하늘을 생략한다.
-    float padding;
+    float outwardAngleScale;
     float2 skyViewSizeRcp;              // 두 천체의 SkyView 는 같은 해상도와 관측점을 사용한다.
-    float horizonCosine;                // 관측 위치에서 지평선의 천정각의 코사인: mu_h
-    float horizonAngle;                 // 관측 위치에서 지평선의 천정각: acos(mu_h)
-    float horizonAngleRcp;              // 관측 위치에서 지평선의 천정각의 역수
-    float groundAngleRcp;               // 관측 위치에서 지평선 방향부터 행성 중심까지의 각도의 역수
+    float horizonCosine;                // 적분 시작점에서의 지평선까지의 천정각 코사인.
+    float horizonAngle;
+    float skyAngleRcp;
+    float groundAngleRcp;
     float viewRadius;                   // 관측 위치에서 행성 중심까지의 거리 (km).
     float maxSceneLuminance;
     float3 planetUp;                    // 관측 위치의 행성 바깥쪽 월드 공간 단위 방향.

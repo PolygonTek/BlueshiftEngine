@@ -59,19 +59,18 @@ bool SkyAtmosphere::GetView(const BE1::Vec3 &cameraPos, float &outViewRadius, fl
     const double y = (double(cameraPos.y) - desc.planetCenter.y) * kmPerUnit;
     const double z = (double(cameraPos.z) - desc.planetCenter.z) * kmPerUnit;
     const double r = std::sqrt(x * x + y * y + z * z);
-    if (r <= 0.0 || r >= desc.atmosphere.topRadius) {
+    if (r <= 0.0) {
         return false;
     }
 
     const double invR = 1.0 / r;
 
     // groundRadius 아래에서도 하늘이 유지되도록 대기 계산용 반지름을 최소 고도 0.01 km 로 보정한다.
-    // 행성 중심에서의 방향을 보존하고 LUT 와 하늘 셰이더에 같은 보정 반지름을 전달한다.
     const double viewR = BE1::Max(r, double(desc.atmosphere.groundRadius) + 0.01);
 
     outViewRadius = float(viewR);
     outPlanetUp = float3(float(x * invR), float(y * invR), float(z * invR));
-    return outViewRadius >= desc.atmosphere.groundRadius && outViewRadius < desc.atmosphere.topRadius;
+    return outViewRadius >= desc.atmosphere.groundRadius;
 }
 
 void SkyAtmosphere::ComputeDiskParams(float angularRadius, float exposureEV, DiskParams &out) {

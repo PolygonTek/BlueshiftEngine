@@ -183,8 +183,8 @@ CVAR(float, r_toneMapLuminanceLogMax, 2.0f, 0, "tone mapping luminance histogram
 CVAR_MINMAX(float, r_toneMapLuminanceAdaptationRate, 1.1f, 0, "tone mapping luminance adaptation rate", 0.0f, 100.0f);
 CVAR_MINMAX(float, r_toneMapMiddleGray, 0.18f, 0, "tone mapping middle gray", 0.0f, 10.0f);
 CVAR_MINMAX(float, r_toneMapExposureCompensation, 0.0f, 0, "tone mapping exposure compensation in EV", -5.0f, 5.0f);
-CVAR_MINMAX(float, r_toneMapMinExposureEV, -5.0f, 0, "tone mapping minimum automatic exposure in EV", -16.0f, 16.0f);
-CVAR_MINMAX(float, r_toneMapMaxExposureEV, 5.0f, 0, "tone mapping maximum automatic exposure in EV", -16.0f, 16.0f);
+CVAR_MINMAX(float, r_toneMapMinExposureEV, -4.0f, 0, "tone mapping minimum automatic exposure in EV", -16.0f, 16.0f);
+CVAR_MINMAX(float, r_toneMapMaxExposureEV, 4.0f, 0, "tone mapping maximum automatic exposure in EV", -16.0f, 16.0f);
 CVAR_MINMAX(float, r_whiteBalanceTemperature, 6500.0f, 0, "white balance color temperature in Kelvin", 1000.0f, 15000.0f);
 
 // Color Grading

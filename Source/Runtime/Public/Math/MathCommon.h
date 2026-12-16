@@ -1357,7 +1357,7 @@ BE_INLINE float Math::RemapRangeClamped(float value, float sourceBegin, float so
 BE_INLINE float Math::SmoothStep(float edge0, float edge1, float x) {
     assert(edge0 < edge1);
     const float t = RemapRangeClamped(x, edge0, edge1);
-    return t * t * (3.0 - 2.0 * t);
+    return t * t * (3.0f - 2.0f * t);
 }
 
 BE_NAMESPACE_END

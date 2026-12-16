@@ -68,7 +68,7 @@ void SceneOcean::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsWorld)
     sunLight.type = RenderLight::Type::Directional;
     sunLight.atmosphereRole = RenderLight::AtmosphereRole::Sun;
     sunLight.flags = RenderLight::Flag::CastShadows | RenderLight::Flag::CastVolumetricShadows;
-    sunLight.linearColor = BE1::Color3::white;
+    sunLight.linearColor = BE1::Color3(1.0f, 0.891f, 0.860f);
     sunLight.intensity = 5.0f;
     sunLight.axis = timeOfDay.GetSunAxis();
     sunLight.SetEnabled(renderWorld, true);
@@ -76,6 +76,7 @@ void SceneOcean::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsWorld)
     moonLight.type = RenderLight::Type::Directional;
     moonLight.atmosphereRole = RenderLight::AtmosphereRole::Moon;
     moonLight.flags = RenderLight::Flag::CastShadows | RenderLight::Flag::CastVolumetricShadows;
+    moonLight.linearColor = BE1::Color3(1.0f, 0.764f, 0.589f);
     moonLight.intensity = 0.01f;
     moonLight.axis = timeOfDay.GetMoonAxis();
     moonLight.SetEnabled(renderWorld, true);
