@@ -53,7 +53,29 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
         startLightCosine = sinAlpha * lightPerpendicular + mu * nu;
     }
 
-    // 대기 산란광과 지표 직접 반사광의 단위 조도당 응답을 저장한다. 각 광원의 실제 조도는 하늘을 그릴 때 적용한다.
-    const float3 response = IntegrateAtmosphereScattering(transmittanceLUT, multipleScatteringLUT, linearClamp, skyViewParams, mu, clamp(nu, -1.0f, 1.0f), clamp(startLightCosine, -1.0f, 1.0f), hitsGround);
-    outputSkyView[texelCoord] = float4(response, 1.0f);
+    // 관측점 또는 대기 진입점에서 첫 지표면 or 대기 상단 경계까지 적분하기 위해 파라미터를 준비한다.
+    const AtmosphereCommonParams atmosphere = skyViewParams.atmosphere;
+    const float r = min(skyViewParams.viewRadius, atmosphere.topRadius);
+    const float D = hitsGround ? AtmosphereDistanceToGround(atmosphere, r, mu) : AtmosphereDistanceToTop(atmosphere, r, mu);
+    const float rMuS = r * clamp(startLightCosine, -1.0f, 1.0f);
+    nu = clamp(nu, -1.0f, 1.0f);
+    const AtmosphereScatteringLight light = MakeAtmosphereScatteringLight(rMuS, nu, skyViewParams.miePhaseG, skyViewParams.msEnabled != 0);
+
+    AtmosphereScatteringParams params;
+    params.atmosphere = atmosphere;
+    params.mieBaseScatteringCoeff = skyViewParams.mieBaseScatteringCoeff;
+    params.transmittanceLUT = skyViewParams.transmittanceLUT;
+    params.msLutSizeRcp = skyViewParams.msLutSizeRcp;
+    params.sampleCount = skyViewParams.skyViewLUT.sampleCount;
+    params.sampleCountRcp = skyViewParams.skyViewLUT.sampleCountRcp;
+
+    AtmosphereScatteringResult result = IntegrateAtmosphereScattering(transmittanceLUT, multipleScatteringLUT, linearClamp, params, light, r, mu, D);
+
+    // 지표면에서 반사된 직사광에 관측점까지의 투과율을 적용하여 누적한다.
+    if (hitsGround) {
+        result.response += ComputeDirectGroundResponse(transmittanceLUT, linearClamp, atmosphere, params.transmittanceLUT, skyViewParams.groundAlbedo, result.transmittance, rMuS, D, nu);
+    }
+
+    // 대기 산란광과 지표 직접 반사광의 단위 조도당 응답을 저장한다.
+    outputSkyView[texelCoord] = float4(result.response, 1.0f);
 }
