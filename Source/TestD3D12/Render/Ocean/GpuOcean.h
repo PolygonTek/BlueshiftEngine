@@ -138,6 +138,7 @@ public:
                                     /// 현재 모든 cascade 의 출력 field (displacement/derivative textures) 가 준비되었는지 여부를 리턴한다.
     bool                            AreCascadeOutputsReady() const { return cascadeOutputsReady; }
 
+    uint64_t                        GetAppliedSimulationSettingsRevision() const { return appliedSimulationSettingsRevision; }
     uint32_t                        GetCascadeCount() const { return simulationSettings.cascadeCount; }
     float                           GetCascadePatchSize(uint32_t cascadeIndex) const { assert(cascadeIndex < simulationSettings.cascadeCount); return simulationSettings.cascades[cascadeIndex].patchSize; }
     float                           GetDisplacementScale() const { return simulationSettings.displacementScale; }

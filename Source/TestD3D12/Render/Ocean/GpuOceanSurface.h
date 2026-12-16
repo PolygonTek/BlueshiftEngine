@@ -134,19 +134,25 @@ public:
                                     /// 현재 ocean field 로 카메라를 따라가는 geometry clipmap 의 보이는 patch 를 렌더링한다.
     bool                            Draw(RHI::CommandList *commandList, RHI::FrameThreadData *frameThreadData, const RHI::PipelineState *pipelineState,
                                         const RHI::ConstantBuffer *frameConstantBuffer, const RHI::ConstantBuffer *cameraConstantBuffer, const Settings &settings, const View &view,
-                                        const RHI::Texture *sceneColorTexture, const RHI::Texture *sceneDepthTexture, DrawStats *drawStats = nullptr) const;
+                                        const RHI::Texture *sceneColorTexture, const RHI::Texture *sceneDepthTexture, DrawStats *drawStats = nullptr);
+                                    /// settingsRevision 이 0 이면 설정 변경 여부를 알 수 없으므로 매번 파라미터를 계산한다.
     bool                            PrepareDraw(RHI::FrameThreadData *frameThreadData, const Settings &settings, const View &view,
-                                        const RHI::Texture *sceneColorTexture, const RHI::Texture *sceneDepthTexture, PreparedDraw &preparedDraw) const;
+                                        const RHI::Texture *sceneColorTexture, const RHI::Texture *sceneDepthTexture, PreparedDraw &preparedDraw, uint64_t settingsRevision = 0);
     bool                            DrawPrepared(RHI::CommandList *commandList, const RHI::PipelineState *pipelineState,
                                         const RHI::ConstantBuffer *frameConstantBuffer, const RHI::ConstantBuffer *cameraConstantBuffer,
                                         const PreparedDraw &preparedDraw, bool countInstanceUpload, DrawStats *drawStats = nullptr) const;
 
 private:
+    void                            UpdateShaderParams(const Settings &settings, uint64_t settingsRevision, uint32_t fieldResolution);
     bool                            EnsureQueryResources();
     void                            DestroyQueryResources();
     void                            ConsumeCompletedQueries();
 
     GpuOcean *                      gpuOcean = nullptr;
+    OceanSurfaceParams              shaderParams = {};
+    uint64_t                        cachedSurfaceRevision = 0;
+    uint64_t                        cachedSimulationRevision = 0;
+    uint32_t                        cachedFieldResolution = 0;
 
     SharedPtr<ShaderTemplate>       shaderTemplate;
     SharedPtr<ShaderTemplate>       queryShaderTemplate;

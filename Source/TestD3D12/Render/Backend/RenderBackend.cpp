@@ -1761,6 +1761,7 @@ void RenderBackend::BlitTextureToSwapChain(const RHI::Texture *srcTexture, const
     RHI::renderer->SetTexture(mainCommandList, 0, false, srcTexture);
 
     const DisplayOutputSettings &displayOutputSettings = frame->GetDisplayOutputSettings();
+
     if (outputColorSpace == RHI::SwapChain::ColorSpace::BT2020PQ) {
         HDR10OutputParams hdr10OutputParams = {};
         hdr10OutputParams.texCoordScale = imageParams.texCoordScale;
@@ -1777,6 +1778,7 @@ void RenderBackend::BlitTextureToSwapChain(const RHI::Texture *srcTexture, const
     } else {
         RHI::renderer->SetConstants(mainCommandList, 0, &imageParams, sizeof(imageParams), 0);
     }
+
     RHI::renderer->Draw(mainCommandList, 3, 0);
     RecordDrawStats(1, 1, 0, 0);
     RHI::renderer->EndRenderPass(mainCommandList);
@@ -1850,6 +1852,7 @@ const void *RenderBackend::ExecuteScreenshot(const void *data) {
     const int frameWidth = static_cast<int>(frameCompositionTexture->GetWidth());
     const int frameHeight = static_cast<int>(frameCompositionTexture->GetHeight());
     const DisplayOutputSettings &displayOutputSettings = frame->GetDisplayOutputSettings();
+
     if (displayOutputSettings.hdrOutputActive) {
         // HDR 합성 텍스처는 paper-white-relative 선형 Rec.709 이다.
         // 디스플레이 피크를 white point 로 사용하는 extended Reinhard 커브로 SDR 범위에 압축한 뒤 sRGB 로 인코딩한다.
@@ -2073,7 +2076,7 @@ bool RenderBackend::PrepareGpuOcean() {
         surfaceView.frustum = &currentFrameCamera->viewFrustum;
     }
 
-    return gpuOceanSurface.PrepareDraw(frame->GetThreadData(0), frameOceanSurface->surfaceSettings, surfaceView, currentFrameCamera->snapshotColorTexture, currentFrameCamera->snapshotDepthTexture, currentOceanSurfaceDraw);
+    return gpuOceanSurface.PrepareDraw(frame->GetThreadData(0), frameOceanSurface->surfaceSettings, surfaceView, currentFrameCamera->snapshotColorTexture, currentFrameCamera->snapshotDepthTexture, currentOceanSurfaceDraw, frameOceanSurface->settingsRevision);
 }
 
 bool RenderBackend::DrawGpuOcean(const RHI::PipelineState *pipelineState, bool countInstanceUpload) {

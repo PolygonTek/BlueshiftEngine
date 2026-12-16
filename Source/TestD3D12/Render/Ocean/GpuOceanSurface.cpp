@@ -33,6 +33,7 @@ void GpuOceanSurface::Init(GpuOcean *gpuOcean) {
     assert(gpuOcean);
 
     this->gpuOcean = gpuOcean;
+    cachedSurfaceRevision = 0;
     queryResultCache.Clear();
     queryResultCache.Init(MaxQueryCount, MaxQueryCount, MaxQueryCount);
 
@@ -251,7 +252,7 @@ void GpuOceanSurface::DestroyQueryResources() {
 
 bool GpuOceanSurface::Draw(RHI::CommandList *commandList, RHI::FrameThreadData *frameThreadData, const RHI::PipelineState *pipelineState,
     const RHI::ConstantBuffer *frameConstantBuffer, const RHI::ConstantBuffer *cameraConstantBuffer, const Settings &settings, const View &view,
-    const RHI::Texture *sceneColorTexture, const RHI::Texture *sceneDepthTexture, DrawStats *drawStats) const {
+    const RHI::Texture *sceneColorTexture, const RHI::Texture *sceneDepthTexture, DrawStats *drawStats) {
     PROFILER_CPU_SCOPED_EVENT("GpuOceanSurface::Draw");
 
     PreparedDraw preparedDraw;
@@ -261,8 +262,54 @@ bool GpuOceanSurface::Draw(RHI::CommandList *commandList, RHI::FrameThreadData *
     return DrawPrepared(commandList, pipelineState, frameConstantBuffer, cameraConstantBuffer, preparedDraw, true, drawStats);
 }
 
+void GpuOceanSurface::UpdateShaderParams(const Settings &settings, uint64_t settingsRevision, uint32_t fieldResolution) {
+    // offscreen 프레임은 메인 컨텍스트에서 마지막으로 갱신한 ocean field 를 사용한다.
+    const uint64_t simulationRevision = gpuOcean->GetAppliedSimulationSettingsRevision();
+    if (settingsRevision != 0 && settingsRevision == cachedSurfaceRevision &&
+        simulationRevision == cachedSimulationRevision && fieldResolution == cachedFieldResolution) {
+        return;
+    }
+
+    // 캐스케이드 별 patch size 와 기본 간격의 mip LOD. level offset 을 더한 후 sampler 가 clamp 한다.
+    // 비활성 성분도 vectorized fade 계산에서 0 으로 나누지 않도록 양수로 채운다.
+    float cascadePatchSizes[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+    float cascadeVertexMipLevels[4] = {};
+    const float scaledBaseSpacing = settings.clipmap.baseSpacing * static_cast<float>(fieldResolution);
+    const uint32_t cascadeCount = gpuOcean->GetCascadeCount();
+
+    for (uint32_t cascadeIndex = 0; cascadeIndex < cascadeCount; ++cascadeIndex) {
+        const float patchSize = gpuOcean->GetCascadePatchSize(cascadeIndex);
+        cascadePatchSizes[cascadeIndex] = patchSize;
+        cascadeVertexMipLevels[cascadeIndex] = BE1::Math::Log2(scaledBaseSpacing / patchSize);
+    }
+
+    shaderParams.cascadePatchSizes = float4(cascadePatchSizes);
+    shaderParams.cascadeVertexMipLevels = float4(cascadeVertexMipLevels);
+    shaderParams.surfaceHeight = settings.height;
+    shaderParams.roughness = settings.roughness;
+    shaderParams.displacementScale = gpuOcean->GetDisplacementScale();
+    shaderParams.waterColor = float3(settings.waterColor.SRGBToLinear());
+    shaderParams.fresnelF0 = settings.fresnelF0;
+    shaderParams.scatterColor = float3(settings.scatterColor.SRGBToLinear());
+    shaderParams.scatterHeight = BE1::Max(settings.scatterHeight, MinOceanSurfaceShaderDivisor);
+    shaderParams.foamColor = float3(settings.foamColor.SRGBToLinear());
+    shaderParams.cascadeFadeScale = BE1::Max(settings.cascadeFadeScale, MinOceanSurfaceShaderDivisor);
+    shaderParams.foamDetailMapSize = BE1::Max(settings.foamDetailMapSize, MinOceanSurfaceShaderDivisor);
+    shaderParams.foamDetailStrength = settings.foamDetailStrength;
+    shaderParams.refractionDistance = BE1::Max(settings.refractionDistance, 0.0f);
+    shaderParams.absorptionDistance = BE1::Max(settings.absorptionDistance, MinOceanSurfaceShaderDivisor);
+    const float sqrtF0 = BE1::Math::Sqrt(BE1::Clamp(settings.fresnelF0, 0.0f, 0.99f));
+    shaderParams.airToWaterEta = (1.0f - sqrtF0) / (1.0f + sqrtF0);
+    shaderParams.waterToAirEta = (1.0f + sqrtF0) / (1.0f - sqrtF0);
+    shaderParams.cascadeCount = cascadeCount;
+
+    cachedSurfaceRevision = settingsRevision;
+    cachedSimulationRevision = simulationRevision;
+    cachedFieldResolution = fieldResolution;
+}
+
 bool GpuOceanSurface::PrepareDraw(RHI::FrameThreadData *frameThreadData, const Settings &settings, const View &view,
-    const RHI::Texture *sceneColorTexture, const RHI::Texture *sceneDepthTexture, PreparedDraw &preparedDraw) const {
+    const RHI::Texture *sceneColorTexture, const RHI::Texture *sceneDepthTexture, PreparedDraw &preparedDraw, uint64_t settingsRevision) {
     PROFILER_CPU_SCOPED_EVENT("GpuOceanSurface::PrepareDraw");
 
     preparedDraw = {};
@@ -320,50 +367,20 @@ bool GpuOceanSurface::PrepareDraw(RHI::FrameThreadData *frameThreadData, const S
         return false;
     }
 
-    // 캐스케이드 별 patch size 와 기본 간격의 mip LOD. level offset 을 더한 후 sampler 가 clamp 한다.
-    // 비활성 성분도 vectorized fade 계산에서 0 으로 나누지 않도록 양수로 채운다.
-    float cascadePatchSizes[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
-    float cascadeVertexMipLevels[4] = {};
-    const float fieldTextureResolution = static_cast<float>(fieldTextureArray->GetWidth());
-    for (uint32_t cascadeIndex = 0; cascadeIndex < gpuOcean->GetCascadeCount(); ++cascadeIndex) {
-        const float patchSize = gpuOcean->GetCascadePatchSize(cascadeIndex);
-        cascadePatchSizes[cascadeIndex] = patchSize;
-        cascadeVertexMipLevels[cascadeIndex] = BE1::Math::Log2(settings.clipmap.baseSpacing * fieldTextureResolution / patchSize);
-    }
+    UpdateShaderParams(settings, settingsRevision, fieldTextureArray->GetWidth());
 
-    OceanSurfaceParams params = {};
-    params.cascadePatchSizes = float4(cascadePatchSizes);
-    params.cascadeVertexMipLevels = float4(cascadeVertexMipLevels);
-    params.cascadeCount = gpuOcean->GetCascadeCount();
-    params.surfaceHeight = settings.height;
-    params.roughness = settings.roughness;
-    const BE1::Color3 linearWaterColor = settings.waterColor.SRGBToLinear();
-    params.waterColor = float3(linearWaterColor);
-    params.fresnelF0 = settings.fresnelF0;
-    const BE1::Color3 linearScatterColor = settings.scatterColor.SRGBToLinear();
-    params.scatterColor = float3(linearScatterColor);
-    params.scatterHeight = BE1::Max(settings.scatterHeight, MinOceanSurfaceShaderDivisor);
-    const BE1::Color3 linearFoamColor = settings.foamColor.SRGBToLinear();
-    params.foamColor = float3(linearFoamColor);
-    params.foamDetailMapSize = BE1::Max(settings.foamDetailMapSize, MinOceanSurfaceShaderDivisor);
-    params.foamDetailStrength = settings.foamDetailStrength;
-    params.refractionDistance = BE1::Max(settings.refractionDistance, 0.0f);
-    params.absorptionDistance = BE1::Max(settings.absorptionDistance, MinOceanSurfaceShaderDivisor);
-    const float sqrtF0 = BE1::Math::Sqrt(BE1::Clamp(settings.fresnelF0, 0.0f, 0.99f));
-    params.airToWaterEta = (1.0f - sqrtF0) / (1.0f + sqrtF0);
-    params.waterToAirEta = (1.0f + sqrtF0) / (1.0f - sqrtF0);
-    // Raster pixel 좌표를 normalized UV 로 바꾸는 render 크기와 snapshot texel 크기를 분리한다.
-    params.sceneSizeRcp = float2(1.0f / view.renderWidth, 1.0f / view.renderHeight);
-    params.sceneSnapshotSize = float2(static_cast<float>(boundSceneDepthTexture->GetWidth()), static_cast<float>(boundSceneDepthTexture->GetHeight()));
-    params.sceneSnapshotSizeRcp = float2(1.0f / params.sceneSnapshotSize.x, 1.0f / params.sceneSnapshotSize.y);
-    params.displacementScale = gpuOcean->GetDisplacementScale();
-    params.cascadeFadeScale = BE1::Max(settings.cascadeFadeScale, MinOceanSurfaceShaderDivisor);
-    params.surfaceOptions = gpuOcean->IsFoamEnabled() ? OceanSurfaceOptionBitFoamEnabled : 0u;
+    // 카메라별로 달라지는 값은 업로드 전에 모두 덮어쓴다.
+    shaderParams.surfaceOptions = gpuOcean->IsFoamEnabled() ? OceanSurfaceOptionBitFoamEnabled : 0u;
     if (refractionEnabled) {
-        params.surfaceOptions |= OceanSurfaceOptionBitRefractionEnabled;
+        shaderParams.surfaceOptions |= OceanSurfaceOptionBitRefractionEnabled;
     }
 
-    preparedDraw.surfaceConstantBuffer = frameThreadData->AllocConstant(sizeof(params), &params);
+    // Raster pixel 좌표를 normalized UV 로 바꾸는 render 크기와 snapshot texel 크기를 분리한다.
+    shaderParams.sceneSizeRcp = float2(1.0f / view.renderWidth, 1.0f / view.renderHeight);
+    shaderParams.sceneSnapshotSize = float2(static_cast<float>(boundSceneDepthTexture->GetWidth()), static_cast<float>(boundSceneDepthTexture->GetHeight()));
+    shaderParams.sceneSnapshotSizeRcp = float2(1.0f / shaderParams.sceneSnapshotSize.x, 1.0f / shaderParams.sceneSnapshotSize.y);
+
+    preparedDraw.surfaceConstantBuffer = frameThreadData->AllocConstant(sizeof(shaderParams), &shaderParams);
     if (!preparedDraw.surfaceConstantBuffer) {
         return false;
     }
@@ -386,12 +403,15 @@ bool GpuOceanSurface::DrawPrepared(RHI::CommandList *commandList, const RHI::Pip
     if (drawStats) {
         *drawStats = {};
     }
+
     if (!preparedDraw.valid || !pipelineState || !frameConstantBuffer || !cameraConstantBuffer) {
         return false;
     }
+
     if (preparedDraw.patchBatch.instanceCount == 0u) {
         return true;
     }
+
     if (!preparedDraw.patchInstanceBuffer || !preparedDraw.surfaceConstantBuffer || !preparedDraw.fieldTextureArray ||
         !preparedDraw.foamHistoryTextureArray || !preparedDraw.foamDetailMap || !preparedDraw.sceneColorTexture || !preparedDraw.sceneDepthTexture) {
         return false;
