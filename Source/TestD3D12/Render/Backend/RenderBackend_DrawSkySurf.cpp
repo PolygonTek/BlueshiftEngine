@@ -142,7 +142,6 @@ void RenderBackend::DrawSkySurfaces(const DrawSurf2 **drawSurfs, uint32_t numDra
     // 실제로 그린 원근 Skybox 에만 무한 거리 하늘의 TAA 재투영을 적용한다.
     if (drawCount > 0 && !currentFrameCamera->projectionOrthogonal) {
         cameraShaderFlags |= ShaderCameraFlagSkyBackground;
-        reinterpret_cast<CameraConstants *>(cameraConstantBuffer->mappedPtr)->flags = cameraShaderFlags;
     }
 
     RecordDrawStats(drawCount, drawTriangleCount, instanceTableAllocCount, instanceTableUploadBytes);

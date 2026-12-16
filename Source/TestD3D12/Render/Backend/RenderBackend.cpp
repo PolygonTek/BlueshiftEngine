@@ -259,14 +259,10 @@ static void RemoveProjectionJitter(BE1::Mat4 &viewProjMatrix, const BE1::Vec2 &n
     viewProjMatrix[1] -= viewProjMatrix[3] * ndcJitter.y;
 }
 
-void RenderBackend::UploadCameraConstants(const ShaderCSMData *csmData, const ShaderShadowAtlasData &shadowAtlasData) {
-    PROFILER_CPU_SCOPED_EVENT("RenderBackend::UploadCameraConstants");
-
+void RenderBackend::InitCameraShaderParams() {
     const RenderFrameSettings &frameSettings = frame->GetRenderFrameSettings();
 
-    CameraConstants *constants = reinterpret_cast<CameraConstants *>(cameraConstantBuffer->mappedPtr);
-
-    uint32_t flags = 0;
+    uint32_t flags = currentFrameCamera->numFrameDirectionalLights << ShaderCameraDirectionalLightCountShift;
     if (currentFrameCamera->projectionOrthogonal) {
         flags |= ShaderCameraFlagProjectionOrthogonal;
     }
@@ -275,30 +271,23 @@ void RenderBackend::UploadCameraConstants(const ShaderCSMData *csmData, const Sh
         flags |= ShaderCameraFlagUseLightZBin;
     }
 
-    flags |= currentFrameCamera->numFrameDirectionalLights << ShaderCameraDirectionalLightCountShift;
-
     if (frameSettings.specularAA) {
         flags |= ShaderCameraFlagUseSpecularAA;
-    }
-
-    if (currentFrameCamera->applyAO) {
-        flags |= ShaderCameraFlagUseScreenSpaceAO;
     }
 
     if (currentFrameCamera->taaResolve && frameTAAResolvePSO) {
         flags |= ShaderCameraFlagUseTAA;
     }
 
-    if (frameSettings.ssrDebugMode == SSRDebugModeOff) {
-        if (currentFrameCamera->traceSSR) {
-            flags |= ShaderCameraFlagUseSSR;
-        }
-
-        if (currentFrameCamera->traceTransparentSSR) {
-            flags |= ShaderCameraFlagUseTransparentSSR;
-        }
-    }
     cameraShaderFlags = flags;
+    cameraAtmosphereLight = {};
+}
+
+void RenderBackend::UploadCameraConstants(const ShaderCSMData *csmData, const ShaderShadowAtlasData &shadowAtlasData) {
+    PROFILER_CPU_SCOPED_EVENT("RenderBackend::UploadCameraConstants");
+
+    const RenderFrameSettings &frameSettings = frame->GetRenderFrameSettings();
+    CameraConstants *constants = reinterpret_cast<CameraConstants *>(cameraConstantBuffer->mappedPtr);
 
     ALIGN_AS32 BE1::Mat4 unjitteredViewProjMatrix = currentFrameCamera->viewProjMatrix;
     ALIGN_AS32 BE1::Mat4 prevUnjitteredViewProjMatrix = currentFrameCamera->prevViewProjMatrix;
@@ -326,18 +315,11 @@ void RenderBackend::UploadCameraConstants(const ShaderCSMData *csmData, const Sh
     constants->cameraOrigin = float3(currentFrameCamera->origin);
     constants->depthClearValue = currentFrameCamera->projectionPolicy.GetDepthClearValue();
     constants->cameraForward = float3(currentFrameCamera->axis[0]);
-    constants->flags = flags;
+    constants->flags = cameraShaderFlags;
     constants->prevCameraOrigin = float3(currentFrameCamera->prevOrigin);
-    constants->prevCameraForward = float3(currentFrameCamera->prevForward);
     constants->cameraUnchanged = currentFrameCamera->cameraUnchanged ? 1u : 0u;
-    constants->projectionScaleBiasZ = float2(currentFrameCamera->projectionScaleBiasZ);
-    constants->renderSize = float2((float)currentFrameCamera->renderWidth, (float)currentFrameCamera->renderHeight);
-    constants->renderSizeRcp = float2(
-        currentFrameCamera->renderWidth > 0 ? 1.0f / currentFrameCamera->renderWidth : 0.0f,
-        currentFrameCamera->renderHeight > 0 ? 1.0f / currentFrameCamera->renderHeight : 0.0f);
-    constants->uvJitter = float2(currentFrameCamera->ndcJitter.x * 0.5f, currentFrameCamera->ndcJitter.y * -0.5f);
-    constants->localFogVolumeTableOffset = currentFrameCamera->firstFrameLocalFogVolume;
-    constants->numLocalFogVolumes = currentFrameCamera->numFrameLocalFogVolumes;
+    constants->prevCameraForward = float3(currentFrameCamera->prevForward);
+    constants->fogAnisotropy = currentFrameCamera->fog.anisotropy;
 
     // prepass 와 동일한 jitter 를 사용해 뷰 공간에서 직접 복원한다.
     BE1::Vec4 projectionScaleBiasXY = currentFrameCamera->projectionScaleBiasXY;
@@ -363,26 +345,30 @@ void RenderBackend::UploadCameraConstants(const ShaderCSMData *csmData, const Sh
         (-1.0f - projectionScaleBiasXY.z) * invProjectionScaleX,
         (+1.0f - projectionScaleBiasXY.w) * invProjectionScaleY);
 
+    constants->renderSize = float2((float)currentFrameCamera->renderWidth, (float)currentFrameCamera->renderHeight);
+    constants->renderSizeRcp = float2(
+        currentFrameCamera->renderWidth > 0 ? 1.0f / currentFrameCamera->renderWidth : 0.0f,
+        currentFrameCamera->renderHeight > 0 ? 1.0f / currentFrameCamera->renderHeight : 0.0f);
+    constants->uvJitter = float2(currentFrameCamera->ndcJitter.x * 0.5f, currentFrameCamera->ndcJitter.y * -0.5f);
+    constants->localFogVolumeTableOffset = currentFrameCamera->firstFrameLocalFogVolume;
+    constants->numLocalFogVolumes = currentFrameCamera->numFrameLocalFogVolumes;
+
+    constants->projectionScaleBiasZ = float2(currentFrameCamera->projectionScaleBiasZ);
+    constants->lightCullingZBinScale = currentFrameCamera->lightCulling.zBinScale;
+    constants->lightCullingZBinBias = currentFrameCamera->lightCulling.zBinBias;
     constants->numLocalLights = currentFrameCamera->numFrameLocalLights;
     constants->lightCullingLightRefTableOffset = currentFrameCamera->lightCulling.lightRefTableOffset;
     constants->lightCullingZBinTableOffset = currentFrameCamera->lightCulling.zBinTableOffset;
     constants->lightCullingTileWordTableOffset = currentFrameCamera->lightCulling.tileWordTableOffset;
-    constants->lightCullingZBinScale = currentFrameCamera->lightCulling.zBinScale;
-    constants->lightCullingZBinBias = currentFrameCamera->lightCulling.zBinBias;
     constants->lightCullingTileCountX = currentFrameCamera->lightCulling.tileCountX;
     constants->lightCullingTileCountY = currentFrameCamera->lightCulling.tileCountY;
     constants->lightCullingWordsPerTile = currentFrameCamera->lightCulling.wordsPerTile;
     constants->lightCullingDebugMode = frameSettings.lightCullingDebugMode;
     constants->csmDirectionalLightIndex = csmData ? currentFrameCamera->csmDirectionalLightIndex : ShaderMaxDirectionalLightsPerView;
 
-    for (uint32_t i = 0; i < currentFrameCamera->numFrameDirectionalLights; ++i) {
-        const FrameLight *frameLight = currentFrameCamera->frameDirectionalLights[i];
-        ShaderDirectionalLight &directionalLight = constants->directionalLights[i];
-        directionalLight.direction = float3(frameLight->axis[0]);
-        directionalLight.flags = static_cast<uint32_t>(frameLight->flags);
-        directionalLight.atmosphereLight = frameLight->atmosphereRole != RenderLight::AtmosphereRole::None;
-        directionalLight.intensityRGB = float3(frameLight->intensityRGB);
-    }
+    constants->ssrUpsampledReflectionTextureIndex = currentFrameCamera->ssrUpsampledReflectionTexture ? currentFrameCamera->ssrUpsampledReflectionTexture->GetBindlessIndex(RHI::ViewType::SRV) : 0;
+    constants->transparentSSRUpsampledReflectionTextureIndex = currentFrameCamera->transparentSSRUpsampledReflectionTexture ? currentFrameCamera->transparentSSRUpsampledReflectionTexture->GetBindlessIndex(RHI::ViewType::SRV) : 0;
+    constants->transparentSSRDepthTextureIndex = currentFrameCamera->transparentSSRDepthTexture ? currentFrameCamera->transparentSSRDepthTexture->GetBindlessIndex(RHI::ViewType::SRV) : 0;
 
     const BE1::Mat3 &envLightAxis = currentFrameCamera->envLightAxis;
     constants->envLightAxis = float3x4(
@@ -395,12 +381,7 @@ void RenderBackend::UploadCameraConstants(const ShaderCSMData *csmData, const Sh
     constants->envLightDiffuseIrradianceCubeMapIndex = currentFrameCamera->envLightDiffuseIrradianceCubeMap ? currentFrameCamera->envLightDiffuseIrradianceCubeMap->GetBindlessIndex(RHI::ViewType::SRV) : 0;
     constants->envLightSpecularCubeMapIndex = currentFrameCamera->envLightSpecularPrefilteredCubeMap ? currentFrameCamera->envLightSpecularPrefilteredCubeMap->GetBindlessIndex(RHI::ViewType::SRV) : 0;
     constants->envLightSpecularMipCount = currentFrameCamera->envLightSpecularPrefilteredCubeMapMipCount;
-    constants->envLightRadianceSHBufferIndex = currentFrameCamera->envLightRadianceSHCoefficients ? currentFrameCamera->envLightRadianceSHCoefficients->GetBindlessIndex(RHI::ViewType::SRV) : 0;
-
     constants->aoTextureIndex = currentFrameCamera->applyAO ? currentFrameCamera->ao.textureSet.outputTexture->GetBindlessIndex(RHI::ViewType::SRV) : 0;
-    constants->ssrUpsampledReflectionTextureIndex = currentFrameCamera->ssrUpsampledReflectionTexture ? currentFrameCamera->ssrUpsampledReflectionTexture->GetBindlessIndex(RHI::ViewType::SRV) : 0;
-    constants->transparentSSRUpsampledReflectionTextureIndex = currentFrameCamera->transparentSSRUpsampledReflectionTexture ? currentFrameCamera->transparentSSRUpsampledReflectionTexture->GetBindlessIndex(RHI::ViewType::SRV) : 0;
-    constants->transparentSSRDepthTextureIndex = currentFrameCamera->transparentSSRDepthTexture ? currentFrameCamera->transparentSSRDepthTexture->GetBindlessIndex(RHI::ViewType::SRV) : 0;
 
     // Shadow depth 기록 결과가 확정된 뒤 최종 샘플링 데이터를 upload 메모리에 한 번만 쓴다.
     if (csmData) {
@@ -411,13 +392,27 @@ void RenderBackend::UploadCameraConstants(const ShaderCSMData *csmData, const Sh
     constants->shadowAtlas = shadowAtlasData;
     const BE1::Color3 &skyboxRadianceScale = currentFrameCamera->skyboxRadianceScale;
     constants->skyboxRadianceScale = float4(skyboxRadianceScale.r, skyboxRadianceScale.g, skyboxRadianceScale.b, 1.0f);
+
+    // Ocean/Transparent 에 사용할 볼륨 텍스처는 fog 패스가 성공한 경우에만 참조한다.
+    const FrameVolumetricFog &volumetric = currentFrameCamera->fog.volumetric;
+    const bool useVFog = (cameraShaderFlags & ShaderCameraFlagUseVFog) != 0;
     constants->heightFogParams = currentFrameCamera->fog.heightFogParams;
-    constants->vfogParams = currentFrameCamera->fog.volumetric.vfogParams;
-    constants->vfogSourceTextureIndex = 0;
-    constants->vfogIntegratedTextureIndex = 0;
+    constants->vfogParams = volumetric.vfogParams;
+    constants->vfogSourceTextureIndex = useVFog ? volumetric.sourceTexture->GetBindlessIndex(RHI::ViewType::SRV) : 0;
+    constants->vfogIntegratedTextureIndex = useVFog ? volumetric.integratedTexture->GetBindlessIndex(RHI::ViewType::SRV) : 0;
     constants->fogNearDepth = currentFrameCamera->fog.nearDepth;
-    constants->fogAnisotropy = currentFrameCamera->fog.anisotropy;
-    constants->atmosphereLight = {};
+    constants->envLightRadianceSHBufferIndex = currentFrameCamera->envLightRadianceSHCoefficients ? currentFrameCamera->envLightRadianceSHCoefficients->GetBindlessIndex(RHI::ViewType::SRV) : 0;
+
+    constants->atmosphereLight = cameraAtmosphereLight;
+
+    for (uint32_t i = 0; i < currentFrameCamera->numFrameDirectionalLights; ++i) {
+        const FrameLight *frameLight = currentFrameCamera->frameDirectionalLights[i];
+        ShaderDirectionalLight &directionalLight = constants->directionalLights[i];
+        directionalLight.direction = float3(frameLight->axis[0]);
+        directionalLight.flags = static_cast<uint32_t>(frameLight->flags);
+        directionalLight.intensityRGB = float3(frameLight->intensityRGB);
+        directionalLight.atmosphereLight = frameLight->atmosphereRole != RenderLight::AtmosphereRole::None;
+    }
 }
 
 void RenderBackend::UpdateFramePSOs() {
@@ -629,7 +624,7 @@ const void *RenderBackend::ExecuteDrawCamera(const void *data) {
     // 커맨드 리스트 풀에서 새로운 커맨드 리스트를 얻어온다.
     mainCommandList = frame->GetThreadData(0)->BeginCommandList(RHI::CommandQueueType::Graphics);
 
-    // Shadow 패스 전에 카메라 CB 할당 성공을 확인하고, 데이터는 shadow 준비 후에 기록한다.
+    // Shadow 패스 전에 카메라 CB 할당 성공을 확인한다.
     cameraConstantBuffer = frame->GetThreadData(0)->AllocConstant(sizeof(CameraConstants));
     if (!cameraConstantBuffer) {
         BE_WARNLOG("RenderBackend::ExecuteDrawCamera: failed to allocate camera constants\n");
@@ -650,8 +645,7 @@ const void *RenderBackend::ExecuteDrawCamera(const void *data) {
         shadowAtlasData = {};
     }
 
-    // 메인 카메라 CB 를 사용하는 GPU 명령을 기록하기 전에 최종 상수 데이터를 업로드한다.
-    UploadCameraConstants(csmData, shadowAtlasData);
+    InitCameraShaderParams();
 
     BE1::Rect viewportRect = currentFrameCamera->outputRect;
     if (!currentFrameCamera->is2D) {
@@ -682,6 +676,9 @@ const void *RenderBackend::ExecuteDrawCamera(const void *data) {
     } else {
         DrawCamera3D(clearFlags, clearColor, useExplicitClearColor);
     }
+
+    // 메인 카메라 CB 는 커맨드 리스트 제출 직전에 최종 값을 한 번만 기록한다.
+    UploadCameraConstants(csmData, shadowAtlasData);
 
     mainCommandList->CloseAndExecute();
 
@@ -774,7 +771,6 @@ void RenderBackend::DrawCamera3D(RHI::ClearFlag clearFlags, const BE1::Color4 &c
     currentOceanSurfaceDraw = {};
     if (PrepareAtmosphere()) {
         cameraShaderFlags |= ShaderCameraFlagSkyBackground;
-        reinterpret_cast<CameraConstants *>(cameraConstantBuffer->mappedPtr)->flags = cameraShaderFlags;
     }
 
     bool hiZCullingPrepared = false;
@@ -803,11 +799,9 @@ void RenderBackend::DrawCamera3D(RHI::ClearFlag clearFlags, const BE1::Color4 &c
         }
     }
 
-    // Screen Space AO 를 기록하지 못했으면 렌더링 시 Screen Space AO 를 비활성화한다.
-    if (currentFrameCamera->applyAO && !aoReady) {
-        cameraShaderFlags &= ~ShaderCameraFlagUseScreenSpaceAO;
-        CameraConstants *constants = reinterpret_cast<CameraConstants *>(cameraConstantBuffer->mappedPtr);
-        constants->flags = cameraShaderFlags;
+    // Screen Space AO 기록에 성공한 경우에만 셰이딩에 적용한다.
+    if (aoReady) {
+        cameraShaderFlags |= ShaderCameraFlagUseScreenSpaceAO;
     }
 
     const uint32_t ssrDebugMode = frame->GetRenderFrameSettings().ssrDebugMode;
@@ -825,14 +819,6 @@ void RenderBackend::DrawCamera3D(RHI::ClearFlag clearFlags, const BE1::Color4 &c
             // 불투명 서피스에 대한 SSR 기록이 성공하면 serial 을 갱신한다.
             ssrHistoryState->opaqueTemporalReflectionSerial = viewSerial;
         }
-    }
-
-    // Opaque material 은 resolve 가 실제로 끝난 프레임에만 bindless SSR buffer 를 참조한다.
-    // 기록에 실패한 경우에만 초기 활성화 플래그를 제거한다.
-    if (!ssrReady && (cameraShaderFlags & ShaderCameraFlagUseSSR) != 0) {
-        cameraShaderFlags &= ~ShaderCameraFlagUseSSR;
-        CameraConstants *constants = reinterpret_cast<CameraConstants *>(cameraConstantBuffer->mappedPtr);
-        constants->flags = cameraShaderFlags;
     }
 
     // Opaque surface 와 Skybox 를 렌더링한다.
@@ -857,11 +843,14 @@ void RenderBackend::DrawCamera3D(RHI::ClearFlag clearFlags, const BE1::Color4 &c
         }
     }
 
-    // Transparent SSR 기록에 실패한 경우에만 초기 활성화 플래그를 제거한다.
-    if (!transparentSSRReady && (cameraShaderFlags & ShaderCameraFlagUseTransparentSSR) != 0) {
-        CameraConstants *constants = reinterpret_cast<CameraConstants *>(cameraConstantBuffer->mappedPtr);
-        cameraShaderFlags &= ~ShaderCameraFlagUseTransparentSSR;
-        constants->flags = cameraShaderFlags;
+    // 디버그 출력이 꺼져 있고 각 resolve 기록에 성공한 경우에만 해당 SSR 버퍼를 셰이딩에 사용한다.
+    if (ssrDebugMode == SSRDebugModeOff) {
+        if (ssrReady) {
+            cameraShaderFlags |= ShaderCameraFlagUseSSR;
+        }
+        if (transparentSSRReady) {
+            cameraShaderFlags |= ShaderCameraFlagUseTransparentSSR;
+        }
     }
 
     if (ssrHiZReady && ssrHistoryState && currentFrameCamera->updateSSRSceneColorHistory) {
@@ -884,17 +873,12 @@ void RenderBackend::DrawCamera3D(RHI::ClearFlag clearFlags, const BE1::Color4 &c
 
             debugVFog = vfogVolumeReady && currentFrameCamera->fog.volumetric.vfogParams.debugMode != 0;
             if (!debugVFog) {
-                // Ocean/Transparent 에 fog 를 적용하기 위해 camera constants 에 볼륨 텍스처의 bindless index 를 기록한다.
-                CameraConstants *constants = reinterpret_cast<CameraConstants *>(cameraConstantBuffer->mappedPtr);
                 if (vfogVolumeReady) {
-                    constants->vfogSourceTextureIndex = currentFrameCamera->fog.volumetric.sourceTexture->GetBindlessIndex(RHI::ViewType::SRV);
-                    constants->vfogIntegratedTextureIndex = currentFrameCamera->fog.volumetric.integratedTexture->GetBindlessIndex(RHI::ViewType::SRV);
                     cameraShaderFlags |= ShaderCameraFlagUseVFog;
                 }
                 if (currentFrameCamera->fog.heightFogEnabled) {
                     cameraShaderFlags |= ShaderCameraFlagUseHeightFog;
                 }
-                constants->flags = cameraShaderFlags;
             }
         }
     }
@@ -976,18 +960,17 @@ bool RenderBackend::PrepareAtmosphere() {
         return false;
     }
 
-    // directional light 에 적용할 대기 상수 데이터를 카메라 상수 버퍼에 쓴다.
+    // 하늘을 그리지 않아도 directional light 에는 대기 투과율을 적용할 수 있다.
     if (frameSky.applyToDirectionalLight) {
         const AtmosphereTransmittanceParams &params = *transmittanceLUT->GetShaderParams();
 
-        AtmosphereLightParams &lightParams = reinterpret_cast<CameraConstants *>(cameraConstantBuffer->mappedPtr)->atmosphereLight;
-        lightParams.planetCenter = float3(frameSky.planetCenter);
-        lightParams.kmPerUnit = BE1::UnitToKm(1.0f);
-        lightParams.groundRadius = params.atmosphere.groundRadius;
-        lightParams.topRadius = params.atmosphere.topRadius;
-        lightParams.topHorizonDistance = params.atmosphere.topHorizonDistance;
-        lightParams.transmittanceLutTextureIndex = transmittanceLUT->GetTexture()->GetBindlessIndex(RHI::ViewType::SRV);
-        lightParams.transmittanceLutSizeRcp = params.lut.sizeRcp;
+        cameraAtmosphereLight.planetCenter = float3(frameSky.planetCenter);
+        cameraAtmosphereLight.kmPerUnit = BE1::UnitToKm(1.0f);
+        cameraAtmosphereLight.groundRadius = params.atmosphere.groundRadius;
+        cameraAtmosphereLight.topRadius = params.atmosphere.topRadius;
+        cameraAtmosphereLight.topHorizonDistance = params.atmosphere.topHorizonDistance;
+        cameraAtmosphereLight.transmittanceLutTextureIndex = transmittanceLUT->GetTexture()->GetBindlessIndex(RHI::ViewType::SRV);
+        cameraAtmosphereLight.transmittanceLutSizeRcp = params.lut.sizeRcp;
     }
 
     if (!frameSky.pso) {

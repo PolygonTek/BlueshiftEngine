@@ -41,7 +41,7 @@ private:
     void                            UploadBuffer(RHI::CommandList *commandList, TableBuffer &buffer, RHI::Buffer *uploadBuffer, uint32_t uploadSize);
     void                            DestroyBuffer(TableBuffer &buffer);
 
-    static void                     Build(const FrameLocalFogVolume &frameVolume, ShaderLocalFogVolume &shaderVolume);
+    static void                     Build(const FrameLocalFogVolume &frameFogVolume, ShaderLocalFogVolume &shaderFogVolume);
 
     TableBuffer                     volumeBuffer;
     TableBuffer                     volumeBoundsBuffer;

@@ -183,6 +183,7 @@ private:
     void                            RecordDrawStats(uint32_t drawCount, uint64_t drawTriangleCount, uint32_t instanceTableAllocCount, uint32_t instanceTableUploadBytes);
     void                            UpdateFrameStats();
     bool                            UploadFrameConstants();
+    void                            InitCameraShaderParams();
     void                            UploadCameraConstants(const ShaderCSMData *csmData, const ShaderShadowAtlasData &shadowAtlasData);
 
     RenderFrame *                   frame = nullptr; // 현재 백엔드가 처리할 프레임 데이터
@@ -211,7 +212,11 @@ private:
     const FrameCamera *             currentFrameCamera = nullptr;
     RHI::Texture *                  currentPostProcessInputTexture = nullptr;
 
-    uint32_t                        cameraShaderFlags = 0; // 업로드 메모리를 읽지 않고 갱신하기 위한 CPU 측 카메라 flags
+                                    // 카메라 CB 에 기록할 값을 CPU 에 모아둔다.
+                                    // 패스 기록 결과를 CPU 에 모아 커맨드 리스트 제출 직전에 한 번만 업로드한다.
+    uint32_t                        cameraShaderFlags = 0;
+    AtmosphereLightParams           cameraAtmosphereLight = {};
+
     uint32_t                        drawGroupId = -1;
     BE1::Array<DrawSurfsTaskDesc>   drawSurfsTaskDescs;
     BE1::Array<SurfaceInstanceBatch> hiZCullDrawBatches;
