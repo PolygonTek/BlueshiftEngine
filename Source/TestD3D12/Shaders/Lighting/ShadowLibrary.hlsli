@@ -422,8 +422,7 @@ ShadowVisibility SampleCascadedShadowMap(ShaderCSMData csm, inout ShadowSampling
 }
 
 ShadowVisibility SampleDirectionalShadowVisibility(inout ShadowSamplingContext shadowSampling, float3 worldPos) {
-    const ShaderCSMData csm = cameraConstants.csm;
-    if (csm.cascadeCount == 0) {
+    if (cameraConstants.csm.cascadeCount == 0) {
 #if DEBUG_CASCADED_SHADOW_MAP == 2
         return float3(0.25f, 0.25f, 0.25f);
 #else
@@ -437,6 +436,7 @@ ShadowVisibility SampleDirectionalShadowVisibility(inout ShadowSamplingContext s
     const ShadowVisibility outsideVisibility = 1.0f;
 #endif
 
+    const ShaderCSMData csm = cameraConstants.csm;
     const float viewDistance = dot(worldPos - cameraConstants.cameraOrigin, cameraConstants.cameraForward);
     const float farFade = saturate((viewDistance - csm.farFadeStart) * csm.invFarFadeRange);
     if (farFade >= 1.0f) {

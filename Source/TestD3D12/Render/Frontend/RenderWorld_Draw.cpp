@@ -831,17 +831,9 @@ void RenderWorld::PrepareFog(FrameCamera *frameCamera, RenderCamera *renderCamer
     const SharedPtr<ShaderTemplate> &compositeShaderTemplate = pipelineDesc.renderDest.sampleCount > 1 ? shaderTemplateManager.fogCompositeMSAAShaderTemplate : shaderTemplateManager.fogCompositeShaderTemplate;
     frameCamera->fog.compositePSO = ShaderPipeline::GetReadyPSO(shaderPipelineCache.GetGraphicsPipelinePtr(compositeShaderTemplate, {}, pipelineDesc, !BE1::HasFlag(frameCamera->flags, RenderCamera::Flag::DisableAsyncPSOBuild)));
 
-    // HeightFog 의 매개변수를 채운다.
+    // 로컬 안개만 사용할 때는 HeightFog 파라미터를 0 으로 유지한다.
     if (useHeightFog) {
-        const HeightFog::Desc &fogDesc = heightFog.GetDesc();
-        HeightFogParams &hfogParams = fog.heightFogParams;
-        hfogParams.medium = fogDesc.medium;
-        hfogParams.baseHeight = fogDesc.baseHeight;
-        hfogParams.heightFalloff = fogDesc.heightFalloff;
-        hfogParams.maxDistance = fogDesc.maxDistance;
-
-        // 물리적으로 올바르진 않지만 라이트가 없는 경우에도 모든 방향에서 같은 radiance 가 들어온다고 가정한다.
-        hfogParams.ambientRadiance = float3(fogDesc.ambientColor.r * fogDesc.ambientIntensity, fogDesc.ambientColor.g * fogDesc.ambientIntensity, fogDesc.ambientColor.b * fogDesc.ambientIntensity);
+        fog.heightFogParams = heightFog.shaderParams;
     }
 
     if (prepareVolume) {

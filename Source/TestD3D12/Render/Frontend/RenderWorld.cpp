@@ -751,7 +751,7 @@ bool RenderWorld::AddHeightFog(const HeightFog::Desc &desc) {
         return false;
     }
 
-    heightFog.desc = desc;
+    heightFog.Update(desc);
     hasHeightFog = true;
     return true;
 }
@@ -770,7 +770,7 @@ bool RenderWorld::UpdateHeightFog(const HeightFog::Desc &desc) {
         return false;
     }
 
-    heightFog.desc = desc;
+    heightFog.Update(desc);
     return true;
 }
 

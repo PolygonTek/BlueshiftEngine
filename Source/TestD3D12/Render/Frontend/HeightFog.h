@@ -40,5 +40,8 @@ public:
     const Desc &                    GetDesc() const { return desc; }
 
 private:
+    void                            Update(const Desc &desc);
+
     Desc                            desc;
+    HeightFogParams                 shaderParams = {};
 };

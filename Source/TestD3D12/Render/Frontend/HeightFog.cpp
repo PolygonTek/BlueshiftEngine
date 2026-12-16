@@ -35,3 +35,15 @@ bool HeightFog::Desc::IsValid() const {
 bool HeightFog::Desc::IsActive() const {
     return enabled && (medium.baseExtinction > 0.0f || medium.baseEmission.x > 0.0f || medium.baseEmission.y > 0.0f || medium.baseEmission.z > 0.0f);
 }
+
+void HeightFog::Update(const Desc &src) {
+    desc = src;
+
+    shaderParams.medium = desc.medium;
+    shaderParams.baseHeight = desc.baseHeight;
+    shaderParams.heightFalloff = desc.heightFalloff;
+    shaderParams.maxDistance = desc.maxDistance;
+
+    // 물리적으로 올바르진 않지만 라이트가 없는 경우에도 모든 방향에서 같은 radiance 가 들어온다고 가정한다.
+    shaderParams.ambientRadiance = float3(desc.ambientColor * desc.ambientIntensity);
+}

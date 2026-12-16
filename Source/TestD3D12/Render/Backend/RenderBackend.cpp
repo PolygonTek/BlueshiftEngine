@@ -387,7 +387,7 @@ void RenderBackend::UploadCameraConstants(const ShaderCSMData *csmData, const Sh
     if (csmData) {
         constants->csm = *csmData;
     } else {
-        constants->csm = {};
+        constants->csm.cascadeCount = 0;
     }
     constants->shadowAtlas = shadowAtlasData;
     const BE1::Color3 &skyboxRadianceScale = currentFrameCamera->skyboxRadianceScale;
@@ -398,7 +398,6 @@ void RenderBackend::UploadCameraConstants(const ShaderCSMData *csmData, const Sh
     const bool useVFog = (cameraShaderFlags & ShaderCameraFlagUseVFog) != 0;
     constants->heightFogParams = currentFrameCamera->fog.heightFogParams;
     constants->vfogParams = volumetric.vfogParams;
-    constants->vfogSourceTextureIndex = useVFog ? volumetric.sourceTexture->GetBindlessIndex(RHI::ViewType::SRV) : 0;
     constants->vfogIntegratedTextureIndex = useVFog ? volumetric.integratedTexture->GetBindlessIndex(RHI::ViewType::SRV) : 0;
     constants->fogNearDepth = currentFrameCamera->fog.nearDepth;
     constants->envLightRadianceSHBufferIndex = currentFrameCamera->envLightRadianceSHCoefficients ? currentFrameCamera->envLightRadianceSHCoefficients->GetBindlessIndex(RHI::ViewType::SRV) : 0;

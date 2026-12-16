@@ -270,7 +270,7 @@ struct ShaderCSMData {
     float4 cascadeFilterRadii;  // 현재 해상도와 cascade 크기에 맞춘 texel 반경.
 
     uint textureIndex;          // Texture2DArray<float> 의 bindless SRV index.
-    uint cascadeCount;          // 0 이면 shadow texture 에 접근하지 않는다. Depth 기록 후에만 활성화한다.
+    uint cascadeCount;          // Depth 기록 후에만 활성화한다. 0 이면 나머지 CSM 필드와 shadow texture 를 참조하지 않는다.
     float2 texelSize;
 
     float normalizedBorder;     // normalized border width in [0, 1] range.
@@ -357,8 +357,8 @@ struct CameraConstants {
 
     HeightFogParams heightFogParams;
     VFogParams vfogParams;
-    uint vfogSourceTextureIndex; // Zero until this camera's fog dispatch succeeds.
-    uint vfogIntegratedTextureIndex;
+    uint padding;
+    uint vfogIntegratedTextureIndex; // Zero when volumetric fog is disabled for surface shading.
     float fogNearDepth; // Shared fog start depth (-view Z), independent of volume availability.
     uint envLightRadianceSHBufferIndex; // Bindless Buffer<float4>, 9 RGB SH coefficients. Zero when environment lighting or SH is unavailable.
 
