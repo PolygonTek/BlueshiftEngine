@@ -19,7 +19,6 @@
 #include "Render/RenderSystem.h"
 #include "Render/RenderInternal.h"
 #include "Render/RenderFrame.h"
-#include "Render/PostProcess/GT7ToneMapping.h"
 #include "Shaders/ShaderInterop.h"
 #include "Shaders/MSAA/MSAAInterop.h"
 #include "Shaders/TAA/TAAInterop.h"
@@ -320,32 +319,19 @@ bool RenderBackend::DispatchFinalPostProcess(bool useToneMapping, bool useBloom)
         return false;
     }
 
-    const RenderContext::DisplayOutputSettings &displayOutputSettings = currentContext->GetDisplayOutputSettings();
-    const bool hdrOutput = RHI::SwapChain::IsHDRColorSpace(currentContext->GetSwapChain()->GetColorSpace());
+    const DisplayOutputSettings &displayOutputSettings = frame->GetDisplayOutputSettings();
+    const bool hdrOutput = displayOutputSettings.hdrOutputActive;
 
     FinalPostProcessParams finalPostProcessParams = {};
     finalPostProcessParams.outputSize = uint2(outputW, outputH);
     finalPostProcessParams.outputTexelSize = float2(1.0f / outputW, 1.0f / outputH);
     finalPostProcessParams.flags = useToneMapping ? FinalPostProcessFlagToneMapping : 0u;
-    finalPostProcessParams.toneMappingOperator = frameSettings.toneMappingOperator;
+    finalPostProcessParams.toneMappingOperator = useToneMapping && hdrOutput ? displayOutputSettings.hdrToneMappingOperator : frameSettings.toneMappingOperator;
     finalPostProcessParams.paperWhiteNits = displayOutputSettings.paperWhiteNits;
     finalPostProcessParams.maxDisplayLinearValue = displayOutputSettings.maxDisplayLinearValue;
 
-    if (useToneMapping) {
-        if (hdrOutput) {
-            // EDR 의 선형 출력 상한을 반영해 현재 출력 경로의 최대 휘도를 구한다.
-            const float targetNits = displayOutputSettings.paperWhiteNits * displayOutputSettings.maxDisplayLinearValue;
-
-            // GT7 원본의 암부와 선형 구간 계수는 목표 휘도가 SDR 기준 흰색 휘도 이상이라고 가정한다.
-            if (targetNits < GT7_SDR_PAPER_WHITE_NITS) {
-                finalPostProcessParams.toneMappingOperator = ToneMappingOperatorFilmicGT;
-            } else {
-                finalPostProcessParams.toneMappingOperator = ToneMappingOperatorGT7;
-                InitializeGT7ToneMappingParams(displayOutputSettings.paperWhiteNits, BE1::Min(targetNits, 10000.0f), finalPostProcessParams.gt7);
-            }
-        } else if (finalPostProcessParams.toneMappingOperator == ToneMappingOperatorGT7) {
-            InitializeGT7ToneMappingParams(GT7_SDR_PAPER_WHITE_NITS, GT7_SDR_PAPER_WHITE_NITS, finalPostProcessParams.gt7);
-        }
+    if (useToneMapping && finalPostProcessParams.toneMappingOperator == ToneMappingOperatorGT7) {
+        finalPostProcessParams.gt7 = displayOutputSettings.gt7;
     }
 
     finalPostProcessParams.bloomIntensity = bloomIntensity;

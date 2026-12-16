@@ -19,6 +19,7 @@
 #include "Atmosphere/AtmosphereTransmittanceLUT.h"
 #include "Atmosphere/AtmosphereMultipleScatteringLUT.h"
 #include "Atmosphere/AtmosphereSkyViewLUT.h"
+#include "Shaders/ToneMapping/ToneMappingInterop.h"
 
 enum RenderBloomMode {
     Off = 0,
@@ -35,6 +36,20 @@ struct AtmosphereLUTSettings {
     AtmosphereTransmittanceLUT::LUTSettings transmittance;
     AtmosphereMultipleScatteringLUT::LUTSettings multipleScattering;
     AtmosphereSkyViewLUT::LUTSettings skyView;
+};
+
+// 출력 설정과 그에 맞는 톤 매핑 계수를 같은 프레임에서 사용한다.
+struct DisplayOutputSettings {
+    float                       paperWhiteNits = 200.0f;            // 출력 1.0 이 의미하는 절대 휘도
+    float                       minLuminanceNits = 0.0f;            // 디스플레이의 최소 휘도
+    float                       peakLuminanceNits = 1000.0f;        // 최대 휘도
+    float                       maxFullFrameLuminanceNits = 0.0f;   // 디스플레이의 최대 전체 프레임 휘도
+    float                       maxDisplayLinearValue = 5.0f;       // 최대 선형 값
+    bool                        hdrOutputRequested = false;
+    bool                        hdrDisplayActive = false;
+    bool                        hdrOutputActive = false;            // 실제 스왑 체인의 HDR 출력 여부
+    uint32_t                    hdrToneMappingOperator = ToneMappingOperatorFilmicGT;
+    GT7ToneMappingParams        gt7 = {};
 };
 
 // 메인 스레드에서 프레임 시작 시 생성되고, 해당 프레임 동안 변경되지 않는 렌더 설정이다.

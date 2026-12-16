@@ -1759,8 +1759,9 @@ void RenderBackend::BlitTextureToSwapChain(const RHI::Texture *srcTexture, const
     RHI::renderer->SetScissorRect(mainCommandList, outputRect);
     RHI::renderer->SetPSO(mainCommandList, outputPSO);
     RHI::renderer->SetTexture(mainCommandList, 0, false, srcTexture);
+
+    const DisplayOutputSettings &displayOutputSettings = frame->GetDisplayOutputSettings();
     if (outputColorSpace == RHI::SwapChain::ColorSpace::BT2020PQ) {
-        const RenderContext::DisplayOutputSettings &displayOutputSettings = currentContext->GetDisplayOutputSettings();
         HDR10OutputParams hdr10OutputParams = {};
         hdr10OutputParams.texCoordScale = imageParams.texCoordScale;
         hdr10OutputParams.texCoordOffset = imageParams.texCoordOffset;
@@ -1768,7 +1769,6 @@ void RenderBackend::BlitTextureToSwapChain(const RHI::Texture *srcTexture, const
         hdr10OutputParams.maxDisplayLinearValue = displayOutputSettings.maxDisplayLinearValue;
         RHI::renderer->SetConstants(mainCommandList, 0, &hdr10OutputParams, sizeof(hdr10OutputParams), 0);
     } else if (outputColorSpace == RHI::SwapChain::ColorSpace::DisplayP3LinearEDR) {
-        const RenderContext::DisplayOutputSettings &displayOutputSettings = currentContext->GetDisplayOutputSettings();
         DisplayP3EDROutputParams displayP3EDROutputParams = {};
         displayP3EDROutputParams.texCoordScale = imageParams.texCoordScale;
         displayP3EDROutputParams.texCoordOffset = imageParams.texCoordOffset;
@@ -1849,15 +1849,15 @@ const void *RenderBackend::ExecuteScreenshot(const void *data) {
     RHI::Texture *frameCompositionTexture = currentContext->GetFrameCompositionTexture();
     const int frameWidth = static_cast<int>(frameCompositionTexture->GetWidth());
     const int frameHeight = static_cast<int>(frameCompositionTexture->GetHeight());
-    const bool hdrOutput = RHI::SwapChain::IsHDRColorSpace(currentContext->GetSwapChain()->GetColorSpace());
-    if (hdrOutput) {
+    const DisplayOutputSettings &displayOutputSettings = frame->GetDisplayOutputSettings();
+    if (displayOutputSettings.hdrOutputActive) {
         // HDR 합성 텍스처는 paper-white-relative 선형 Rec.709 이다.
         // 디스플레이 피크를 white point 로 사용하는 extended Reinhard 커브로 SDR 범위에 압축한 뒤 sRGB 로 인코딩한다.
         BE1::Image compositionImage;
         compositionImage.Create2D(frameWidth, frameHeight, 1, BE1::Image::Format::R16G16B16A16_FLOAT, BE1::Image::GammaSpace::Linear, nullptr);
         RHI::renderer->GetTextureImage2D(frameCompositionTexture, 0, compositionImage.GetFormat(), compositionImage.GetPixels());
 
-        ConvertHDRScreenshotRegionToSDR(compositionImage, captureRect, currentContext->GetDisplayOutputSettings().maxDisplayLinearValue, screenImage);
+        ConvertHDRScreenshotRegionToSDR(compositionImage, captureRect, displayOutputSettings.maxDisplayLinearValue, screenImage);
     } else {
         // SDR 합성 텍스처에는 최종 sRGB 값이 저장되어 있으므로 색 변환 없이 캡쳐 영역만 복사한다.
         BE1::Image compositionImage;

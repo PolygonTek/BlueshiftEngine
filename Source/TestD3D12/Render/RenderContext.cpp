@@ -18,6 +18,7 @@
 #include "RenderContext.h"
 #include "RenderCvars.h"
 #include "RenderInternal.h"
+#include "Render/PostProcess/GT7ToneMapping.h"
 #include "Render/ShaderPipeline/ShaderTemplateManager.h"
 #include "Render/ShaderPipeline/ShaderPipelineCache.h"
 #include "Render/Material/MaterialManager.h"
@@ -165,6 +166,27 @@ void RenderContext::UpdateDisplayOutputSettings(const RenderFrameSettings &rende
     }
 
     settings.maxDisplayLinearValue = BE1::Max(settings.maxDisplayLinearValue, 1.0f);
+    settings.hdrOutputActive = RHI::SwapChain::IsHDRColorSpace(swapChain->GetColorSpace());
+
+    if (!settings.hdrOutputActive) {
+        static const GT7ToneMappingParams sdrGT7 = ComputeGT7ToneMappingParams(GT7_SDR_PAPER_WHITE_NITS, GT7_SDR_PAPER_WHITE_NITS);
+        settings.gt7 = sdrGT7;
+    } else if (displayOutputSettings.hdrOutputActive &&
+        displayOutputSettings.paperWhiteNits == settings.paperWhiteNits &&
+        displayOutputSettings.maxDisplayLinearValue == settings.maxDisplayLinearValue) {
+        // 디스플레이를 주기적으로 다시 조회해도 출력 휘도가 같으면 기존 계수를 사용한다.
+        settings.hdrToneMappingOperator = displayOutputSettings.hdrToneMappingOperator;
+        settings.gt7 = displayOutputSettings.gt7;
+    } else {
+        // EDR 의 선형 출력 상한을 반영해 현재 출력 경로의 최대 휘도를 구한다.
+        const float targetNits = settings.paperWhiteNits * settings.maxDisplayLinearValue;
+
+        // GT7 원본의 암부와 선형 구간 계수는 목표 휘도가 SDR 기준 흰색 휘도 이상이라고 가정한다.
+        if (targetNits >= GT7_SDR_PAPER_WHITE_NITS) {
+            settings.hdrToneMappingOperator = ToneMappingOperatorGT7;
+            settings.gt7 = ComputeGT7ToneMappingParams(settings.paperWhiteNits, BE1::Min(targetNits, 10000.0f));
+        }
+    }
 
     displayOutputSettings = settings;
 }
@@ -657,7 +679,7 @@ bool RenderContext::BeginFrame(const FrameOptions &options) {
         renderSystem->WaitFrameRenderCompleted(frame);
     }
 
-    frame->BeginFrame(renderFrameSettings);
+    frame->BeginFrame(renderFrameSettings, displayOutputSettings);
 
     // BeginFrame 에서 frame fence 완료를 기다렸으므로, 렌더 커맨드에 밀어 넣었던 render work 들을 안전하게 완료한다.
     renderSystem->CompleteRenderWorks(frame);

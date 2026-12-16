@@ -1953,11 +1953,9 @@ void App::BuildImGuiOverlay() {
                             r_toneMapping.Set(toneMapping);
                         }
 
-                        const bool hdrOutput = mainRenderContext && RHI::SwapChain::IsHDRColorSpace(mainRenderContext->GetSwapChain()->GetColorSpace());
-                        if (hdrOutput) {
+                        if (mainRenderContext && mainRenderContext->GetDisplayOutputSettings().hdrOutputActive) {
                             const auto &outputSettings = mainRenderContext->GetDisplayOutputSettings();
-                            const float targetNits = outputSettings.paperWhiteNits * outputSettings.maxDisplayLinearValue;
-                            ImGui::Text("HDR tone map operator: %s (auto)", targetNits < GT7_SDR_PAPER_WHITE_NITS ? "Filmic GT" : "GT7");
+                            ImGui::Text("HDR tone map operator: %s (auto)", outputSettings.hdrToneMappingOperator == ToneMappingOperatorGT7 ? "GT7" : "Filmic GT");
                             ImGui::SetItemTooltip("Uses Filmic GT below %g nits of output peak luminance, otherwise GT7.", GT7_SDR_PAPER_WHITE_NITS);
                         } else {
                             int toneMapOp = BE1::Clamp(r_toneMapOp.Get(), static_cast<int>(ToneMappingOperatorLinear), static_cast<int>(ToneMappingOperatorACESFitted));

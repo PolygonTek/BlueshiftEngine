@@ -85,16 +85,6 @@ public:
 
     static constexpr uint32_t       CSMCascadeMaxCount = RenderFrameSettings::CSMCascadeMaxCount;
 
-    struct DisplayOutputSettings {
-        float                       paperWhiteNits = 200.0f;            // 출력 1.0 이 의미하는 절대 휘도
-        float                       minLuminanceNits = 0.0f;            // 디스플레이의 최소 휘도
-        float                       peakLuminanceNits = 1000.0f;        // 최대 휘도
-        float                       maxFullFrameLuminanceNits = 0.0f;   // 디스플레이의 최대 전체 프레임 휘도
-        float                       maxDisplayLinearValue = 5.0f;       // 최대 선형 값
-        bool                        hdrOutputRequested = false;
-        bool                        hdrDisplayActive = false;
-    };
-
     struct FrameOptions {
         float                       frameTime = 0.0f;
         float                       elapsedTime = 0.0f;
