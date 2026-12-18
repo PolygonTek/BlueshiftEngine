@@ -15,68 +15,36 @@
 #include "Precompiled.h"
 #include "AtmosphereTransmittanceLUT.h"
 
+bool AtmosphereTransmittanceLUT::LUTSettings::IsValid() const {
+    return width >= 2 && height >= 2 && width <= 16384 && height <= 16384 && sampleCount > 0;
+}
+
 bool AtmosphereTransmittanceLUT::LUTSettings::operator==(const LUTSettings &rhs) const {
     return width == rhs.width && height == rhs.height && sampleCount == rhs.sampleCount;
 }
 
-bool AtmosphereTransmittanceLUT::ValidateSettings(const AtmosphereSettings &atmosphere, const LUTSettings &lut) {
-    return atmosphere.IsValid() && lut.width >= 2 && lut.height >= 2 && lut.width <= 16384 && lut.height <= 16384 && lut.sampleCount > 0;
-}
-
-bool AtmosphereTransmittanceLUT::SetSettings(const AtmosphereSettings &atmosphere, const LUTSettings &lut) {
+bool AtmosphereTransmittanceLUT::SetSettings(const LUTSettings &newSettings) {
     // 이미 검증한 설정과 같으면 재검증과 셰이더 상수 갱신을 생략한다.
-    if (hasSettings && atmosphereSettings == atmosphere && lutSettings == lut) {
+    if (hasSettings && lutSettings == newSettings) {
         return true;
     }
 
     // 설정이 유효하지 않으면 기존 설정을 유지한다.
-    if (!ValidateSettings(atmosphere, lut)) {
+    if (!newSettings.IsValid()) {
         return false;
     }
 
-    const bool transmittanceUnchanged = hasSettings && atmosphereSettings.HasSameTransmittanceSettings(atmosphere) && lutSettings == lut;
-    atmosphereSettings = atmosphere;
-    lutSettings = lut;
+    lutSettings = newSettings;
 
-    if (transmittanceUnchanged) {
-        return true;
-    }
-
-    const float atmosphereHeight = atmosphere.topRadius - atmosphere.groundRadius;
-
-    shaderParams = {};
-    shaderParams.atmosphere.groundRadius = atmosphere.groundRadius;
-    shaderParams.atmosphere.topRadius = atmosphere.topRadius;
-    shaderParams.atmosphere.atmosphereHeightRcp = 1.0f / atmosphereHeight;
-    shaderParams.atmosphere.topHorizonDistance = BE1::Math::Sqrt(atmosphereHeight * (atmosphere.topRadius + atmosphere.groundRadius));
-    shaderParams.atmosphere.rayleighScaleHeightRcp = 1.0f / atmosphere.rayleighScaleHeight;
-    shaderParams.atmosphere.rayleighBaseExtinctionCoeff = float3(atmosphere.rayleighBaseScatteringCoeff);
-    shaderParams.atmosphere.mieScaleHeightRcp = 1.0f / atmosphere.mieScaleHeight;
-    shaderParams.atmosphere.mieBaseExtinctionCoeff = float3(atmosphere.mieBaseScatteringCoeff / atmosphere.mieSingleScatteringAlbedo);
-    shaderParams.atmosphere.ozoneLayerCenterHeight = atmosphere.ozoneLayerCenterHeight;
-    shaderParams.atmosphere.ozoneBaseAbsorptionCoeff = float3(atmosphere.ozoneBaseAbsorptionCoeff);
-    shaderParams.atmosphere.ozoneLayerHalfWidthRcp = 1.0f / atmosphere.ozoneLayerHalfWidth;
-    shaderParams.lut.size = uint2(lut.width, lut.height);
-    shaderParams.lut.sizeRcp = float2(1.0f / lut.width, 1.0f / lut.height);
-    shaderParams.lut.texelIndexScale = float2(1.0f / (lut.width - 1), 1.0f / (lut.height - 1));
-    shaderParams.lut.sampleCount = lut.sampleCount;
-    shaderParams.lut.sampleCountRcp = 1.0f / lut.sampleCount;
+    shaderParams.lut.size = uint2(newSettings.width, newSettings.height);
+    shaderParams.lut.sizeRcp = float2(1.0f / newSettings.width, 1.0f / newSettings.height);
+    shaderParams.lut.texelIndexScale = float2(1.0f / (newSettings.width - 1), 1.0f / (newSettings.height - 1));
+    shaderParams.lut.sampleCount = newSettings.sampleCount;
+    shaderParams.lut.sampleCountRcp = 1.0f / newSettings.sampleCount;
 
     hasSettings = true;
     dirty = true;
     return true;
-}
-
-bool AtmosphereTransmittanceLUT::IsReady() const {
-    return !dirty && texture;
-}
-
-RHI::Texture *AtmosphereTransmittanceLUT::GetTexture() const {
-    return IsReady() ? texture : nullptr;
-}
-
-const AtmosphereTransmittanceParams *AtmosphereTransmittanceLUT::GetShaderParams() const {
-    return IsReady() ? &shaderParams : nullptr;
 }
 
 bool AtmosphereTransmittanceLUT::EnsureResources() {

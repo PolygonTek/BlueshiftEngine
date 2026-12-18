@@ -106,6 +106,7 @@ private:
     void                            DrawCamera2D(RHI::ClearFlag clearFlags, const BE1::Color4 &clearColor);
     void                            DrawCamera3D(RHI::ClearFlag clearFlags, const BE1::Color4 &clearColor, bool useExplicitClearColor);
     bool                            PrepareAtmosphere();
+    void                            PrepareAerialPerspective();
     const ShaderCSMData *           DrawCSMPass();
     void                            DrawShadowAtlasPass(ShaderShadowAtlasData &outData);
     void                            ClearShadowAtlasTiles(const FrameShadowAtlas &shadowAtlas);
@@ -117,7 +118,7 @@ private:
 
                                     // After raw opaque snapshots/history, before Transparent.
                                     // Color/depth enter and leave in RenderTarget/DepthWrite state respectively.
-    void                            CompositeFog(bool useVolumetricFog);
+    void                            CompositeFog(uint32_t fogFlags);
 
                                     // 메인 depth 또는 velocity 를 쓰는 draw 를 기록했는지 반환한다.
     bool                            DrawPostOpaquePass();
@@ -212,10 +213,10 @@ private:
     const FrameCamera *             currentFrameCamera = nullptr;
     RHI::Texture *                  currentPostProcessInputTexture = nullptr;
 
-                                    // 카메라 CB 에 기록할 값을 CPU 에 모아둔다.
-                                    // 패스 기록 결과를 CPU 에 모아 커맨드 리스트 제출 직전에 한 번만 업로드한다.
     uint32_t                        cameraShaderFlags = 0;
-    AtmosphereLightParams           cameraAtmosphereLight = {};
+    LightTransmittanceParams        lightTransmittance = {};
+    AerialPerspectiveSamplingParams aerialPerspective = {};
+    uint32_t                        apRayMarchingParamsTableOffset = AerialPerspectiveInvalidOffset;
 
     uint32_t                        drawGroupId = -1;
     BE1::Array<DrawSurfsTaskDesc>   drawSurfsTaskDescs;

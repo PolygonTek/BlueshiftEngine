@@ -20,6 +20,7 @@
 #include "Ocean/GpuOceanSurface.h"
 #include "RenderFrameSettings.h"
 #include "Frontend/RenderLight.h"
+#include "ShaderData/ShaderAPRayMarchingParamsTable.h"
 #include "ShaderData/ShaderLightCullingTable.h"
 #include "ShaderData/ShaderLightTable.h"
 #include "ShaderData/ShaderLocalFogVolumeTable.h"
@@ -142,6 +143,8 @@ class RenderFrame {
     friend class RenderContext;
 
 public:
+    static constexpr uint32_t       MaxFrameCameras = 1u << 4;
+
     struct Chunk {
         Chunk *                     next = nullptr;
         void *                      elements = nullptr;
@@ -299,6 +302,10 @@ public:
     uint32_t                        GetShaderLightZBinTableBindlessIndex() const { return shaderLightCullingTable.GetLightZBinBindlessIndex(); }
     uint32_t                        GetShaderLightTileWordTableBindlessIndex() const { return shaderLightCullingTable.GetLightTileWordBindlessIndex(); }
 
+    void                            RequestAPRayMarchingParamsTable() { shaderAPRayMarchingParamsTable.Request(); }
+    uint32_t                        PrepareAPRayMarchingParamsTable() { return shaderAPRayMarchingParamsTable.Prepare(); }
+    uint32_t                        UploadAPRayMarchingParams(const FrameCamera &camera) { return shaderAPRayMarchingParamsTable.Upload(*this, camera); }
+
                                     // 셰이더 머티리얼 테이블에 머티리얼을 등록하고, 테이블 인덱스를 리턴한다.
     uint32_t                        RegisterShaderMaterial(const Material *material) { return shaderMaterialTable.Register(material); }
 
@@ -323,7 +330,7 @@ private:
                                     // 이번 프레임의 데이터를 초기화한다. (메인 스레드에서 호출됨)
     void                            ResetFrameData();
 
-    void                            InitFrameCameras(uint32_t maxFrameCameras);
+    void                            InitFrameCameras();
     void                            FreeFrameCameras();
     void                            FreeFrameSurfs();
     void                            FreeFrameObjects();
@@ -344,7 +351,6 @@ private:
 
     BE1::LinearAllocator            frameArena;
 
-    uint32_t                        maxFrameCameras = 0;
     uint32_t                        numFrameCameras = 0;
     FrameCamera *                   frameCameras = nullptr;
     Chunk *                         lastFrameSurfChunk = nullptr;
@@ -408,6 +414,7 @@ private:
     ShaderLightCullingTable         shaderLightCullingTable;
     ShaderSurfaceTable              shaderSurfaceTable;
     ShaderShadowTable               shaderShadowTable;
+    ShaderAPRayMarchingParamsTable  shaderAPRayMarchingParamsTable;
 
     BE1::Array<SharedPtr<Material>> retainedMaterials;
     BE1::Array<SharedPtr<MeshInstance>> retainedMeshInstances;

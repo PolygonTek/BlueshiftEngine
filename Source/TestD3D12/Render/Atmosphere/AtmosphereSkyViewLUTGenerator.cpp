@@ -20,6 +20,7 @@
 #include "AtmosphereMultipleScatteringLUT.h"
 #include "Render/Backend/RenderBackend.h"
 #include "Render/GpuTiming.h"
+#include "Render/RenderInternal.h"
 #include "Render/ShaderPipeline/ShaderPipelineBootstrap.h"
 #include "Render/ShaderPipeline/ShaderPipeline.h"
 #include "Render/ShaderPipeline/ShaderPipelineCache.h"
@@ -43,68 +44,74 @@ bool AtmosphereSkyViewLUTGenerator::IsPipelineReady() const {
     return ShaderPipeline::GetReadyPSO(pipeline) != nullptr;
 }
 
-bool AtmosphereSkyViewLUTGenerator::Generate(RenderBackend &backend, const AtmosphereTransmittanceLUT &transmittanceLUT, const AtmosphereMultipleScatteringLUT *multipleScatteringLUT, AtmosphereSkyViewLUT &skyViewLUT) const {
+bool AtmosphereSkyViewLUTGenerator::Generate(RenderBackend &backend, const FrameAtmosphereSky &frameSky, const AtmosphereMultipleScatteringLUT *msLUT, AtmosphereSkyViewLUT &skyViewLUT) const {
     PROFILER_CPU_SCOPED_EVENT("AtmosphereSkyViewLUTGenerator::Generate");
 
-    const bool useMultipleScattering = multipleScatteringLUT != nullptr;
-    if (!transmittanceLUT.IsReady()) {
-        skyViewLUT.dirty = true;
+    const AtmosphereTransmittanceLUT *transmittanceLUT = frameSky.transmittanceLUT.get();
+    if (!transmittanceLUT || !transmittanceLUT->CanReuse(frameSky.transmittanceRevision)) {
+        skyViewLUT.Invalidate();
         return false;
     }
 
-    const uint64_t transmittanceGeneration = transmittanceLUT.GetGeneration();
-    uint64_t multipleScatteringGeneration = 0;
+    const float3 groundAlbedo(frameSky.atmosphereSettings.groundAlbedo);
+    const uint64_t transmittanceGeneration = transmittanceLUT->GetGeneration();
+    uint64_t msGeneration = 0;
+    const bool useMultipleScattering = msLUT != nullptr;
     if (useMultipleScattering) {
-        if (!multipleScatteringLUT->IsReady() || multipleScatteringLUT->GetTransmittanceGeneration() != transmittanceGeneration) {
-            skyViewLUT.dirty = true;
+        if (!msLUT->CanReuse(transmittanceGeneration, groundAlbedo)) {
+            skyViewLUT.Invalidate();
             return false;
         }
-        multipleScatteringGeneration = multipleScatteringLUT->GetGeneration();
+        msGeneration = msLUT->GetGeneration();
     }
 
+    // 단일 산란 경로에서도 지표면의 직접 반사와 Mie 위상 함수를 사용한다.
     if (skyViewLUT.IsReady() &&
         skyViewLUT.transmittanceGeneration == transmittanceGeneration &&
-        skyViewLUT.multipleScatteringGeneration == multipleScatteringGeneration) {
+        skyViewLUT.msGeneration == msGeneration &&
+        skyViewLUT.shaderParams.miePhaseG == frameSky.atmosphereSettings.miePhaseG &&
+        ShaderTypes::Equal(skyViewLUT.shaderParams.groundAlbedo, groundAlbedo)) {
         return true;
     }
 
-    skyViewLUT.dirty = true;
+    skyViewLUT.Invalidate();
 
     RHI::PipelineState *pso = ShaderPipeline::GetReadyPSO(pipeline);
-    if (!skyViewLUT.hasSettings || !skyViewLUT.hasView || !pso) {
+    if (!skyViewLUT.hasSettings || !skyViewLUT.hasView || !pso || skyViewLUT.viewRadius < frameSky.atmosphereSettings.groundRadius) {
         return false;
     }
 
-    if (!AtmosphereSkyViewLUT::ValidateView(skyViewLUT.atmosphereSettings, skyViewLUT.viewRadius, skyViewLUT.lightZenithCosine) ||
-        !skyViewLUT.atmosphereSettings.HasSameTransmittanceSettings(transmittanceLUT.GetAtmosphereSettings())) {
-        return false;
-    }
-
-    RHI::Texture *transmittanceLutTexture = transmittanceLUT.GetTexture();
+    RHI::Texture *transmittanceLutTexture = transmittanceLUT->GetTexture();
     RHI::Texture *msLutTexture = nullptr;
     float2 msLutSizeRcp(0, 0);
 
     if (useMultipleScattering) {
-        if (!skyViewLUT.atmosphereSettings.HasSameMultipleScatteringSettings(multipleScatteringLUT->GetAtmosphereSettings())) {
-            return false;
-        }
-
-        msLutTexture = multipleScatteringLUT->GetTexture();
-        msLutSizeRcp = multipleScatteringLUT->GetShaderParams()->lut.sizeRcp;
+        msLutTexture = msLUT->GetTexture();
+        msLutSizeRcp = msLUT->GetShaderParams()->lut.sizeRcp;
     }
 
     if (!skyViewLUT.EnsureResources()) {
         return false;
     }
 
-    const AtmosphereTransmittanceParams &params = *transmittanceLUT.GetShaderParams();
-    skyViewLUT.shaderParams.atmosphere = params.atmosphere;
-    skyViewLUT.shaderParams.transmittanceLUT = params.lut;
-    skyViewLUT.shaderParams.msLutSizeRcp = msLutSizeRcp;
-    skyViewLUT.shaderParams.msEnabled = useMultipleScattering ? 1u : 0u;
+    const TransmittanceParams &input = *transmittanceLUT->GetShaderParams();
+    SkyViewParams &params = skyViewLUT.shaderParams;
 
-    RHI::ConstantBuffer *constantBuffer = backend.GetFrameThreadData()->AllocConstant(sizeof(skyViewLUT.shaderParams), &skyViewLUT.shaderParams);
+    // 이전 반지름과 비교할 수 있도록 공통 대기 상수를 덮어쓰기 전에 뷰를 갱신한다.
+    skyViewLUT.UpdateViewParams(input.atmosphere);
+    if (skyViewLUT.transmittanceGeneration != transmittanceGeneration) {
+        params.atmosphere = input.atmosphere;
+        params.mieBaseScatteringCoeff = float3(frameSky.atmosphereSettings.mieBaseScatteringCoeff);
+        params.transmittanceLUT = input.lut;
+    }
+    params.miePhaseG = frameSky.atmosphereSettings.miePhaseG;
+    params.groundAlbedo = groundAlbedo;
+    params.msLutSizeRcp = msLutSizeRcp;
+    params.msEnabled = useMultipleScattering ? 1u : 0u;
+
+    RHI::ConstantBuffer *constantBuffer = backend.GetFrameThreadData()->AllocConstant(sizeof(params), &params);
     if (!constantBuffer) {
+        skyViewLUT.transmittanceGeneration = 0;
         return false;
     }
 
@@ -115,6 +122,7 @@ bool AtmosphereSkyViewLUTGenerator::Generate(RenderBackend &backend, const Atmos
 
     RHI::renderer->SetPSO(commandList, pso);
     RHI::renderer->SetTexture(commandList, 0, false, transmittanceLutTexture);
+
     // single scattering 셰이더 경로는 t1 을 읽지 않으므로 transmittance LUT texture 의 SRV 로 슬롯을 채운다.
     RHI::renderer->SetTexture(commandList, 1, false, msLutTexture ? msLutTexture : transmittanceLutTexture);
     RHI::renderer->SetTexture(commandList, 0, true, skyViewLUT.texture);
@@ -124,7 +132,7 @@ bool AtmosphereSkyViewLUTGenerator::Generate(RenderBackend &backend, const Atmos
     RHI::renderer->Barrier(commandList, RHI::Renderer::MakeTextureBarrier(skyViewLUT.texture, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::ShaderResource));
 
     skyViewLUT.transmittanceGeneration = transmittanceGeneration;
-    skyViewLUT.multipleScatteringGeneration = multipleScatteringGeneration;
+    skyViewLUT.msGeneration = msGeneration;
     skyViewLUT.dirty = false;
     return true;
 }

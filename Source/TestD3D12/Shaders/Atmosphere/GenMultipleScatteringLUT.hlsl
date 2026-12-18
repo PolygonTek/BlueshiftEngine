@@ -7,7 +7,7 @@
     "StaticSampler(s0, addressU=TEXTURE_ADDRESS_CLAMP, addressV=TEXTURE_ADDRESS_CLAMP, addressW=TEXTURE_ADDRESS_CLAMP, filter=FILTER_MIN_MAG_MIP_LINEAR)"
 
 cbuffer AtmosphereMultipleScatteringCB : register(b0) {
-    AtmosphereMultipleScatteringParams multipleScatteringParams;
+    MultipleScatteringParams multipleScatteringParams;
 }
 
 Texture2D<float4> transmittanceLUT : register(t0);
@@ -20,7 +20,7 @@ struct MultipleScatteringIntegrals {
 };
 
 // 산란 지점 r 과 태양과의 천정각 mu_s 에서 주변의 한 방향 (direction) 으로 등방성 방향광을 적분한다.
-MultipleScatteringIntegrals IntegrateMultipleScatteringDirection(AtmosphereMultipleScatteringParams params, float r, float mu_s, float3 direction) {
+MultipleScatteringIntegrals IntegrateMultipleScatteringDirection(MultipleScatteringParams params, float r, float mu_s, float3 direction) {
     const AtmosphereCommonParams atmosphere = params.atmosphere;
     const float mu = direction.z;
     const float nu = clamp(direction.x * sqrt(max(1.0f - mu_s * mu_s, 0.0f)) + mu * mu_s, -1.0f, 1.0f);

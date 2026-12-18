@@ -15,7 +15,6 @@
 #pragma once
 
 #include "RHI/RHI.h"
-#include "AtmosphereSettings.h"
 #include "Shaders/Atmosphere/AtmosphereInterop.h"
 
 class AtmosphereMultipleScatteringLUTGenerator;
@@ -37,9 +36,11 @@ class AtmosphereMultipleScatteringLUT {
 
 public:
     struct LUTSettings {
-        uint32_t                    width = 32;
-        uint32_t                    height = 32;
-        uint32_t                    sampleCount = 32;   // 64개 조사 방향 각각의 경로 적분 구간 수.
+        uint32_t                    width;
+        uint32_t                    height;
+        uint32_t                    sampleCount;        // 64개 조사 방향 각각의 경로 적분 구간 수.
+
+        bool                        IsValid() const;
 
         bool                        operator==(const LUTSettings &rhs) const;
         bool                        operator!=(const LUTSettings &rhs) const { return !(*this == rhs); }
@@ -52,25 +53,22 @@ public:
 
     void                            Destroy();
 
-    static bool                     ValidateSettings(const AtmosphereSettings &atmosphere, const LUTSettings &lut);
-
-    const AtmosphereSettings &      GetAtmosphereSettings() const { return atmosphereSettings; }
-    bool                            SetSettings(const AtmosphereSettings &atmosphere, const LUTSettings &lut);
+    bool                            SetSettings(const LUTSettings &newSettings);
     void                            Invalidate() { dirty = true; }
 
-    bool                            IsReady() const;
+    bool                            IsReady() const { return !dirty && texture; }
+    bool                            CanReuse(uint64_t inputGeneration, const float3 &groundAlbedo) const;
 
-    RHI::Texture *                  GetTexture() const;
-    const AtmosphereMultipleScatteringParams *GetShaderParams() const;
+    RHI::Texture *                  GetTexture() const { return IsReady() ? texture : nullptr; }
+    const MultipleScatteringParams *GetShaderParams() const { return IsReady() ? &shaderParams : nullptr; }
     uint64_t                        GetGeneration() const { return generation; }
     uint64_t                        GetTransmittanceGeneration() const { return transmittanceGeneration; }
 
 private:
     bool                            EnsureResources();
 
-    AtmosphereSettings              atmosphereSettings;
     LUTSettings                     lutSettings;
-    AtmosphereMultipleScatteringParams shaderParams = {};
+    MultipleScatteringParams        shaderParams = {};
     RHI::Texture *                  texture = nullptr;
 
     uint64_t                        generation = 0;

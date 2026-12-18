@@ -28,6 +28,7 @@ const char *GpuTiming::TagName(Tag tag) {
         "Gen Atmosphere Transmittance LUT",
         "Gen Atmosphere Multiple Scattering LUT",
         "Gen Atmosphere SkyView LUT",
+        "Gen Atmosphere Aerial Perspective LUT",
         "Scene Snapshot",
         "Ocean Pass",
         "Transparent Pass",

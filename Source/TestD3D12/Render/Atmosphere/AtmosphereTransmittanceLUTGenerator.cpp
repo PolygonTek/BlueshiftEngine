@@ -18,6 +18,7 @@
 #include "AtmosphereTransmittanceLUT.h"
 #include "Render/Backend/RenderBackend.h"
 #include "Render/GpuTiming.h"
+#include "Render/RenderInternal.h"
 #include "Render/ShaderPipeline/ShaderPipelineBootstrap.h"
 #include "Render/ShaderPipeline/ShaderPipeline.h"
 #include "Render/ShaderPipeline/ShaderPipelineCache.h"
@@ -45,31 +46,53 @@ bool AtmosphereTransmittanceLUTGenerator::IsPipelineReady() const {
     return ShaderPipeline::GetReadyPSO(pipeline) != nullptr;
 }
 
-bool AtmosphereTransmittanceLUTGenerator::Generate(RenderBackend &backend, AtmosphereTransmittanceLUT &lut) const {
+bool AtmosphereTransmittanceLUTGenerator::Generate(RenderBackend &backend, const FrameAtmosphereSky &frameSky, AtmosphereTransmittanceLUT &transmittanceLUT) const {
     PROFILER_CPU_SCOPED_EVENT("AtmosphereTransmittanceLUTGenerator::Generate");
 
-    if (lut.IsReady()) {
+    if (transmittanceLUT.CanReuse(frameSky.transmittanceRevision)) {
         return true;
     }
 
+    transmittanceLUT.Invalidate();
+
     RHI::PipelineState *pso = ShaderPipeline::GetReadyPSO(pipeline);
-    if (!lut.hasSettings || !pso || !lut.EnsureResources()) {
+    if (!transmittanceLUT.hasSettings || !pso || !transmittanceLUT.EnsureResources()) {
         return false;
+    }
+
+    // 최초 LUT 생성 시 또는 투과율 관련 대기 설정이 변경된 경우 공통 대기 셰이더 상수를 갱신한다.
+    if (!transmittanceLUT.generation || transmittanceLUT.transmittanceRevision != frameSky.transmittanceRevision) {
+        const AtmosphereSettings &atmosphere = frameSky.atmosphereSettings;
+        const float atmosphereHeight = atmosphere.topRadius - atmosphere.groundRadius;
+
+        AtmosphereCommonParams &params = transmittanceLUT.shaderParams.atmosphere;
+        params.groundRadius = atmosphere.groundRadius;
+        params.topRadius = atmosphere.topRadius;
+        params.atmosphereHeightRcp = 1.0f / atmosphereHeight;
+        params.topHorizonDistance = BE1::Math::Sqrt(atmosphereHeight * (atmosphere.topRadius + atmosphere.groundRadius));
+        params.rayleighScaleHeightRcp = 1.0f / atmosphere.rayleighScaleHeight;
+        params.rayleighBaseExtinctionCoeff = float3(atmosphere.rayleighBaseScatteringCoeff);
+        params.mieScaleHeightRcp = 1.0f / atmosphere.mieScaleHeight;
+        params.mieBaseExtinctionCoeff = float3(atmosphere.mieBaseScatteringCoeff / atmosphere.mieSingleScatteringAlbedo);
+        params.ozoneLayerCenterHeight = atmosphere.ozoneLayerCenterHeight;
+        params.ozoneBaseAbsorptionCoeff = float3(atmosphere.ozoneBaseAbsorptionCoeff);
+        params.ozoneLayerHalfWidthRcp = 1.0f / atmosphere.ozoneLayerHalfWidth;
     }
 
     RHI::CommandList *commandList = backend.GetCommandList();
     GpuTiming::ScopedTimer gpuScope(backend.GetGpuTiming(), commandList, GpuTiming::Tag::GenAtmosphereTransmittanceLUT);
 
-    RHI::renderer->Barrier(commandList, RHI::Renderer::MakeTextureBarrier(lut.texture, RHI::GPUResourceState::ShaderResource, RHI::GPUResourceState::UnorderedAccess));
+    RHI::renderer->Barrier(commandList, RHI::Renderer::MakeTextureBarrier(transmittanceLUT.texture, RHI::GPUResourceState::ShaderResource, RHI::GPUResourceState::UnorderedAccess));
 
     RHI::renderer->SetPSO(commandList, pso);
-    RHI::renderer->SetTexture(commandList, 0, true, lut.texture);
-    RHI::renderer->SetConstants(commandList, 0, &lut.shaderParams, sizeof(lut.shaderParams), 0);
-    RHI::renderer->Dispatch(commandList, BE1::DivCeil(lut.lutSettings.width, AtmosphereTransmittanceBlockSize), BE1::DivCeil(lut.lutSettings.height, AtmosphereTransmittanceBlockSize), 1);
+    RHI::renderer->SetTexture(commandList, 0, true, transmittanceLUT.texture);
+    RHI::renderer->SetConstants(commandList, 0, &transmittanceLUT.shaderParams, sizeof(transmittanceLUT.shaderParams), 0);
+    RHI::renderer->Dispatch(commandList, BE1::DivCeil(transmittanceLUT.lutSettings.width, AtmosphereTransmittanceBlockSize), BE1::DivCeil(transmittanceLUT.lutSettings.height, AtmosphereTransmittanceBlockSize), 1);
 
-    RHI::renderer->Barrier(commandList, RHI::Renderer::MakeTextureBarrier(lut.texture, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::ShaderResource));
+    RHI::renderer->Barrier(commandList, RHI::Renderer::MakeTextureBarrier(transmittanceLUT.texture, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::ShaderResource));
 
-    lut.generation = ++transmittanceGeneration; // 성공적으로 기록한 생성 명령의 버전 증가
-    lut.dirty = false;
+    transmittanceLUT.transmittanceRevision = frameSky.transmittanceRevision;
+    transmittanceLUT.generation = ++transmittanceGeneration; // 성공적으로 기록한 생성 명령의 버전 증가
+    transmittanceLUT.dirty = false;
     return true;
 }

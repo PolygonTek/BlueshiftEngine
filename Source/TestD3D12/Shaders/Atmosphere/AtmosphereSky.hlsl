@@ -13,7 +13,7 @@ cbuffer CameraCB : register(b0) {
 }
 
 cbuffer AtmosphereSkyCB : register(b1) {
-    AtmosphereSkyRenderParams skyRenderParams;
+    SkyRenderParams skyRenderParams;
 }
 
 Texture2D<float4> transmittanceLUT : register(t0);

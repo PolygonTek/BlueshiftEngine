@@ -53,6 +53,15 @@ extern BE1::TRangedCVar<int>        r_atmosphereMultipleScatteringLUTSampleCount
 extern BE1::TRangedCVar<int>        r_atmosphereSkyViewLUTWidth;
 extern BE1::TRangedCVar<int>        r_atmosphereSkyViewLUTHeight;
 extern BE1::TRangedCVar<int>        r_atmosphereSkyViewLUTSampleCount;
+extern BE1::TRangedCVar<int>        r_atmosphereAerialPerspectiveLUTWidth;
+extern BE1::TRangedCVar<int>        r_atmosphereAerialPerspectiveLUTHeight;
+extern BE1::TRangedCVar<int>        r_atmosphereAerialPerspectiveLUTSliceCount;
+extern BE1::TRangedCVar<float>      r_atmosphereAerialPerspectiveLUTMaxDistance;
+extern BE1::TRangedCVar<int>        r_atmosphereAerialPerspectiveLUTSamplesPerSlice;
+extern BE1::TRangedCVar<int>        r_atmosphereAerialPerspectiveMode;
+extern BE1::TRangedCVar<int>        r_atmosphereAerialPerspectiveRayMarchingSampleCountMin;
+extern BE1::TRangedCVar<int>        r_atmosphereAerialPerspectiveRayMarchingSampleCountMax;
+extern BE1::TRangedCVar<float>      r_atmosphereAerialPerspectiveRayMarchingDistanceToSampleCountMax;
 
 extern BE1::TCVar<bool>             r_meshLOD;
 extern BE1::TCVar<float>            r_meshLODPixelError2;

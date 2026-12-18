@@ -45,6 +45,13 @@ const SharedPtr<AtmosphereSkyViewLUT> &RenderCamera::EnsureAtmosphereSkyViewLUT(
     return skyViewLUT;
 }
 
+const SharedPtr<AtmosphereAerialPerspectiveLUT> &RenderCamera::EnsureAtmosphereAerialPerspectiveLUT() {
+    if (!atmosphereAerialPerspectiveLUT) {
+        atmosphereAerialPerspectiveLUT = MakeShared<AtmosphereAerialPerspectiveLUT>();
+    }
+    return atmosphereAerialPerspectiveLUT;
+}
+
 void RenderCamera::Update(const Desc &desc) {
     this->desc = desc;
 

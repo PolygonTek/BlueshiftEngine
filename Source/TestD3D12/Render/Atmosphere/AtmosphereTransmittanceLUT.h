@@ -15,7 +15,6 @@
 #pragma once
 
 #include "RHI/RHI.h"
-#include "AtmosphereSettings.h"
 #include "Shaders/Atmosphere/AtmosphereInterop.h"
 
 class AtmosphereTransmittanceLUTGenerator;
@@ -36,9 +35,11 @@ class AtmosphereTransmittanceLUT {
 
 public:
     struct LUTSettings {
-        uint32_t                    width = 256;
-        uint32_t                    height = 64;
-        uint32_t                    sampleCount = 64;
+        uint32_t                    width;
+        uint32_t                    height;
+        uint32_t                    sampleCount;
+
+        bool                        IsValid() const;
 
         bool                        operator==(const LUTSettings &rhs) const;
         bool                        operator!=(const LUTSettings &rhs) const { return !(*this == rhs); }
@@ -51,26 +52,24 @@ public:
 
     void                            Destroy();
 
-    static bool                     ValidateSettings(const AtmosphereSettings &atmosphere, const LUTSettings &lut);
-
-    const AtmosphereSettings &      GetAtmosphereSettings() const { return atmosphereSettings; }
-    bool                            SetSettings(const AtmosphereSettings &atmosphere, const LUTSettings &lut);
+    bool                            SetSettings(const LUTSettings &newSettings);
     void                            Invalidate() { dirty = true; }
 
-    bool                            IsReady() const;
+    bool                            IsReady() const { return !dirty && texture; }
+    bool                            CanReuse(uint64_t expectedRevision) const { return IsReady() && transmittanceRevision == expectedRevision; }
 
-    RHI::Texture *                  GetTexture() const;
-    const AtmosphereTransmittanceParams *GetShaderParams() const;
+    RHI::Texture *                  GetTexture() const { return IsReady() ? texture : nullptr; }
+    const TransmittanceParams *     GetShaderParams() const { return IsReady() ? &shaderParams : nullptr; }
     uint64_t                        GetGeneration() const { return generation; }
 
 private:
     bool                            EnsureResources();
 
-    AtmosphereSettings              atmosphereSettings;
     LUTSettings                     lutSettings;
-    AtmosphereTransmittanceParams   shaderParams = {};
+    TransmittanceParams             shaderParams = {};
     RHI::Texture *                  texture = nullptr;
 
+    uint64_t                        transmittanceRevision = 0;  // LUT 생성 시점의 투과율 관련 대기 설정 버전.
     uint64_t                        generation = 0;
     bool                            hasSettings = false;
     bool                            dirty = true;

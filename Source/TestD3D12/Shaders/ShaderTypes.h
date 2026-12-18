@@ -37,6 +37,20 @@ using uint2 = DirectX::XMUINT2;
 using uint3 = DirectX::XMUINT3;
 using uint4 = DirectX::XMUINT4;
 
+namespace ShaderTypes {
+    inline bool Equal(const float2 &a, const float2 &b) noexcept {
+        return DirectX::XMVector2Equal(DirectX::XMLoadFloat2(&a), DirectX::XMLoadFloat2(&b));
+    }
+
+    inline bool Equal(const float3 &a, const float3 &b) noexcept {
+        return DirectX::XMVector3Equal(DirectX::XMLoadFloat3(&a), DirectX::XMLoadFloat3(&b));
+    }
+
+    inline bool Equal(const float4 &a, const float4 &b) noexcept {
+        return DirectX::XMVector4Equal(DirectX::XMLoadFloat4(&a), DirectX::XMLoadFloat4(&b));
+    }
+}
+
 #endif // __cplusplus
 
 #endif // __SHADERTYPES_H__

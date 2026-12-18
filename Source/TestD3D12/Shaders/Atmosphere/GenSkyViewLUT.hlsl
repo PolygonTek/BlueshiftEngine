@@ -7,7 +7,7 @@
     "StaticSampler(s0, addressU=TEXTURE_ADDRESS_CLAMP, addressV=TEXTURE_ADDRESS_CLAMP, addressW=TEXTURE_ADDRESS_CLAMP, filter=FILTER_MIN_MAG_MIP_LINEAR)"
 
 cbuffer AtmosphereSkyViewCB : register(b0) {
-    AtmosphereSkyViewParams skyViewParams;
+    SkyViewParams skyViewParams;
 }
 
 Texture2D<float4> transmittanceLUT : register(t0);

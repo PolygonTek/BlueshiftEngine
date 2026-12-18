@@ -47,16 +47,25 @@ CVAR_MINMAX(float, r_specularAALimit, 0.2f, BE1::CVar::Flag::Archive, "maximum a
 CVAR(bool, r_lightCullingZBin, true, 0, "enable light Z-bin culling in forward lighting");
 CVAR_MINMAX(int, r_lightCullingDebug, 0, 0, "light culling debug view (0 = off, 1 = tile mask, 2 = tile mask and Z-bin)", 0, 2);
 
-// Atmosphere LUT
+// Atmosphere
 CVAR_MINMAX(int, r_atmosphereTransmittanceLUTWidth, 256, BE1::CVar::Flag::Archive, "transmittance LUT width in texels", 2, 512);
 CVAR_MINMAX(int, r_atmosphereTransmittanceLUTHeight, 64, BE1::CVar::Flag::Archive, "transmittance LUT height in texels", 2, 256);
-CVAR_MINMAX(int, r_atmosphereTransmittanceLUTSampleCount, 64, BE1::CVar::Flag::Archive, "integration samples per transmittance ray (1-512)", 1, 512);
+CVAR_MINMAX(int, r_atmosphereTransmittanceLUTSampleCount, 64, BE1::CVar::Flag::Archive, "integration samples per transmittance ray", 1, 512);
 CVAR_MINMAX(int, r_atmosphereMultipleScatteringLUTWidth, 32, BE1::CVar::Flag::Archive, "multiple scattering LUT width in texels", 2, 64);
 CVAR_MINMAX(int, r_atmosphereMultipleScatteringLUTHeight, 32, BE1::CVar::Flag::Archive, "multiple scattering LUT height in texels", 2, 64);
 CVAR_MINMAX(int, r_atmosphereMultipleScatteringLUTSampleCount, 32, BE1::CVar::Flag::Archive, "integration samples per multiple scattering direction (1-512)", 1, 512);
 CVAR_MINMAX(int, r_atmosphereSkyViewLUTWidth, 200, BE1::CVar::Flag::Archive, "sky view LUT width in texels", 2, 768);
 CVAR_MINMAX(int, r_atmosphereSkyViewLUTHeight, 100, BE1::CVar::Flag::Archive, "sky view LUT height in texels (rounded down to an even height)", 4, 432);
-CVAR_MINMAX(int, r_atmosphereSkyViewLUTSampleCount, 64, BE1::CVar::Flag::Archive, "integration samples per sky view ray (1-512)", 1, 512);
+CVAR_MINMAX(int, r_atmosphereSkyViewLUTSampleCount, 64, BE1::CVar::Flag::Archive, "integration samples per sky view ray", 1, 512);
+CVAR_MINMAX(int, r_atmosphereAerialPerspectiveLUTWidth, 32, BE1::CVar::Flag::Archive, "aerial perspective LUT width in texels", 2, 128);
+CVAR_MINMAX(int, r_atmosphereAerialPerspectiveLUTHeight, 32, BE1::CVar::Flag::Archive, "aerial perspective LUT height in texels", 2, 128);
+CVAR_MINMAX(int, r_atmosphereAerialPerspectiveLUTSliceCount, 16, BE1::CVar::Flag::Archive, "aerial perspective LUT depth intervals (texture depth = slice count + 1)", 1, 64);
+CVAR_MINMAX(float, r_atmosphereAerialPerspectiveLUTMaxDistance, 96.0f, BE1::CVar::Flag::Archive, "ray distance from the camera to the last aerial perspective LUT boundary (km)", 0.01f, 1000.0f);
+CVAR_MINMAX(int, r_atmosphereAerialPerspectiveLUTSamplesPerSlice, 2, BE1::CVar::Flag::Archive, "integration samples added per aerial perspective LUT slice", 1, 8);
+CVAR_MINMAX(int, r_atmosphereAerialPerspectiveMode, 0, BE1::CVar::Flag::Archive, "aerial perspective mode (0 = auto, 1 = LUT, 2 = ray marching)", 0, 2);
+CVAR_MINMAX(int, r_atmosphereAerialPerspectiveRayMarchingSampleCountMin, 4, BE1::CVar::Flag::Archive, "minimum samples per aerial perspective ray", 1, 128);
+CVAR_MINMAX(int, r_atmosphereAerialPerspectiveRayMarchingSampleCountMax, 32, BE1::CVar::Flag::Archive, "maximum samples per aerial perspective ray (at least the minimum)", 1, 128);
+CVAR_MINMAX(float, r_atmosphereAerialPerspectiveRayMarchingDistanceToSampleCountMax, 100.0f, BE1::CVar::Flag::Archive, "atmospheric path length at which aerial perspective reaches the maximum sample count (km)", 0.01f, 1000.0f);
 
 // Mesh LOD
 CVAR(bool, r_meshLOD, true, 0, "enable mesh LOD selection (0 = force LOD0, including explicit LOD requests)");
@@ -112,7 +121,7 @@ CVAR_MINMAX(float, r_vfogLightDistanceBiasScale, 1.5f, 0, "volumetric fog local 
 CVAR(bool, r_vfogJitter, true, 0, "use STBN XYZ jitter for volumetric fog lighting samples; animate with temporal accumulation");
 CVAR(bool, r_vfogTemporal, true, 0, "accumulate reprojected volumetric fog source history");
 CVAR_MINMAX(float, r_vfogTemporalHistoryWeight, 0.9f, 0, "volumetric fog history weight before view-direction attenuation", 0.0f, 0.99f);
-CVAR_MINMAX(int, r_vfogDebug, 0, 0, "volumetric fog debug output: 0 composite, 1 optical depth to the surface or fog end depth (0-3, blue to red), 2 depth slices, 3 extinction coefficient, 4 scattering source, 5 accumulated scattering, 6 transmittance", 0, 6);
+CVAR_MINMAX(int, r_vfogDebug, 0, 0, "volumetric fog debug output: 0 composite, 1 fog and aerial perspective optical depth (0-3, blue to red), 2 depth slices, 3 extinction coefficient, 4 scattering source, 5 accumulated scattering, 6 transmittance", 0, 6);
 CVAR_MINMAX(int, r_vfogDebugSlice, 32, 0, "volumetric fog debug slice index (zero-based); modes 3-4 sample the slice, modes 5-6 sample its far boundary", 0, 255);
 
 // MSAA
@@ -249,6 +258,16 @@ RenderFrameSettings CaptureRenderFrameSettings() {
     settings.atmosphereLUTSettings.skyView.width = static_cast<uint32_t>(r_atmosphereSkyViewLUTWidth.Get());
     settings.atmosphereLUTSettings.skyView.height = static_cast<uint32_t>(r_atmosphereSkyViewLUTHeight.Get()) & ~1u; // 짝수여야 한다.
     settings.atmosphereLUTSettings.skyView.sampleCount = static_cast<uint32_t>(r_atmosphereSkyViewLUTSampleCount.Get());
+    settings.atmosphereLUTSettings.aerialPerspective.width = static_cast<uint32_t>(r_atmosphereAerialPerspectiveLUTWidth.Get());
+    settings.atmosphereLUTSettings.aerialPerspective.height = static_cast<uint32_t>(r_atmosphereAerialPerspectiveLUTHeight.Get());
+    settings.atmosphereLUTSettings.aerialPerspective.sliceCount = static_cast<uint32_t>(r_atmosphereAerialPerspectiveLUTSliceCount.Get());
+    settings.atmosphereLUTSettings.aerialPerspective.maxDistance = r_atmosphereAerialPerspectiveLUTMaxDistance.Get();
+    settings.atmosphereLUTSettings.aerialPerspective.samplesPerSlice = static_cast<uint32_t>(r_atmosphereAerialPerspectiveLUTSamplesPerSlice.Get());
+
+    settings.aerialPerspectiveMode = static_cast<AerialPerspectiveMode>(r_atmosphereAerialPerspectiveMode.Get());
+    settings.aerialPerspectiveRayMarchingSettings.sampleCountMin = static_cast<uint32_t>(r_atmosphereAerialPerspectiveRayMarchingSampleCountMin.Get());
+    settings.aerialPerspectiveRayMarchingSettings.sampleCountMax = BE1::Max(settings.aerialPerspectiveRayMarchingSettings.sampleCountMin, static_cast<uint32_t>(r_atmosphereAerialPerspectiveRayMarchingSampleCountMax.Get()));
+    settings.aerialPerspectiveRayMarchingSettings.distanceToSampleCountMax = r_atmosphereAerialPerspectiveRayMarchingDistanceToSampleCountMax.Get();
 
     settings.fogNearDepth = r_fogNearDepth.Get();
     settings.fogAnisotropy = r_fogAnisotropy.Get();

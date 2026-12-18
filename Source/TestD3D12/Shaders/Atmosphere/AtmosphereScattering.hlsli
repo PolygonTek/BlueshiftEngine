@@ -6,7 +6,7 @@
 #include "MultipleScatteringLUT.hlsli"
 
 struct AtmosphereScatteringLight {
-    float rMuS; // 적분 시작점에서 r * dot(up, lightDir).
+    float rMuS; // 광선 원점에서 r * dot(up, lightDir).
     float nu; // dot(rayDir, lightDir).
     float phaseR;
     float phaseM;
@@ -49,6 +49,55 @@ float3 ComputeAtmosphereScatteringSource(Texture2D<float4> transmittanceLUT, Tex
     return source;
 }
 
+struct AtmosphereScatteringRay {
+    float r; // 광선 원점에서 행성 중심까지의 거리
+    float mu; // 광선 원점의 Up 벡터와 광선 방향의 내적
+    float closestOffset; // 적분 시작점에서 출발한 광선이 행성 중심에 가장 가까울 때의 광선 거리
+    float rootStart; // 적분 시작점에서 최저 고도 지점까지의 거리의 제곱근
+    float rootStep; // 제곱근 공간에서의 샘플 구간 간격
+    float segmentStart; // 현재 적분 구간의 시작 거리
+};
+
+// 광선에서 고도가 가장 낮은 지점 양쪽에 구간 경계를 이차 분포로 배치한다.
+AtmosphereScatteringRay MakeAtmosphereScatteringRay(float r, float mu, float startDistance, float endDistance, float sampleCountRcp) {
+    AtmosphereScatteringRay ray;
+    ray.r = r;
+    ray.mu = mu;
+    ray.closestOffset = clamp(-r * mu, startDistance, endDistance);
+    ray.rootStart = sqrt(ray.closestOffset - startDistance);
+    ray.rootStep = (ray.rootStart + sqrt(endDistance - ray.closestOffset)) * sampleCountRcp;
+    ray.segmentStart = startDistance;
+    return ray;
+}
+
+struct AtmosphereScatteringSegment {
+    float s; // 광선 원점에서 샘플 위치까지의 거리
+    float radius; // 샘플 위치에서 행성 중심까지의 거리
+    AtmosphereMedium medium; // 샘플 위치의 산란 계수와 소멸 계수
+    AtmosphereSegmentFactors factors; // 해당 구간의 투과율과 적분 가중치
+};
+
+// 광선 적분 구간 하나에 대해 대기 매질의 특성과 구간 투과율, 적분 가중치를 계산한다.
+AtmosphereScatteringSegment SampleAtmosphereScatteringSegment(AtmosphereScatteringParams params, inout AtmosphereScatteringRay ray, uint i) {
+    // 최저 고도 부근을 촘촘하게 샘플링하기 위해 closestOffset 을 원점 (x = 0) 으로 두고 제곱근 공간에서 구간을 균등하게 나눈다.
+    const float x = float(i + 1) * ray.rootStep - ray.rootStart;
+    const float segmentEnd = ray.closestOffset + x * abs(x);
+    const float stepLength = segmentEnd - ray.segmentStart;
+
+    AtmosphereScatteringSegment segment;
+    segment.s = ray.segmentStart + 0.3f * stepLength;
+    ray.segmentStart = segmentEnd;
+    const float h = AtmosphereAltitudeAlongRay(params.atmosphere, ray.r, ray.mu, segment.s);
+
+    // 샘플 위치의 Rayleigh, Mie 산란 계수와 Rayleigh, Mie, Ozone 을 합산한 소멸 계수를 구한다.
+    segment.medium = AtmosphereSampleMedium(params.atmosphere, params.mieBaseScatteringCoeff, h);
+
+    // 현재 구간 전체의 투과율 (transmittance) 와 구간 길이 * 각 위치에서 구간 시작점까지의 평균 투과율 (weight) 를 구한다.
+    segment.factors = AtmosphereComputeSegmentFactors(segment.medium.extinction, stepLength);
+    segment.radius = min(params.atmosphere.groundRadius + h, params.atmosphere.topRadius);
+    return segment;
+}
+
 struct AtmosphereScatteringResult {
     float3 response; // 대표 파장별 단일/다중 산란광의 단위 조도당 응답 (L / E_light).
     float3 transmittance; // 적분한 구간 전체의 대표 파장별 투과율.
@@ -58,41 +107,22 @@ struct AtmosphereScatteringResult {
 // 호출부에서 D 를 첫 지표면/대기 상단 경계 이내로 제한하고 지표 직접 반사광은 별도로 더해야 한다.
 AtmosphereScatteringResult IntegrateAtmosphereScattering(Texture2D<float4> transmittanceLUT, Texture2D<float4> multipleScatteringLUT, SamplerState linearClamp,
     AtmosphereScatteringParams params, AtmosphereScatteringLight light, float r, float mu, float D) {
-    const AtmosphereCommonParams atmosphere = params.atmosphere;
     AtmosphereScatteringResult result;
     result.response = 0.0f;
     result.transmittance = 1.0f;
 
     // 각 구간의 단일/다중 산란광에 관측점까지의 투과율을 적용하여 누적한다.
     if (D > 0.0f) {
-        // 광선에서 고도가 가장 낮은 지점 양쪽에 구간 경계를 이차 분포로 배치한다.
-        const float closestOffset = clamp(-r * mu, 0.0f, D); // [0, D] 중에 가장 가까운 지점의 광선 거리
-        const float rootStart = sqrt(closestOffset);
-        const float rootStep = (rootStart + sqrt(D - closestOffset)) * params.sampleCountRcp;
-        float segmentStart = 0.0f;
+        AtmosphereScatteringRay ray = MakeAtmosphereScatteringRay(r, mu, 0.0f, D, params.sampleCountRcp);
 
-        // 각 구간의 시작점에서 30% 지점에 있는 매질과 광원 방향의 투과율을 평가하고, 구간 내부의 지수 감쇠는 해석적으로 적분한다.
         [loop]
         for (uint i = 0; i < params.sampleCount; ++i) {
-            const float x = float(i + 1) * rootStep - rootStart;
-            const float segmentEnd = closestOffset + x * abs(x);
-            const float stepLength = segmentEnd - segmentStart;
-            const float s = segmentStart + 0.3f * stepLength;
-            segmentStart = segmentEnd;
-            const float h = AtmosphereAltitudeAlongRay(atmosphere, r, mu, s);
-
-            // 샘플 위치의 Rayleigh, Mie 산란 계수와 Rayleigh, Mie, Ozone 을 합산한 소멸 계수를 구한다.
-            const AtmosphereMedium medium = AtmosphereSampleMedium(atmosphere, params.mieBaseScatteringCoeff, h);
-
-            // 현재 구간 전체의 투과율 (transmittance) 와 구간 길이 * 각 위치에서 구간 시작점까지의 평균 투과율 (weight) 를 구한다.
-            const AtmosphereSegmentFactors segment = AtmosphereComputeSegmentFactors(medium.extinction, stepLength);
-
-            const float sampleRadius = min(atmosphere.groundRadius + h, atmosphere.topRadius);
-            const float3 source = ComputeAtmosphereScatteringSource(transmittanceLUT, multipleScatteringLUT, linearClamp, params, light, medium, sampleRadius, s);
-            result.response += result.transmittance * source * segment.weight;
+            const AtmosphereScatteringSegment segment = SampleAtmosphereScatteringSegment(params, ray, i);
+            const float3 source = ComputeAtmosphereScatteringSource(transmittanceLUT, multipleScatteringLUT, linearClamp, params, light, segment.medium, segment.radius, segment.s);
+            result.response += result.transmittance * source * segment.factors.weight;
 
             // 이미 계산한 구간 투과율을 재사용하여 다음 구간의 시작점까지 누적 투과율을 갱신한다.
-            result.transmittance *= segment.transmittance;
+            result.transmittance *= segment.factors.transmittance;
         }
     }
     return result;

@@ -15,7 +15,6 @@
 #pragma once
 
 #include "RHI/RHI.h"
-#include "AtmosphereSettings.h"
 #include "Shaders/Atmosphere/AtmosphereInterop.h"
 
 class AtmosphereSkyViewLUTGenerator;
@@ -38,9 +37,11 @@ class AtmosphereSkyViewLUT {
 
 public:
     struct LUTSettings {
-        uint32_t                    width = 200;                // >= 2
-        uint32_t                    height = 100;               // 하늘/지표면 영역을 나누므로 4 이상의 짝수여야 한다.
-        uint32_t                    sampleCount = 64;
+        uint32_t                    width;                      // >= 2
+        uint32_t                    height;                     // 하늘/지표면 영역을 나누므로 4 이상의 짝수여야 한다.
+        uint32_t                    sampleCount;
+
+        bool                        IsValid() const;
 
         bool                        operator==(const LUTSettings &rhs) const;
         bool                        operator!=(const LUTSettings &rhs) const { return !(*this == rhs); }
@@ -53,33 +54,28 @@ public:
 
     void                            Destroy();
 
-    static bool                     ValidateSettings(const AtmosphereSettings &atmosphere, const LUTSettings &lut);
-    static bool                     ValidateView(const AtmosphereSettings &atmosphere, float viewRadius, float lightZenithCosine);
-
-    const AtmosphereSettings &      GetAtmosphereSettings() const { return atmosphereSettings; }
-    bool                            SetSettings(const AtmosphereSettings &atmosphere, const LUTSettings &lut);
+    bool                            SetSettings(const LUTSettings &newSettings);
     bool                            SetView(float viewRadius, float lightZenithCosine);
     void                            Invalidate() { dirty = true; }
 
-    bool                            IsReady() const;
+    bool                            IsReady() const { return !dirty && texture; }
 
-    RHI::Texture *                  GetTexture() const;
-    const AtmosphereSkyViewParams * GetShaderParams() const;
+    RHI::Texture *                  GetTexture() const { return IsReady() ? texture : nullptr; }
+    const SkyViewParams *           GetShaderParams() const { return IsReady() ? &shaderParams : nullptr; }
 
 private:
-    void                            UpdateViewParams();
+                                    // View 관련 shaderParams 를 업데이트 한다.
+    void                            UpdateViewParams(const AtmosphereCommonParams &atmosphere);
     bool                            EnsureResources();
 
-    AtmosphereSettings              atmosphereSettings;
     LUTSettings                     lutSettings;
     float                           viewRadius = 0.0f;          // 대기 밖을 포함한 관측 반지름 (r >= R_g, 단위: km).
-    float                           lightZenithCosine = 1.0f;   // 관측 위치의 행성 바깥쪽 수직 방향과 광원 방향의 내적.
 
-    AtmosphereSkyViewParams         shaderParams = {};
+    SkyViewParams                   shaderParams = {};
     RHI::Texture *                  texture = nullptr;          // LUT texture
 
     uint64_t                        transmittanceGeneration = 0;
-    uint64_t                        multipleScatteringGeneration = 0;
+    uint64_t                        msGeneration = 0;
     bool                            hasSettings = false;
     bool                            hasView = false;
     bool                            dirty = true;

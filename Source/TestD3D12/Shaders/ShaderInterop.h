@@ -100,6 +100,7 @@ static const uint ShaderPointShadowFaceInvalid = 0xFFFFFFFFu;
 
 static const uint ShaderCameraFlagProjectionOrthogonal = 1u << 0;
 static const uint ShaderCameraFlagUseLightZBin = 1u << 1;
+static const uint ShaderCameraFlagUseAerialPerspective = 1u << 2;
 static const uint ShaderCameraFlagUseSpecularAA = 1u << 3;
 static const uint ShaderCameraFlagUseScreenSpaceAO = 1u << 4;
 static const uint ShaderCameraFlagUseTAA = 1u << 5;
@@ -109,6 +110,7 @@ static const uint ShaderCameraFlagUseVFog = 1u << 8; // This camera's fog volume
 static const uint ShaderCameraFlagUseHeightFog = 1u << 9; // This camera's analytic height fog is enabled for surface shading.
 static const uint ShaderCameraFlagSkyBackground = 1u << 10; // TAA reprojects atmosphere and skybox backgrounds at infinity (perspective only).
 static const uint ShaderCameraFlagUseDitheredCSM = 1u << 11;
+static const uint ShaderCameraSurfaceFogMask = ShaderCameraFlagUseVFog | ShaderCameraFlagUseHeightFog | ShaderCameraFlagUseAerialPerspective;
 
 // Bits 12..15 encode the number of populated CameraConstants::directionalLights slots (0..8).
 static const uint ShaderCameraDirectionalLightCountShift = 12;
@@ -216,7 +218,7 @@ struct FrameConstants {
     uint stbnScalarTextureIndex;
     uint stbnUnitVec2TextureIndex;
     uint stbnVec2TextureIndex;
-    uint padding1;
+    uint shaderAPRayMarchingParamsTableIndex; // 직접 적분을 요청한 카메라가 없거나 테이블을 준비하지 못하면 0.
 };
 
 #ifdef __cplusplus
@@ -224,6 +226,7 @@ static_assert(sizeof(FrameConstants) == 96, "FrameConstants must match the HLSL 
 static_assert(offsetof(FrameConstants, shaderLocalShadowTableIndex) == 72, "Shadow table indices must occupy the former frame padding");
 static_assert(offsetof(FrameConstants, shaderLocalShadowViewTableIndex) == 76, "Shadow view table index must match the HLSL offset");
 static_assert(offsetof(FrameConstants, stbnScalarTextureIndex) == 80, "STBN texture indices must start at the HLSL register boundary");
+static_assert(offsetof(FrameConstants, shaderAPRayMarchingParamsTableIndex) == 92, "AP ray marching parameter table index must match HLSL");
 #endif
 
 // 광원 하나의 샘플링 정보. 광원 타입은 ShaderPointLight/ShaderSpotLight 에서 이미 결정된다.
@@ -362,12 +365,13 @@ struct CameraConstants {
 
     HeightFogParams heightFogParams;
     VFogParams vfogParams;
-    uint padding;
+    uint apRayMarchingParamsTableOffset; // 직접 적분 상수의 바이트 오프셋. 준비되지 않으면 AerialPerspectiveInvalidOffset.
     uint vfogIntegratedTextureIndex; // Zero when volumetric fog is disabled for surface shading.
     float fogNearDepth; // Shared fog start depth (-view Z), independent of volume availability.
     uint envLightRadianceSHBufferIndex; // Bindless Buffer<float4>, 9 RGB SH coefficients. Zero when environment lighting or SH is unavailable.
 
-    AtmosphereLightParams atmosphereLight;
+    LightTransmittanceParams atmosphereLightTransmittance;
+    AerialPerspectiveSamplingParams aerialPerspective;
     ShaderDirectionalLight directionalLights[ShaderMaxDirectionalLightsPerView];
 
 #ifndef __cplusplus
@@ -410,8 +414,10 @@ struct CameraConstants {
 #ifdef __cplusplus
 static_assert(ShaderMaxDirectionalLightsPerView <= ShaderCameraDirectionalLightCountMask, "Directional light count must fit camera flags");
 static_assert((ShaderCameraFlagUseDitheredCSM & (ShaderCameraDirectionalLightCountMask << ShaderCameraDirectionalLightCountShift)) == 0, "Dithered CSM must not overlap the directional light count");
-static_assert(offsetof(CameraConstants, directionalLights) == 1232, "Directional light constants must match the HLSL offset");
-static_assert(sizeof(CameraConstants) == 1488, "CameraConstants must match the HLSL constant-buffer layout");
+static_assert(offsetof(CameraConstants, apRayMarchingParamsTableOffset) == 1168, "AP ray marching parameter table offset must match HLSL");
+static_assert(offsetof(CameraConstants, aerialPerspective) == 1232, "Aerial perspective constants must match the HLSL offset");
+static_assert(offsetof(CameraConstants, directionalLights) == 1248, "Directional light constants must match the HLSL offset");
+static_assert(sizeof(CameraConstants) == 1504, "CameraConstants must match the HLSL constant-buffer layout");
 #endif
 
 struct SurfaceDrawParams {

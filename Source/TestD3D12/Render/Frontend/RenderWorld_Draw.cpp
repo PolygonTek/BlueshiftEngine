@@ -283,6 +283,10 @@ static RHI::PipelineState *GetSceneSnapshotDownsamplePSO(RHI::Format outputForma
     return ShaderPipeline::GetReadyPSO(downsamplePipeline);
 }
 
+static bool IsFogAllowed(const RenderFrameSettings &settings) {
+    return settings.shadowDebugMode == ShaderShadowDebugModeNone && settings.lightCullingDebugMode == 0;
+}
+
 bool RenderWorld::RenderScene(RenderCamera *renderCamera) {
     PROFILER_CPU_SCOPED_EVENT("RenderWorld::RenderScene");
 
@@ -331,7 +335,7 @@ bool RenderWorld::RenderScene(RenderCamera *renderCamera) {
     const bool skipPostProcess = frameSettings.skipPostProcess || BE1::HasFlag(cameraDesc.flags, RenderCamera::Flag::SkipPostProcess);
     const bool useAO = frameSettings.aoMode != RenderAOMode::Off;
     const bool debugAO = useAO && frameSettings.gtaoDebug != 0;
-    const bool fogAllowed = frameSettings.shadowDebugMode == ShaderShadowDebugModeNone && frameSettings.lightCullingDebugMode == 0;
+    const bool fogAllowed = IsFogAllowed(frameSettings);
     const bool useHeightFog = fogAllowed && hasHeightFog && heightFog.GetDesc().IsActive() && !BE1::HasFlag(cameraDesc.flags, RenderCamera::Flag::DisableHeightFog);
     const bool useVFog = fogAllowed && frameSettings.vfogEnabled && !BE1::HasFlag(cameraDesc.flags, RenderCamera::Flag::DisableVolumetricFog);
 
@@ -805,23 +809,7 @@ void RenderWorld::PrepareFog(FrameCamera *frameCamera, RenderCamera *renderCamer
     fog.anisotropy = frameSettings.fogAnisotropy;
     fog.heightFogEnabled = useHeightFog;
 
-    // fog compisition 에 사용할 PSO 를 준비한다.
-    GraphicsPipelineDesc pipelineDesc;
-    pipelineDesc.renderDest.renderTargetCount = 1;
-    RHI::TextureViewInfo colorView;
-    if (!frameCamera->colorTexture->GetViewInfo(RHI::ViewType::RTV, RHI::ViewID::PrimaryID, colorView)) {
-        return;
-    }
-    pipelineDesc.renderDest.renderTargetFormats[0] = colorView.format;
-    pipelineDesc.renderDest.sampleCount = frameCamera->colorTexture->GetSampleCount();
-    pipelineDesc.depthStencilStateType = RHI::DepthStencilStateType::Disabled;
-    pipelineDesc.rasterizerStateType = RHI::RasterizerStateType::SolidTwoSided;
-    pipelineDesc.blendStateType = RHI::BlendStateType::PremultipliedAlphaBlend;
-
-    const SharedPtr<ShaderTemplate> &compositeShaderTemplate = pipelineDesc.renderDest.sampleCount > 1 ? shaderTemplateManager.fogCompositeMSAAShaderTemplate : shaderTemplateManager.fogCompositeShaderTemplate;
-    frameCamera->fog.compositePSO = ShaderPipeline::GetReadyPSO(shaderPipelineCache.GetGraphicsPipelinePtr(compositeShaderTemplate, {}, pipelineDesc, !BE1::HasFlag(frameCamera->flags, RenderCamera::Flag::DisableAsyncPSOBuild)));
-
-    // 로컬 안개만 사용할 때는 HeightFog 파라미터를 0 으로 유지한다.
+    // Local Fog 만 사용할 때는 Height Fog 파라미터를 0 으로 유지한다.
     if (useHeightFog) {
         fog.heightFogParams = heightFog.shaderParams;
     }
@@ -829,6 +817,30 @@ void RenderWorld::PrepareFog(FrameCamera *frameCamera, RenderCamera *renderCamer
     if (prepareVolume) {
         PrepareVolumetricFog(frameCamera, renderCamera, frameSettings);
     }
+}
+
+// 안개 매질 없이 불투명 표면의 대기 산란만 합성할 수도 있으므로 장면 패스를 구성한 뒤 PSO 를 준비한다.
+static void PrepareFogComposite(FrameCamera *frameCamera) {
+    FrameFog &fog = frameCamera->fog;
+    if (!fog.heightFogEnabled && !fog.volumetric.enabled && !fog.apCompositeEnabled) {
+        return;
+    }
+
+    GraphicsPipelineDesc pipelineDesc;
+    pipelineDesc.renderDest.renderTargetCount = 1;
+    RHI::TextureViewInfo colorView;
+    if (!frameCamera->colorTexture->GetViewInfo(RHI::ViewType::RTV, RHI::ViewID::PrimaryID, colorView)) {
+        return;
+    }
+
+    pipelineDesc.renderDest.renderTargetFormats[0] = colorView.format;
+    pipelineDesc.renderDest.sampleCount = frameCamera->colorTexture->GetSampleCount();
+    pipelineDesc.depthStencilStateType = RHI::DepthStencilStateType::Disabled;
+    pipelineDesc.rasterizerStateType = RHI::RasterizerStateType::SolidTwoSided;
+    pipelineDesc.blendStateType = RHI::BlendStateType::PremultipliedAlphaBlend;
+
+    const SharedPtr<ShaderTemplate> &compositeShaderTemplate = pipelineDesc.renderDest.sampleCount > 1 ? shaderTemplateManager.fogCompositeMSAAShaderTemplate : shaderTemplateManager.fogCompositeShaderTemplate;
+    fog.compositePSO = ShaderPipeline::GetReadyPSO(shaderPipelineCache.GetGraphicsPipelinePtr(compositeShaderTemplate, {}, pipelineDesc, !BE1::HasFlag(frameCamera->flags, RenderCamera::Flag::DisableAsyncPSOBuild)));
 }
 
 void RenderWorld::PrepareVolumetricFog(FrameCamera *frameCamera, RenderCamera *renderCamera, const RenderFrameSettings &frameSettings) {
@@ -1074,9 +1086,6 @@ bool RenderWorld::DrawCamera(RenderFrame *frame, RenderCamera *renderCamera, Fra
     // frameObjects 중에서 text mesh 를 frameCamera->frameSurfs 에 추가한다.
     AddTextMeshes(frame, renderCamera, frameCamera);
 
-    // 프레임의 atmosphere 설정과 sky 렌더링 데이터를 준비한다.
-    SetupFrameAtmosphereSky(frame, renderCamera, frameCamera);
-
     // Add drawing surface of skybox.
     AddSkyBoxMeshes(frame, renderCamera, frameCamera);
 
@@ -1091,6 +1100,12 @@ bool RenderWorld::DrawCamera(RenderFrame *frame, RenderCamera *renderCamera, Fra
 
     // Post-Opaque 본 패스와 transparent SSR receiver prepass 에 사용할 ocean pipeline 을 준비한다.
     PrepareOceanSurfacePipeline(frameCamera, frame->GetRenderFrameSettings().indirectLighting);
+
+    // 표면 패스와 바다가 정해진 뒤 프레임의 대기 설정과 하늘 렌더링 데이터를 준비한다.
+    SetupFrameAtmosphereSky(frame, renderCamera, frameCamera);
+
+    // 안개 또는 불투명 표면의 AP 를 전체 화면에서 합성하기 위한 PSO 를 준비한다.
+    PrepareFogComposite(frameCamera);
 
     // 카메라의 debug draw 데이터를 구성한다.
     BuildDebugDraw(frame, frameCamera);
@@ -2112,38 +2127,87 @@ void RenderWorld::AddTextMeshes(RenderFrame *frame, const RenderCamera *renderCa
     }
 }
 
+// 현재 카메라에 AP 를 적용할 대상이 있다면 true 를 리턴한다.
+static bool HasAerialPerspectiveReceivers(const FrameCamera &camera, bool &hasOpaque) {
+    bool hasTransparent = false;
+    for (uint32_t i = 0; i < camera.numRenderPasses; ++i) {
+        const RenderPass &pass = camera.renderPasses[i];
+        if (pass.numDrawSurfs == 0) {
+            continue;
+        }
+
+        if (pass.type == RenderPassType::Opaque) {
+            hasOpaque = true;
+            return true;
+        }
+        hasTransparent |= pass.type == RenderPassType::Transparent;
+    }
+    hasOpaque = false;
+    return hasTransparent || camera.oceanSurfacePSO;
+}
+
+static AerialPerspectivePath SelectAerialPerspectivePath(const RenderFrameSettings &settings, float viewRadius, float topRadius, float startDistance) {
+    // 지구 대기 상단 반지름 (6420km) 기준 10m 의 경계 여유 (0.01km/6420km) 를 둔다.
+    constexpr float topRadiusSafeRatio = 1.00000155763f;
+    if (settings.aerialPerspectiveMode == AerialPerspectiveMode::RayMarching ||
+        (settings.aerialPerspectiveMode == AerialPerspectiveMode::Auto && viewRadius >= topRadius * topRadiusSafeRatio)) {
+        return AerialPerspectivePath::RayMarching;
+    }
+
+    if (startDistance >= BE1::KmToUnit(settings.atmosphereLUTSettings.aerialPerspective.maxDistance) ||
+        !renderSystem->GetAtmosphereAerialPerspectiveLUTGenerator().IsPipelineReady()) {
+        return AerialPerspectivePath::None;
+    }
+    return AerialPerspectivePath::LUT;
+}
+
 void RenderWorld::SetupFrameAtmosphereSky(RenderFrame *frame, RenderCamera *renderCamera, FrameCamera *frameCamera) {
     const SkyAtmosphere::Desc &desc = skyAtmosphere.GetDesc();
     FrameAtmosphereSky &frameSky = frameCamera->atmosphereSky;
     const uint32_t atmosphereLightMask = frameSky.atmosphereLightMask;
     const bool hasAtmosphereLights = atmosphereLightMask != 0;
 
-    bool hasView = false;
-
     // 하늘 배경을 그릴 수 있는 카메라인지 확인한다. ClearMode 가 Sky 이고 투영 방식이 원근법이면 하늘 배경을 그릴 수 있다.
-    const bool skyCamera = frameCamera->clearMethod == RenderCamera::ClearMethod::Sky && !frameCamera->projectionOrthogonal;
-    if (skyCamera) {
-        RHI::Texture *nightSkyTexture = nullptr;
-        if (IsSkyAtmosphereEnabled() && desc.nightSkyTexture) {
-            nightSkyTexture = desc.nightSkyTexture->GetReadyRHITexture();
+    const bool isPerspective = IsSkyAtmosphereEnabled() && !frameCamera->projectionOrthogonal;
+    const bool isSkyCamera = isPerspective && frameCamera->clearMethod == RenderCamera::ClearMethod::Sky;
+
+    RHI::Texture *nightSkyTexture = isSkyCamera && desc.nightSkyTexture ? desc.nightSkyTexture->GetReadyRHITexture() : nullptr;
+    const bool nightSkyReady = nightSkyTexture && nightSkyTexture->type == RHI::TextureType::Texture2D;
+    const bool needsSky = isSkyCamera && (hasAtmosphereLights || nightSkyReady);
+
+    // 하늘만 캡처하는 카메라에는 Aerial Perspective 가 필요 없다. 표면의 대기 효과는 배경과 직사광 보정 설정에 독립적이다.
+    const RenderFrameSettings &frameSettings = frame->GetRenderFrameSettings();
+    bool hasOpaque = false;
+    const bool hasAPReceivers = isPerspective && desc.aerialPerspective && desc.apOpticalDepthScale > 0.0f && IsFogAllowed(frameSettings) && HasAerialPerspectiveReceivers(*frameCamera, hasOpaque);
+    const bool hasView = (needsSky || hasAPReceivers) && skyAtmosphere.GetView(frameCamera->origin, frameSky.viewRadius, frameSky.planetUp);
+
+    if (hasView && hasAPReceivers) {
+        frameSky.apStartDistance = BE1::MeterToUnit(desc.apStartDistance);
+        frameSky.apOpticalDepthScale = desc.apOpticalDepthScale;
+        frameSky.apPath = SelectAerialPerspectivePath(frameSettings, frameSky.viewRadius, desc.atmosphere.topRadius, frameSky.apStartDistance);
+
+        if (frameSky.apPath == AerialPerspectivePath::LUT) {
+            frameSky.aerialPerspectiveLUT = renderCamera->EnsureAtmosphereAerialPerspectiveLUT();
+        } else if (frameSky.apPath == AerialPerspectivePath::RayMarching) {
+            frame->RequestAPRayMarchingParamsTable();
         }
+    }
 
-        const bool nightSkyReady = nightSkyTexture && nightSkyTexture->type == RHI::TextureType::Texture2D;
+    const bool needsAerialPerspective = frameSky.apPath != AerialPerspectivePath::None;
+    frameCamera->fog.apCompositeEnabled = needsAerialPerspective && hasOpaque;
 
-        hasView = (hasAtmosphereLights || nightSkyReady) && skyAtmosphere.GetView(frameCamera->origin, frameSky.viewRadius, frameSky.planetUp);
+    if (hasView && nightSkyReady) {
+        frame->RetainTexture(desc.nightSkyTexture);
 
-        if (hasView && nightSkyReady) {
-            frame->RetainTexture(desc.nightSkyTexture);
-
-            frameSky.nightSkyTexture = nightSkyTexture;
-            frameSky.nightSkyWorldToLocalMatrix = skyAtmosphere.nightSkyParams.worldToLocalMatrix;
-            frameSky.nightSkyLuminanceScale = skyAtmosphere.nightSkyParams.luminanceScale;
-        }
+        frameSky.nightSkyTexture = nightSkyTexture;
+        frameSky.nightSkyWorldToLocalMatrix = skyAtmosphere.nightSkyParams.worldToLocalMatrix;
+        frameSky.nightSkyLuminanceScale = skyAtmosphere.nightSkyParams.luminanceScale;
     }
 
     const bool needsMultipleScattering = (atmosphereLightMask & (1u << AtmosphereSunIndex)) && desc.sunMultipleScattering;
     bool drawSky = false;
-    if (hasView) {
+
+    if (hasView && needsSky) {
         RHI::RenderDest renderDest;
         RenderContext::activeContext->GetMainRenderDest(renderDest, false);
 
@@ -2160,32 +2224,33 @@ void RenderWorld::SetupFrameAtmosphereSky(RenderFrame *frame, RenderCamera *rend
 
     // 밤하늘만 있는 경우에도 대기 투과율이 필요하다.
     // surface/fog 직사광의 투과율은 하늘 배경의 clear mode, 투영 방식, PSO 준비 여부와 무관하다.
-    if (drawSky || frameSky.applyToDirectionalLight) {
+    if (drawSky || needsAerialPerspective || frameSky.applyToDirectionalLight) {
         frameSky.atmosphereSettings = desc.atmosphere;
+        frameSky.transmittanceRevision = skyAtmosphere.GetTransmittanceRevision();
         frameSky.planetCenter = desc.planetCenter;
         frameSky.transmittanceLUT = skyAtmosphere.GetTransmittanceLUT();
     }
 
-    if (drawSky && hasAtmosphereLights) {
-        if (needsMultipleScattering) {
-            frameSky.multipleScatteringLUT = skyAtmosphere.GetMultipleScatteringLUT();
-        }
+    if ((drawSky || needsAerialPerspective) && needsMultipleScattering) {
+        frameSky.multipleScatteringLUT = skyAtmosphere.GetMultipleScatteringLUT();
+    }
 
+    if (drawSky && hasAtmosphereLights) {
         const BE1::Vec3 up(frameSky.planetUp.x, frameSky.planetUp.y, frameSky.planetUp.z);
         const bool drawLightDisks = !BE1::HasFlag(frameCamera->flags, RenderCamera::Flag::SkipAtmosphereLightDisks);
 
-        for (uint32_t i = 0; i < AtmosphereMaxLights; ++i) {
-            if (!(atmosphereLightMask & BIT(i))) {
+        for (uint32_t lightIndex = 0; lightIndex < AtmosphereMaxLights; ++lightIndex) {
+            if (!(atmosphereLightMask & BIT(lightIndex))) {
                 continue;
             }
 
-            FrameAtmosphereLight &atmosphereLight = frameSky.atmosphereLights[i];
+            FrameAtmosphereLight &atmosphereLight = frameSky.atmosphereLights[lightIndex];
             atmosphereLight.zenithCosine = BE1::Clamp(up.Dot(atmosphereLight.direction), -1.0f, 1.0f);
-            atmosphereLight.skyViewLUT = renderCamera->EnsureAtmosphereSkyViewLUT(i);
+            atmosphereLight.skyViewLUT = renderCamera->EnsureAtmosphereSkyViewLUT(lightIndex);
 
             if (drawLightDisks) {
-                atmosphereLight.chordRadius = skyAtmosphere.diskParams[i].chordRadius;
-                atmosphereLight.luminanceScale = skyAtmosphere.diskParams[i].luminanceScale;
+                atmosphereLight.chordRadius = skyAtmosphere.diskParams[lightIndex].chordRadius;
+                atmosphereLight.luminanceScale = skyAtmosphere.diskParams[lightIndex].luminanceScale;
             }
         }
     }

@@ -19,6 +19,7 @@
 #include "AtmosphereTransmittanceLUT.h"
 #include "Render/Backend/RenderBackend.h"
 #include "Render/GpuTiming.h"
+#include "Render/RenderInternal.h"
 #include "Render/ShaderPipeline/ShaderPipelineBootstrap.h"
 #include "Render/ShaderPipeline/ShaderPipeline.h"
 #include "Render/ShaderPipeline/ShaderPipelineCache.h"
@@ -45,51 +46,61 @@ bool AtmosphereMultipleScatteringLUTGenerator::IsPipelineReady() const {
     return ShaderPipeline::GetReadyPSO(pipeline) != nullptr;
 }
 
-bool AtmosphereMultipleScatteringLUTGenerator::Generate(RenderBackend &backend, const AtmosphereTransmittanceLUT &transmittanceLUT, AtmosphereMultipleScatteringLUT &lut) const {
+bool AtmosphereMultipleScatteringLUTGenerator::Generate(RenderBackend &backend, const FrameAtmosphereSky &frameSky, AtmosphereMultipleScatteringLUT &msLUT) const {
     PROFILER_CPU_SCOPED_EVENT("AtmosphereMultipleScatteringLUTGenerator::Generate");
 
-    if (!transmittanceLUT.IsReady()) {
-        lut.dirty = true;
+    const AtmosphereTransmittanceLUT *transmittanceLUT = frameSky.transmittanceLUT.get();
+    if (!transmittanceLUT || !transmittanceLUT->CanReuse(frameSky.transmittanceRevision)) {
+        msLUT.Invalidate();
         return false;
     }
 
-    if (lut.IsReady() && lut.transmittanceGeneration == transmittanceLUT.GetGeneration()) {
+    const uint64_t transmittanceGeneration = transmittanceLUT->GetGeneration();
+    const float3 groundAlbedo(frameSky.atmosphereSettings.groundAlbedo);
+
+    if (msLUT.CanReuse(transmittanceGeneration, groundAlbedo)) {
         return true;
     }
 
-    lut.dirty = true;
+    msLUT.Invalidate();
 
     RHI::PipelineState *pso = ShaderPipeline::GetReadyPSO(pipeline);
-    if (!lut.hasSettings || !pso || !lut.atmosphereSettings.HasSameTransmittanceSettings(transmittanceLUT.GetAtmosphereSettings()) || !lut.EnsureResources()) {
+    if (!msLUT.hasSettings || !pso || !msLUT.EnsureResources()) {
         return false;
     }
 
-    const AtmosphereTransmittanceParams &transmittanceParams = *transmittanceLUT.GetShaderParams();
-    lut.shaderParams.atmosphere = transmittanceParams.atmosphere;
-    lut.shaderParams.transmittanceLUT = transmittanceParams.lut;
+    MultipleScatteringParams &params = msLUT.shaderParams;
+    if (msLUT.transmittanceGeneration != transmittanceGeneration) {
+        const TransmittanceParams &transmittanceShaderParams = *transmittanceLUT->GetShaderParams();
+        params.atmosphere = transmittanceShaderParams.atmosphere;
+        params.mieBaseScatteringCoeff = float3(frameSky.atmosphereSettings.mieBaseScatteringCoeff);
+        params.transmittanceLUT = transmittanceShaderParams.lut;
+    }
+    params.groundAlbedo = groundAlbedo;
 
-    RHI::ConstantBuffer *constantBuffer = backend.GetFrameThreadData()->AllocConstant(sizeof(lut.shaderParams), &lut.shaderParams);
+    RHI::ConstantBuffer *constantBuffer = backend.GetFrameThreadData()->AllocConstant(sizeof(params), &params);
     if (!constantBuffer) {
+        msLUT.transmittanceGeneration = 0;
         return false;
     }
 
     RHI::CommandList *commandList = backend.GetCommandList();
     GpuTiming::ScopedTimer gpuScope(backend.GetGpuTiming(), commandList, GpuTiming::Tag::GenAtmosphereMultipleScatteringLUT);
 
-    RHI::renderer->Barrier(commandList, RHI::Renderer::MakeTextureBarrier(lut.texture, RHI::GPUResourceState::ShaderResource, RHI::GPUResourceState::UnorderedAccess));
+    RHI::renderer->Barrier(commandList, RHI::Renderer::MakeTextureBarrier(msLUT.texture, RHI::GPUResourceState::ShaderResource, RHI::GPUResourceState::UnorderedAccess));
 
     RHI::renderer->SetPSO(commandList, pso);
-    RHI::renderer->SetTexture(commandList, 0, false, transmittanceLUT.GetTexture());
-    RHI::renderer->SetTexture(commandList, 0, true, lut.texture);
+    RHI::renderer->SetTexture(commandList, 0, false, transmittanceLUT->GetTexture());
+    RHI::renderer->SetTexture(commandList, 0, true, msLUT.texture);
     RHI::renderer->SetConstantBuffer(commandList, 0, constantBuffer);
 
     // 한 texel 을 64 개 방향의 thread group 하나가 계산한다.
-    RHI::renderer->Dispatch(commandList, lut.lutSettings.width, lut.lutSettings.height, 1);
+    RHI::renderer->Dispatch(commandList, msLUT.lutSettings.width, msLUT.lutSettings.height, 1);
 
-    RHI::renderer->Barrier(commandList, RHI::Renderer::MakeTextureBarrier(lut.texture, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::ShaderResource));
+    RHI::renderer->Barrier(commandList, RHI::Renderer::MakeTextureBarrier(msLUT.texture, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::ShaderResource));
 
-    lut.transmittanceGeneration = transmittanceLUT.GetGeneration();
-    lut.generation = ++multipleScatteringGeneration; // 생성 명령을 성공적으로 기록한 뒤에만 버전을 갱신한다.
-    lut.dirty = false;
+    msLUT.transmittanceGeneration = transmittanceGeneration;
+    msLUT.generation = ++multipleScatteringGeneration; // 생성 명령을 성공적으로 기록한 뒤에만 버전을 갱신한다.
+    msLUT.dirty = false;
     return true;
 }

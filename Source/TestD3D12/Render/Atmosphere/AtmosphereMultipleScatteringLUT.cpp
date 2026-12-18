@@ -15,56 +15,40 @@
 #include "Precompiled.h"
 #include "AtmosphereMultipleScatteringLUT.h"
 
+bool AtmosphereMultipleScatteringLUT::LUTSettings::IsValid() const {
+    return width >= 2 && height >= 2 && width <= 16384 && height <= 16384 && sampleCount > 0;
+}
+
 bool AtmosphereMultipleScatteringLUT::LUTSettings::operator==(const LUTSettings &rhs) const {
     return width == rhs.width && height == rhs.height && sampleCount == rhs.sampleCount;
 }
 
-bool AtmosphereMultipleScatteringLUT::ValidateSettings(const AtmosphereSettings &atmosphere, const LUTSettings &lut) {
-    return atmosphere.IsValid() && lut.width >= 2 && lut.height >= 2 && lut.width <= 16384 && lut.height <= 16384 && lut.sampleCount > 0;
-}
-
-bool AtmosphereMultipleScatteringLUT::SetSettings(const AtmosphereSettings &atmosphere, const LUTSettings &lut) {
-    if (hasSettings && atmosphereSettings == atmosphere && lutSettings == lut) {
+bool AtmosphereMultipleScatteringLUT::SetSettings(const LUTSettings &newSettings) {
+    if (hasSettings && lutSettings == newSettings) {
         return true;
     }
 
     // 유효하지 않은 입력은 기존 설정과 생성 상태를 바꾸지 않는다.
-    if (!ValidateSettings(atmosphere, lut)) {
+    if (!newSettings.IsValid()) {
         return false;
     }
 
-    const bool scatteringUnchanged = hasSettings && atmosphereSettings.HasSameMultipleScatteringSettings(atmosphere) && lutSettings == lut;
-    atmosphereSettings = atmosphere;
-    lutSettings = lut;
+    lutSettings = newSettings;
 
-    // 등방성 근사에는 Mie phase G 가 사용되지 않으므로 그 값만 바뀌면 재생성을 생략한다.
-    if (scatteringUnchanged) {
-        return true;
-    }
-
-    shaderParams.mieBaseScatteringCoeff = float3(atmosphere.mieBaseScatteringCoeff);
-    shaderParams.groundAlbedo = float3(atmosphere.groundAlbedo);
-    shaderParams.lut.size = uint2(lut.width, lut.height);
-    shaderParams.lut.sizeRcp = float2(1.0f / lut.width, 1.0f / lut.height);
-    shaderParams.lut.texelIndexScale = float2(1.0f / (lut.width - 1), 1.0f / (lut.height - 1));
-    shaderParams.lut.sampleCount = lut.sampleCount;
-    shaderParams.lut.sampleCountRcp = 1.0f / lut.sampleCount;
+    shaderParams.lut.size = uint2(newSettings.width, newSettings.height);
+    shaderParams.lut.sizeRcp = float2(1.0f / newSettings.width, 1.0f / newSettings.height);
+    shaderParams.lut.texelIndexScale = float2(1.0f / (newSettings.width - 1), 1.0f / (newSettings.height - 1));
+    shaderParams.lut.sampleCount = newSettings.sampleCount;
+    shaderParams.lut.sampleCountRcp = 1.0f / newSettings.sampleCount;
 
     hasSettings = true;
     dirty = true;
     return true;
 }
 
-bool AtmosphereMultipleScatteringLUT::IsReady() const {
-    return !dirty && texture;
-}
-
-RHI::Texture *AtmosphereMultipleScatteringLUT::GetTexture() const {
-    return IsReady() ? texture : nullptr;
-}
-
-const AtmosphereMultipleScatteringParams *AtmosphereMultipleScatteringLUT::GetShaderParams() const {
-    return IsReady() ? &shaderParams : nullptr;
+bool AtmosphereMultipleScatteringLUT::CanReuse(uint64_t inputGeneration, const float3 &groundAlbedo) const {
+    // 등방성 근사에는 Mie phase G 가 사용되지 않으므로 투과율 외에는 지표면 반사율만 비교한다.
+    return IsReady() && transmittanceGeneration == inputGeneration && ShaderTypes::Equal(shaderParams.groundAlbedo, groundAlbedo);
 }
 
 bool AtmosphereMultipleScatteringLUT::EnsureResources() {
@@ -81,6 +65,7 @@ bool AtmosphereMultipleScatteringLUT::EnsureResources() {
     }
 
     Destroy();
+
     texture = newTexture;
     RHI::renderer->SetName(texture, "AtmosphereMultipleScatteringLUT");
     return true;

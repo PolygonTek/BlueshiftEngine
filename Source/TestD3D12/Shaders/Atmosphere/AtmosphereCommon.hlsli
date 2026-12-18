@@ -28,8 +28,8 @@ AtmosphereMedium AtmosphereSampleMedium(AtmosphereCommonParams atmosphere, float
 }
 
 struct AtmosphereSegmentFactors {
-    float3 transmittance;       // 구간 전체의 투과율.
-    float3 weight;              // 구간내의 평균 투과율 * 구간 길이.
+    float3 transmittance; // 구간 전체의 투과율.
+    float3 weight; // 구간내의 평균 투과율 * 구간 길이.
 };
 
 // 구간 (segment) 에 대한 투과율과 구간내의 평균 투과율 * 구간 길이를 계산한다.

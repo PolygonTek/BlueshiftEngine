@@ -31,11 +31,10 @@ static constexpr uint32_t   MaxRenderTaskThreads = 32;
 static constexpr size_t     FrameMemoryBlockSize = 0x4000000;
 static constexpr int        FrameMemoryAlignment = 32;
 
-static constexpr uint32_t   MaxFrameCamera = 1u << 4;
 static constexpr uint32_t   MaxFrameObjects = 1u << 20;
 static constexpr uint32_t   MaxFrameTexts = MaxFrameObjects;
 static constexpr uint32_t   MaxFrameLights = static_cast<uint32_t>(UINT16_MAX) + 1u; // All cameras combined; indices are uint16_t.
-static constexpr uint32_t   MaxFrameDirectionalLights = MaxFrameCamera * ShaderMaxDirectionalLightsPerView;
+static constexpr uint32_t   MaxFrameDirectionalLights = RenderFrame::MaxFrameCameras * ShaderMaxDirectionalLightsPerView;
 
 static constexpr uint32_t   FrameSurfChunkCapacity = 256;
 static constexpr uint32_t   FrameObjectChunkCapacity = 8192;
@@ -127,6 +126,7 @@ void RenderFrame::Shutdown() {
     shaderLightCullingTable.Shutdown();
     shaderSurfaceTable.Shutdown();
     shaderShadowTable.Shutdown();
+    shaderAPRayMarchingParamsTable.Shutdown();
 
     frameOceanSurface = nullptr;
     frameArena.Shutdown();
@@ -218,21 +218,21 @@ void RenderFrame::ResetFrameData() {
     shaderMaterialTable.Clear();
     shaderLightTable.Clear();
     shaderSurfaceTable.Clear();
+    shaderAPRayMarchingParamsTable.Clear();
 
     frameOceanSurface = nullptr;
     frameArena.Reset();
 
-    InitFrameCameras(MaxFrameCamera);
+    InitFrameCameras();
 
     frameDirectionalLights = static_cast<const FrameLight **>(MemAlloc(MaxFrameDirectionalLights * sizeof(frameDirectionalLights[0])));
 }
 
-void RenderFrame::InitFrameCameras(uint32_t maxFrameCameras) {
+void RenderFrame::InitFrameCameras() {
     assert(!frameCameras);
 
-    this->maxFrameCameras = maxFrameCameras;
-    this->numFrameCameras = 0;
-    this->frameCameras = (FrameCamera *)MemAlloc(sizeof(FrameCamera) * maxFrameCameras);
+    numFrameCameras = 0;
+    frameCameras = (FrameCamera *)MemAlloc(sizeof(FrameCamera) * MaxFrameCameras);
 }
 
 void RenderFrame::FreeFrameCameras() {
@@ -458,7 +458,7 @@ void RenderFrame::ClearPendingImGuiOverlay() {
 }
 
 FrameCamera *RenderFrame::AllocFrameCamera() {
-    if (numFrameCameras >= maxFrameCameras) {
+    if (numFrameCameras >= MaxFrameCameras) {
         assert(0);
         return nullptr;
     }

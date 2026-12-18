@@ -233,6 +233,7 @@ bool RenderBackend::UploadFrameConstants() {
     constants->shaderLightZBinTableIndex = frame->GetShaderLightZBinTableBindlessIndex();
     constants->shaderLightTileWordTableIndex = frame->GetShaderLightTileWordTableBindlessIndex();
     constants->shaderLocalFogVolumeTableIndex = frame->GetShaderLocalFogVolumeTableBindlessIndex();
+    constants->shaderAPRayMarchingParamsTableIndex = frame->PrepareAPRayMarchingParamsTable();
 
     constants->feedbackBufferIndex = useTextureStreamingFeedback ? currentContext->textureStreamingFeedback.GetBindlessIndex() : 0;
 
@@ -278,7 +279,9 @@ void RenderBackend::InitCameraShaderParams() {
     }
 
     cameraShaderFlags = flags;
-    cameraAtmosphereLight = {};
+    lightTransmittance = {};
+    aerialPerspective = {};
+    apRayMarchingParamsTableOffset = AerialPerspectiveInvalidOffset;
 }
 
 void RenderBackend::UploadCameraConstants(const ShaderCSMData *csmData, const ShaderShadowAtlasData &shadowAtlasData) {
@@ -403,7 +406,9 @@ void RenderBackend::UploadCameraConstants(const ShaderCSMData *csmData, const Sh
     constants->fogNearDepth = currentFrameCamera->fog.nearDepth;
     constants->envLightRadianceSHBufferIndex = currentFrameCamera->envLightRadianceSHCoefficients ? currentFrameCamera->envLightRadianceSHCoefficients->GetBindlessIndex(RHI::ViewType::SRV) : 0;
 
-    constants->atmosphereLight = cameraAtmosphereLight;
+    constants->atmosphereLightTransmittance = lightTransmittance;
+    constants->aerialPerspective = aerialPerspective;
+    constants->apRayMarchingParamsTableOffset = apRayMarchingParamsTableOffset;
 
     for (uint32_t i = 0; i < currentFrameCamera->numFrameDirectionalLights; ++i) {
         const FrameLight *frameLight = currentFrameCamera->frameDirectionalLights[i];
@@ -859,27 +864,32 @@ void RenderBackend::DrawCamera3D(RHI::ClearFlag clearFlags, const BE1::Color4 &c
         }
     }
 
+    // Ocean/Transparent 만 있는 카메라는 전체 화면 합성 없이도 AP 를 사용한다.
+    const bool aerialPerspectiveReady = aerialPerspective.textureIndex != 0 || apRayMarchingParamsTableOffset != AerialPerspectiveInvalidOffset;
+    const uint32_t aerialPerspectiveFlag = aerialPerspectiveReady ? ShaderCameraFlagUseAerialPerspective : 0u;
+    cameraShaderFlags |= aerialPerspectiveFlag;
+
     bool debugVFog = false;
-    if (currentFrameCamera->fog.compositePSO) {
+    const FrameFog &fog = currentFrameCamera->fog;
+    
+    if (fog.compositePSO) {
+        uint32_t fogFlags = fog.heightFogEnabled ? ShaderCameraFlagUseHeightFog : 0u;
+
         // 프록셀 볼륨에 누적 산란광/발광과 투과율을 계산해 저장한다.
-        const bool vfogVolumeReady = currentFrameCamera->fog.volumetric.enabled && renderSystem->GetVolumetricFog().Dispatch(*this, frame->GetShaderLocalFogVolumeBoundsTableBindlessIndex());
+        if (fog.volumetric.enabled && renderSystem->GetVolumetricFog().Dispatch(*this, frame->GetShaderLocalFogVolumeBoundsTableBindlessIndex())) {
+            fogFlags |= ShaderCameraFlagUseVFog;
+            debugVFog = fog.volumetric.vfogParams.debugMode != 0;
+        }
 
-        // 볼륨이 준비되었거나 활성화된 Analytic HeightFog 활성화되어 있다면 fog composite 를 수행한다.
-        const bool shouldCompositeFog = vfogVolumeReady || currentFrameCamera->fog.heightFogEnabled;
-        if (shouldCompositeFog) {
-            CompositeFog(vfogVolumeReady);
-
+        // 전체 화면 합성에서는 불투명 표면에만 AP 를 적용한다. 하늘 픽셀은 FogComposite 셰이더에서 제외한다.
+        const uint32_t compositeFlags = fogFlags | (fog.apCompositeEnabled ? aerialPerspectiveFlag : 0u);
+        if (compositeFlags != 0) {
+            CompositeFog(compositeFlags);
             RecordDrawStats(1, 1, 0, 0);
+        }
 
-            debugVFog = vfogVolumeReady && currentFrameCamera->fog.volumetric.vfogParams.debugMode != 0;
-            if (!debugVFog) {
-                if (vfogVolumeReady) {
-                    cameraShaderFlags |= ShaderCameraFlagUseVFog;
-                }
-                if (currentFrameCamera->fog.heightFogEnabled) {
-                    cameraShaderFlags |= ShaderCameraFlagUseHeightFog;
-                }
-            }
+        if (!debugVFog) {
+            cameraShaderFlags |= fogFlags;
         }
     }
 
@@ -938,6 +948,38 @@ void RenderBackend::DrawCamera3D(RHI::ClearFlag clearFlags, const BE1::Color4 &c
     PostProcessAndBlitToOutput(velocityReady, outputOverrideTexture);
 }
 
+void RenderBackend::PrepareAerialPerspective() {
+    const FrameAtmosphereSky &frameSky = currentFrameCamera->atmosphereSky;
+
+    // AP 레이마칭 경로에서는 필요한 셰이더 파라미터를 준비한다.
+    if (frameSky.apPath == AerialPerspectivePath::RayMarching) {
+        apRayMarchingParamsTableOffset = frame->UploadAPRayMarchingParams(*currentFrameCamera);
+
+        const float distanceToAtmosphere = BE1::KmToUnit(frameSky.viewRadius - frameSky.atmosphereSettings.topRadius);
+        aerialPerspective.startDistance = BE1::Max(frameSky.apStartDistance, distanceToAtmosphere);
+        return;
+    }
+
+    AtmosphereAerialPerspectiveLUT *apLUT = frameSky.aerialPerspectiveLUT.get();
+    if (!apLUT) {
+        return;
+    }
+
+    const AtmosphereAerialPerspectiveLUT::LUTSettings &settings = frame->GetRenderFrameSettings().atmosphereLUTSettings.aerialPerspective;
+    if (!apLUT->SetSettings(settings, BE1::UnitToKm(frameSky.apStartDistance))) {
+        apLUT->Invalidate();
+        return;
+    }
+
+    if (renderSystem->GetAtmosphereAerialPerspectiveLUTGenerator().Generate(*this, *currentFrameCamera, *apLUT)) {
+        const AerialPerspectiveLUTParams &lut = apLUT->GetShaderParams()->lut;
+        aerialPerspective.textureIndex = apLUT->GetTexture()->GetBindlessIndex(RHI::ViewType::SRV);
+        aerialPerspective.sliceCount = lut.sliceCount;
+        aerialPerspective.sliceDistanceScaleRcp = 1.0f / BE1::KmToUnit(lut.sliceDistanceScale);
+        aerialPerspective.startDistance = frameSky.apStartDistance;
+    }
+}
+
 bool RenderBackend::PrepareAtmosphere() {
     PROFILER_CPU_SCOPED_EVENT("RenderBackend::PrepareAtmosphere");
 
@@ -951,60 +993,63 @@ bool RenderBackend::PrepareAtmosphere() {
 
     // transmittance LUT 를 생성하기 위한 설정을 한다.
     const AtmosphereLUTSettings &lutSettings = frame->GetRenderFrameSettings().atmosphereLUTSettings;
-    if (!transmittanceLUT->SetSettings(frameSky.atmosphereSettings, lutSettings.transmittance)) {
+    if (!transmittanceLUT->SetSettings(lutSettings.transmittance)) {
         return false;
     }
 
     // transmittance LUT 를 생성한다.
-    if (!renderSystem->GetAtmosphereTransmittanceLUTGenerator().Generate(*this, *transmittanceLUT)) {
+    if (!renderSystem->GetAtmosphereTransmittanceLUTGenerator().Generate(*this, frameSky, *transmittanceLUT)) {
         return false;
     }
 
     // 하늘을 그리지 않아도 directional light 에는 대기 투과율을 적용할 수 있다.
     if (frameSky.applyToDirectionalLight) {
-        const AtmosphereTransmittanceParams &params = *transmittanceLUT->GetShaderParams();
+        const TransmittanceParams &params = *transmittanceLUT->GetShaderParams();
 
-        cameraAtmosphereLight.planetCenter = float3(frameSky.planetCenter);
-        cameraAtmosphereLight.kmPerUnit = BE1::UnitToKm(1.0f);
-        cameraAtmosphereLight.groundRadius = params.atmosphere.groundRadius;
-        cameraAtmosphereLight.topRadius = params.atmosphere.topRadius;
-        cameraAtmosphereLight.topHorizonDistance = params.atmosphere.topHorizonDistance;
-        cameraAtmosphereLight.transmittanceLutTextureIndex = transmittanceLUT->GetTexture()->GetBindlessIndex(RHI::ViewType::SRV);
-        cameraAtmosphereLight.transmittanceLutSizeRcp = params.lut.sizeRcp;
+        lightTransmittance.planetCenter = float3(frameSky.planetCenter);
+        lightTransmittance.kmPerUnit = BE1::UnitToKm(1.0f);
+        lightTransmittance.groundRadius = params.atmosphere.groundRadius;
+        lightTransmittance.topRadius = params.atmosphere.topRadius;
+        lightTransmittance.topHorizonDistance = params.atmosphere.topHorizonDistance;
+        lightTransmittance.transmittanceLutTextureIndex = transmittanceLUT->GetTexture()->GetBindlessIndex(RHI::ViewType::SRV);
+        lightTransmittance.transmittanceLutSizeRcp = params.lut.sizeRcp;
     }
 
-    if (!frameSky.pso) {
-        return false;
-    }
-
-    AtmosphereMultipleScatteringLUT *sunMultipleScattering = frameSky.multipleScatteringLUT.get();
-    if (sunMultipleScattering) {
+    AtmosphereMultipleScatteringLUT *msLUT = frameSky.multipleScatteringLUT.get();
+    if (msLUT) {
         // multiple scattering LUT 를 생성하기 위한 설정을 한다.
-        if (!sunMultipleScattering->SetSettings(frameSky.atmosphereSettings, lutSettings.multipleScattering)) {
+        if (!msLUT->SetSettings(lutSettings.multipleScattering)) {
             return false;
         }
 
         // multiple scattering LUT 를 생성한다.
-        if (!renderSystem->GetAtmosphereMultipleScatteringLUTGenerator().Generate(*this, *transmittanceLUT, *sunMultipleScattering)) {
+        if (!renderSystem->GetAtmosphereMultipleScatteringLUTGenerator().Generate(*this, frameSky, *msLUT)) {
             return false;
         }
     }
 
-    for (uint32_t i = 0; i < AtmosphereMaxLights; ++i) {
-        const FrameAtmosphereLight &light = frameSky.atmosphereLights[i];
+    if (frameSky.apPath != AerialPerspectivePath::None) {
+        PrepareAerialPerspective();
+    }
+
+    // 하늘을 그리지 않아도 AP 가 필요할 수 있다. 반환값은 하늘 배경의 준비 여부만 나타낸다.
+    if (!frameSky.pso) {
+        return false;
+    }
+
+    for (uint32_t lightIndex = 0; lightIndex < AtmosphereMaxLights; ++lightIndex) {
+        const FrameAtmosphereLight &light = frameSky.atmosphereLights[lightIndex];
         if (!light.skyViewLUT) {
             continue;
         }
 
-        const AtmosphereMultipleScatteringLUT *multipleScattering = i == AtmosphereSunIndex ? sunMultipleScattering : nullptr;
-
         // sky view LUT 를 생성하기 위한 설정을 한다.
-        if (!light.skyViewLUT->SetSettings(frameSky.atmosphereSettings, lutSettings.skyView) || !light.skyViewLUT->SetView(frameSky.viewRadius, light.zenithCosine)) {
+        if (!light.skyViewLUT->SetSettings(lutSettings.skyView) || !light.skyViewLUT->SetView(frameSky.viewRadius, light.zenithCosine)) {
             return false;
         }
 
         // sky view LUT 를 생성한다.
-        if (!renderSystem->GetAtmosphereSkyViewLUTGenerator().Generate(*this, *transmittanceLUT, multipleScattering, *light.skyViewLUT)) {
+        if (!renderSystem->GetAtmosphereSkyViewLUTGenerator().Generate(*this, frameSky, lightIndex == AtmosphereSunIndex ? msLUT : nullptr, *light.skyViewLUT)) {
             return false;
         }
     }
@@ -1548,7 +1593,7 @@ bool RenderBackend::DrawTransparentSSRPrepass() {
     return true;
 }
 
-void RenderBackend::CompositeFog(bool useVolumetricFog) {
+void RenderBackend::CompositeFog(uint32_t fogFlags) {
     const FrameCamera &camera = *currentFrameCamera;
     const FrameFog &fog = camera.fog;
     const FrameVolumetricFog &data = fog.volumetric;
@@ -1556,12 +1601,12 @@ void RenderBackend::CompositeFog(bool useVolumetricFog) {
 
     GpuTiming::ScopedTimer timer(gpuTiming, mainCommandList, GpuTiming::Tag::FogComposite);
 
-    // compositeParams[4] = { sourceTextureIndex, integratedTextureIndex, useVolumetricFog, useAnalyticHeightFog }
-    uint32_t compositeParams[4] = { 0u, 0u, 0u, fog.heightFogEnabled ? 1u : 0u };
-    if (useVolumetricFog) {
-        compositeParams[0] = data.sourceTexture->GetBindlessIndex(RHI::ViewType::SRV);
-        compositeParams[1] = data.integratedTexture->GetBindlessIndex(RHI::ViewType::SRV);
-        compositeParams[2] = 1u;
+    FogCompositeParams compositeParams = {};
+    compositeParams.flags = fogFlags;
+
+    if (fogFlags & ShaderCameraFlagUseVFog) {
+        compositeParams.sourceTextureIndex = data.sourceTexture->GetBindlessIndex(RHI::ViewType::SRV);
+        compositeParams.integratedTextureIndex = data.integratedTexture->GetBindlessIndex(RHI::ViewType::SRV);
     }
 
     RHI::renderer->Barrier(mainCommandList, RHI::Renderer::MakeTextureBarrier(camera.depthTexture, RHI::GPUResourceState::DepthWrite, RHI::GPUResourceState::ShaderResource));
@@ -1577,7 +1622,7 @@ void RenderBackend::CompositeFog(bool useVolumetricFog) {
     RHI::renderer->SetTexture(mainCommandList, 0, false, camera.depthTexture);
     RHI::renderer->SetConstantBuffer(mainCommandList, 0, frameConstantBuffer);
     RHI::renderer->SetConstantBuffer(mainCommandList, 1, cameraConstantBuffer);
-    RHI::renderer->SetConstants(mainCommandList, 2, compositeParams, sizeof(compositeParams), 0);
+    RHI::renderer->SetConstants(mainCommandList, 2, &compositeParams, sizeof(compositeParams), 0);
     RHI::renderer->Draw(mainCommandList, 3, 0);
 
     RHI::renderer->EndRenderPass(mainCommandList);
@@ -2072,6 +2117,7 @@ bool RenderBackend::PrepareGpuOcean() {
     surfaceView.renderWidth = currentFrameCamera->renderWidth;
     surfaceView.renderHeight = currentFrameCamera->renderHeight;
     surfaceView.infiniteZFar = currentFrameCamera->projectionInfiniteZFar;
+
     if (currentFrameCamera->projectionOrthogonal) {
         surfaceView.box = &currentFrameCamera->viewBox;
     } else {
@@ -2132,6 +2178,7 @@ uint32_t RenderBackend::FindSurfaceInstanceBatchEnd(const DrawSurf2 **drawSurfs,
 
     const DrawSurf2 *baseDrawSurf = drawSurfs[startIndex];
     uint32_t endIndex = startIndex + 1;
+
     while (endIndex < numDrawSurfs && endIndex - startIndex < MaxInstancesPerDraw && CanBatchSurfaceInstances(baseDrawSurf, drawSurfs[endIndex])) {
         endIndex++;
     }

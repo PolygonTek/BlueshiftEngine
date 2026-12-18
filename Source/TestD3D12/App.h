@@ -100,6 +100,7 @@ public:
     void                            SetCameraPitchYaw(float pitch, float yaw);
     void                            SetCameraDistance(float distance);
     void                            SetCameraMaxDistance(float maxDistance);
+    void                            SetCameraOrbit(const BE1::Vec3 &center, float distance);
 
     BE1::Vec3                       GetCameraOrigin() const;
     BE1::Mat3                       GetCameraAxis() const;
@@ -144,7 +145,7 @@ private:
 #ifdef ENABLE_IMGUI
     void                            BuildImGuiOverlay();
     void                            BuildImGuiTextureViewer();
-    void                            BuildImGuiAtmosphereLUTs();
+    void                            BuildImGuiSkyAtmosphere();
     void                            BuildImGuiShadowAtlasPreview();
     void                            UpdateImGuiStatsPlotHistory();
     void                            BuildImGuiStatsPlotWindow();

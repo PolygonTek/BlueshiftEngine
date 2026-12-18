@@ -16,7 +16,7 @@
 #include "SkyAtmosphere.h"
 
 // 메인 스레드에서 등록/갱신한다. 제거 후 재등록에도 버전을 재사용하지 않는다.
-static uint64_t skyAtmosphereRevision = 0;
+static uint64_t transmittanceRevisionCounter = 0;
 
 SkyAtmosphere::Desc::Desc() :
     planetCenter(0.0f, 0.0f, -BE1::KmToUnit(atmosphere.groundRadius)) {
@@ -24,6 +24,7 @@ SkyAtmosphere::Desc::Desc() :
 
 bool SkyAtmosphere::Desc::IsValid() const {
     return atmosphere.IsValid() &&
+        apStartDistance >= 0.0f && apOpticalDepthScale >= 0.0f &&
         (!drawSunDisk || (sunDiskAngularRadius > 0.0f && sunDiskAngularRadius < BE1::Math::HalfPi)) &&
         (!drawMoonDisk || (moonDiskAngularRadius > 0.0f && moonDiskAngularRadius < BE1::Math::HalfPi));
 }
@@ -33,11 +34,17 @@ bool SkyAtmosphere::Desc::operator==(const Desc &rhs) const {
         HasSameSunDiskSettings(rhs) &&
         HasSameMoonDiskSettings(rhs) &&
         applyToDirectionalLight == rhs.applyToDirectionalLight &&
+        HasSameAerialPerspectiveSettings(rhs) &&
         HasSameNightSkySettings(rhs);
 }
 
 bool SkyAtmosphere::Desc::HasSameScatteringSettings(const Desc &rhs) const {
+    // 하늘과 환경광에 영향을 주지 않는 직사광 보정과 표면의 AP 설정은 제외한다.
     return enabled == rhs.enabled && atmosphere == rhs.atmosphere && sunMultipleScattering == rhs.sunMultipleScattering && planetCenter == rhs.planetCenter;
+}
+
+bool SkyAtmosphere::Desc::HasSameAerialPerspectiveSettings(const Desc &rhs) const {
+    return aerialPerspective == rhs.aerialPerspective && apStartDistance == rhs.apStartDistance && apOpticalDepthScale == rhs.apOpticalDepthScale;
 }
 
 bool SkyAtmosphere::Desc::HasSameSunDiskSettings(const Desc &rhs) const {
@@ -86,21 +93,19 @@ void SkyAtmosphere::ComputeDiskParams(float angularRadius, float exposureEV, Dis
     out.luminanceScale = static_cast<float>(BE1::Min(luminanceScale, static_cast<double>(FLT_MAX)));
 }
 
-void SkyAtmosphere::AdvanceRevision() {
-    revision = ++skyAtmosphereRevision;
-}
-
 bool SkyAtmosphere::Update(const Desc &src) {
     assert(BE1::Engine::IsInMainThread());
 
-    const bool firstUpdate = revision == 0;
+    const bool firstUpdate = transmittanceRevision == 0;
     const bool sunDiskChanged = firstUpdate || !desc.HasSameSunDiskSettings(src);
     const bool moonDiskChanged = firstUpdate || !desc.HasSameMoonDiskSettings(src);
     const bool nightSkyAxisChanged = desc.nightSkyAxis != src.nightSkyAxis;
     const bool nightSkyExposureChanged = firstUpdate || desc.nightSkyExposureEV != src.nightSkyExposureEV;
     const bool nightSkyChanged = desc.nightSkyTexture != src.nightSkyTexture || nightSkyAxisChanged || nightSkyExposureChanged;
 
-    if (!sunDiskChanged && !moonDiskChanged && !nightSkyChanged && desc.applyToDirectionalLight == src.applyToDirectionalLight && desc.HasSameScatteringSettings(src)) {
+    if (!sunDiskChanged && !moonDiskChanged && !nightSkyChanged &&
+        desc.applyToDirectionalLight == src.applyToDirectionalLight && desc.HasSameAerialPerspectiveSettings(src) &&
+        desc.HasSameScatteringSettings(src)) {
         return true;
     }
 
@@ -132,8 +137,11 @@ bool SkyAtmosphere::Update(const Desc &src) {
         nightSkyParams.luminanceScale = BE1::Min(BE1::Math::Exp2(src.nightSkyExposureEV), FLT_MAX);
     }
 
+    if (firstUpdate || !desc.atmosphere.HasSameTransmittanceSettings(src.atmosphere)) {
+        transmittanceRevision = ++transmittanceRevisionCounter;
+    }
+
     desc = src;
-    AdvanceRevision();
 
     if (!transmittanceLUT) {
         transmittanceLUT = MakeShared<AtmosphereTransmittanceLUT>();

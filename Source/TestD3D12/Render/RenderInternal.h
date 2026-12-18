@@ -33,7 +33,9 @@
 #include "Frontend/RenderLight.h"
 #include "Frontend/LocalFogVolume.h"
 #include "RenderFrameSettings.h"
+#include "Atmosphere/AtmosphereSettings.h"
 #include "Atmosphere/AtmosphereSkyViewLUT.h"
+#include "Atmosphere/AtmosphereAerialPerspectiveLUT.h"
 #include "Atmosphere/AtmosphereTransmittanceLUT.h"
 #include "Atmosphere/AtmosphereMultipleScatteringLUT.h"
 #include "Shadow/ShadowAtlas.h"
@@ -378,6 +380,7 @@ struct FrameVolumetricFog {
 struct FrameFog {
     RHI::PipelineState *            compositePSO = nullptr;
     bool                            heightFogEnabled = false;
+    bool                            apCompositeEnabled = false; // 불투명 표면이 있는 카메라만 전체 화면에서 합성한다.
     HeightFogParams                 heightFogParams = {};
     float                           anisotropy = 0.0f;
     float                           nearDepth = 0.0f;
@@ -393,21 +396,32 @@ struct FrameAtmosphereLight {
     SharedPtr<AtmosphereSkyViewLUT> skyViewLUT;
 };
 
+enum class AerialPerspectivePath : uint8_t {
+    None,
+    LUT,
+    RayMarching
+};
+
 struct FrameAtmosphereSky {
     RHI::PipelineState *            pso = nullptr;
     AtmosphereSettings              atmosphereSettings;
+    uint64_t                        transmittanceRevision = 0;
     BE1::Vec3                       planetCenter = BE1::Vec3::zero; // 행성의 중심 위치.
     float3                          planetUp = float3(0.0f, 0.0f, 0.0f); // 관측 위치의 행성 바깥쪽 월드 공간 단위 방향.
     float                           viewRadius = 0.0f; // 관측 위치에서 행성 중심까지의 거리 (km).
     FrameAtmosphereLight            atmosphereLights[AtmosphereMaxLights];
     uint32_t                        atmosphereLightMask = 0;
+    float                           apStartDistance = 0.0f; // 카메라 기준 AP 시작 거리 (월드 단위).
+    float                           apOpticalDepthScale = 1.0f;
     SharedPtr<AtmosphereTransmittanceLUT> transmittanceLUT;
     SharedPtr<AtmosphereMultipleScatteringLUT> multipleScatteringLUT;
+    SharedPtr<AtmosphereAerialPerspectiveLUT> aerialPerspectiveLUT;
     RHI::Texture *                  nightSkyTexture = nullptr; // RenderFrame 이 소유 텍스처를 유지한다.
     BE1::Mat3                       nightSkyWorldToLocalMatrix; // nightSkyTexture 가 있을 때만 유효하다.
     float                           nightSkyLuminanceScale = 0.0f;
     float                           maxSceneLuminance = 65504.0f;
     bool                            applyToDirectionalLight = false;
+    AerialPerspectivePath           apPath = AerialPerspectivePath::None;
 };
 
 // 한 프레임 렌더링에서만 유효한 렌더링 카메라

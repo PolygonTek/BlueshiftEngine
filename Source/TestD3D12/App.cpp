@@ -567,6 +567,12 @@ void App::SetCameraDistance(float distance) {
     targetCameraDistance = BE1::Clamp(distance, CameraMinDistance, cameraMaxDistance);
 }
 
+void App::SetCameraOrbit(const BE1::Vec3 &center, float distance) {
+    SetCameraControlMode(CameraControlMode::Orbit);
+    targetCameraCenter = center;
+    SetCameraDistance(distance);
+}
+
 void App::SetCameraMaxDistance(float maxDistance) {
     cameraMaxDistance = BE1::Max(maxDistance, CameraMinDistance);
     // 최대 거리를 줄이면 보간 중인 카메라도 즉시 제한한다.
@@ -746,6 +752,9 @@ void App::RenderScene() {
     RenderCamera::CalculateFov(cameraReferenceFovX, CameraReferenceAspectRatio, aspectRatio, &cameraDesc.fovX, &cameraDesc.fovY);
     cameraDesc.zNear = BE1::MeterToUnit(0.1f);
     cameraDesc.zFar = BE1::MeterToUnit(2000.0f);
+    if (scene) {
+        cameraDesc.zFar = BE1::Max(cameraDesc.zFar, scene->GetMinCameraFarDistance(cameraDesc.origin));
+    }
     if (cameraDesc.orthogonal) {
         cameraDesc.sizeX = cameraDistance * BE1::Math::Tan(cameraDesc.fovX * 0.5f) * 0.5f;
         cameraDesc.sizeY = cameraDesc.sizeX / aspectRatio;

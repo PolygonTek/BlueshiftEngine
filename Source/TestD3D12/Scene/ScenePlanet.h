@@ -18,23 +18,34 @@
 #include "Scene/GameLight.h"
 #include "Render/Frontend/SkyAtmosphere.h"
 
+class Material;
+class MeshInstance;
+
 class ScenePlanet : public Scene {
 public:
     void                        Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsWorld) override;
     void                        Shutdown() override;
     void                        Update(uint64_t) override {}
+    float                       GetMinCameraFarDistance(const BE1::Vec3 &cameraOrigin) const override;
 
 #ifdef ENABLE_IMGUI
     void                        BuildImGui() override;
 #endif
 
 private:
+    void                        InitGroundMesh();
+    void                        SetGroundMeshEnabled(bool enabled);
+    BE1::Mat3x4                 GetGroundTransform() const;
+    void                        UpdateGroundAlbedo();
     void                        UpdateAtmosphereProfile();
     void                        UpdateSunDirection();
 
     RenderWorld *               renderWorld = nullptr;
+    SharedPtr<MeshInstance>     groundMesh;
+    SharedPtr<Material>         groundMaterial;
+    int                         groundHandle = -1;
     SkyAtmosphere::Desc         skyDesc;
-    float                       profileHeightPercent = 10.0f;   // 행성 반지름 대비 대기 밀도 분포 높이 (%)
+    float                       atmosphereThicknessPercent = 10.0f;   // 행성 반지름 대비 대기 두께 (%)
     float                       rayleighStrength = 1.0f;
     float                       mieStrength = 1.0f;
     float                       ozoneStrength = 1.0f;

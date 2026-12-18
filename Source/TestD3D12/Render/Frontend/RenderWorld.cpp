@@ -164,8 +164,6 @@ void RenderWorld::UpdateAtmosphereLUTSettings(const AtmosphereLUTSettings &newSe
     }
 
     if (skyChanged) {
-        skyAtmosphere.AdvanceRevision();
-
         OnSkyLightingChanged();
     }
 }

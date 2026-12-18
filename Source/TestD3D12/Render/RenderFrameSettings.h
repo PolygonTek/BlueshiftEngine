@@ -15,10 +15,10 @@
 #pragma once
 
 #include <cstdint>
-#include "Math/Vector3.h"
 #include "Atmosphere/AtmosphereTransmittanceLUT.h"
 #include "Atmosphere/AtmosphereMultipleScatteringLUT.h"
 #include "Atmosphere/AtmosphereSkyViewLUT.h"
+#include "Atmosphere/AtmosphereAerialPerspectiveLUT.h"
 #include "Shaders/ToneMapping/ToneMappingInterop.h"
 
 enum RenderBloomMode {
@@ -32,22 +32,35 @@ enum class RenderAOMode : uint32_t {
     GTAO = 1
 };
 
+enum class AerialPerspectiveMode : uint32_t {
+    Auto = 0,
+    LUT = 1,
+    RayMarching = 2
+};
+
+struct AerialPerspectiveRayMarchingSettings {
+    uint32_t                    sampleCountMin;
+    uint32_t                    sampleCountMax;
+    float                       distanceToSampleCountMax; // km
+};
+
 struct AtmosphereLUTSettings {
     AtmosphereTransmittanceLUT::LUTSettings transmittance;
     AtmosphereMultipleScatteringLUT::LUTSettings multipleScattering;
     AtmosphereSkyViewLUT::LUTSettings skyView;
+    AtmosphereAerialPerspectiveLUT::LUTSettings aerialPerspective;
 };
 
 // 출력 설정과 그에 맞는 톤 매핑 계수를 같은 프레임에서 사용한다.
 struct DisplayOutputSettings {
-    float                       paperWhiteNits = 200.0f;            // 출력 1.0 이 의미하는 절대 휘도
-    float                       minLuminanceNits = 0.0f;            // 디스플레이의 최소 휘도
-    float                       peakLuminanceNits = 1000.0f;        // 최대 휘도
-    float                       maxFullFrameLuminanceNits = 0.0f;   // 디스플레이의 최대 전체 프레임 휘도
-    float                       maxDisplayLinearValue = 5.0f;       // 최대 선형 값
+    float                       paperWhiteNits = 200.0f;                // 출력 1.0 이 의미하는 절대 휘도
+    float                       minLuminanceNits = 0.0f;                // 디스플레이의 최소 휘도
+    float                       peakLuminanceNits = 1000.0f;            // 최대 휘도
+    float                       maxFullFrameLuminanceNits = 0.0f;       // 디스플레이의 최대 전체 프레임 휘도
+    float                       maxDisplayLinearValue = 5.0f;           // 최대 선형 값
     bool                        hdrOutputRequested = false;
     bool                        hdrDisplayActive = false;
-    bool                        hdrOutputActive = false;            // 실제 스왑 체인의 HDR 출력 여부
+    bool                        hdrOutputActive = false;                // 실제 스왑 체인의 HDR 출력 여부
     uint32_t                    hdrToneMappingOperator = ToneMappingOperatorFilmicGT;
     GT7ToneMappingParams        gt7 = {};
 };
@@ -57,23 +70,25 @@ struct DisplayOutputSettings {
 struct RenderFrameSettings {
     static constexpr uint32_t   SSRResolutionModeCount = 3;
     static constexpr uint32_t   CSMCascadeMaxCount = 4;
-    static constexpr uint32_t   ShadowMapReferenceResolution = 1024;        ///< CSM/Point/Spot filter radius 와 border 의 공통 기준 해상도.
+    static constexpr uint32_t   ShadowMapReferenceResolution = 1024;    // CSM/Point/Spot filter radius 와 border 의 공통 기준 해상도.
     static constexpr float      ShadowMapReferenceMinRadius = 0.0f;
     static constexpr float      ShadowMapReferenceMaxRadius = 5.0f;
-    static constexpr uint32_t   ShadowMapReferenceBorderTexels = 6;         ///< 최대 샘플 반경 5 texel + bilinear 여유 1 texel.
+    static constexpr uint32_t   ShadowMapReferenceBorderTexels = 6;     // 최대 샘플 반경 5 texel + bilinear 여유 1 texel.
 
-    static constexpr uint32_t   LocalShadowMinProjectedSize = 32;           ///< Local shadow 후보의 최소 투영 크기 (긴 변). 내부 렌더 해상도 기준 픽셀.
-    static constexpr uint32_t   ShadowAtlasMinTileResolution = 64;          ///< Border 를 포함한 local shadow atlas 타일의 최소 해상도.
-    static constexpr uint32_t   ShadowAtlasMaxUpdateInterval = 16;          ///< 최대 shadow 갱신 간격 (프레임 수, 2의 거듭제곱).
+    static constexpr uint32_t   LocalShadowMinProjectedSize = 32;       // Local shadow 후보의 최소 투영 크기 (긴 변). 내부 렌더 해상도 기준 픽셀.
+    static constexpr uint32_t   ShadowAtlasMinTileResolution = 64;      // Border 를 포함한 local shadow atlas 타일의 최소 해상도.
+    static constexpr uint32_t   ShadowAtlasMaxUpdateInterval = 16;      // 최대 shadow 갱신 간격 (프레임 수, 2의 거듭제곱).
 
     uint32_t                    mainRTSampleCount;
     AtmosphereLUTSettings       atmosphereLUTSettings;
+    AerialPerspectiveMode       aerialPerspectiveMode = AerialPerspectiveMode::Auto;
+    AerialPerspectiveRayMarchingSettings aerialPerspectiveRayMarchingSettings;
 
     float                       fogNearDepth;
     float                       fogAnisotropy;
 
     bool                        vfogEnabled;
-    uint32_t                    vfogTileBaseSize; // 정사각형 화면의 한 축 타일 수. XY 총개수는 대략 이 값의 제곱이다.
+    uint32_t                    vfogTileBaseSize;                       // 정사각형 화면의 한 축 타일 수. XY 총개수는 대략 이 값의 제곱이다.
     uint32_t                    vfogSliceCount;
     float                       vfogFarDepth;
     float                       vfogDepthDistributionScale;
@@ -88,18 +103,18 @@ struct RenderFrameSettings {
 
     uint32_t                    shadowDebugMode;
     uint32_t                    shadowMapQuality;
-    float                       shadowMapFilterRadius;                      ///< 기준 해상도에서의 Point/Spot Q3 최대 샘플 반경 (texel).
+    float                       shadowMapFilterRadius;                  // 기준 해상도에서의 Point/Spot Q3 최대 샘플 반경 (texel).
 
     uint32_t                    shadowAtlasSize;
-    uint32_t                    shadowAtlasMaxTileResolution;               ///< Spot 또는 Point 한 면의 최대 타일 해상도. Border 포함.
-    uint32_t                    shadowAtlasMaxViews;                        ///< 카메라별 shadow view 예산. Spot 은 1, Point 는 6 을 사용하며 0 이면 비활성화.
-    bool                        shadowAtlasLoadBalancing;                   ///< 광원의 화면 투영 크기가 작을수록 shadow 의 갱신 프레임 간격을 늘린다.
-    float                       shadowMapProjectedSizeScaleSpot;            ///< Spot 라이트의 요청 해상도 계산 시 광원의 화면 투영 크기에 곱하는 배율.
-    float                       shadowMapProjectedSizeScalePoint;           ///< Point 라이트의 요청 해상도 계산 시 광원의 화면 투영 크기에 곱하는 배율.
-    uint32_t                    shadowMapUpdateMinProjectedSize;            ///< 매 프레임 갱신할 광원 투영 영역의 최소 긴 변. 배율 적용 전 내부 렌더 픽셀 기준.
+    uint32_t                    shadowAtlasMaxTileResolution;           // Spot 또는 Point 한 면의 최대 타일 해상도. Border 포함.
+    uint32_t                    shadowAtlasMaxViews;                    // 카메라별 shadow view 예산. Spot 은 1, Point 는 6 을 사용하며 0 이면 비활성화.
+    bool                        shadowAtlasLoadBalancing;               // 광원의 화면 투영 크기가 작을수록 shadow 의 갱신 프레임 간격을 늘린다.
+    float                       shadowMapProjectedSizeScaleSpot;        // Spot 라이트의 요청 해상도 계산 시 광원의 화면 투영 크기에 곱하는 배율.
+    float                       shadowMapProjectedSizeScalePoint;       // Point 라이트의 요청 해상도 계산 시 광원의 화면 투영 크기에 곱하는 배율.
+    uint32_t                    shadowMapUpdateMinProjectedSize;        // 매 프레임 갱신할 광원 투영 영역의 최소 긴 변. 배율 적용 전 내부 렌더 픽셀 기준.
 
     uint32_t                    csmResolution;
-    float                       csmFilterRadius;                            ///< 기준 해상도에서의 Q3 최대 샘플 반경 (texel).
+    float                       csmFilterRadius;                        // 기준 해상도에서의 Q3 최대 샘플 반경 (texel).
     uint32_t                    csmCascadeCount;
     float                       csmSplitLambda;
     float                       csmMaxDistance;

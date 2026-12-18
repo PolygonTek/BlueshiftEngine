@@ -5,7 +5,7 @@
 #define FOG_COMPOSITE_ROOT_SIGNATURE ROOT_SIGNATURE_GRAPHICS_ROOT_FLAGS \
     ROOT_SIGNATURE_BINDLESS_DESCRIPTOR_TABLES \
     "DescriptorTable(SRV(t0)), CBV(b0), CBV(b1), " \
-    "RootConstants(num32BitConstants=4, b2), " \
+    "RootConstants(num32BitConstants=3, b2), " \
     ROOT_SIGNATURE_COMMON_STATIC_SAMPLERS
 
 DECLARE_COMMON_STATIC_SAMPLERS
@@ -19,10 +19,7 @@ cbuffer CameraCB : register(b1) {
 }
 
 cbuffer FogCompositeCB : register(b2) {
-    uint sourceTextureIndex;
-    uint integratedTextureIndex;
-    uint useVolumetricFog;
-    uint useAnalyticHeightFog;
+    FogCompositeParams compositeParams;
 }
 
 #include "FogSurface.hlsli"
@@ -51,17 +48,22 @@ float4 PSMain(float4 position : SV_POSITION) : SV_TARGET {
     const float deviceDepth = sceneDepthTexture.Load(int3(pixel, 0));
 #endif
     // 클리어 깊이는 무한대를 나타낼 수 있으므로, 선형 깊이 (-z in view-space) 를 복원하기 전에 클리어 값인지 검사한다.
-    const float depth = abs(deviceDepth - cameraConstants.depthClearValue) <= 1.0e-7f ? FLT_MAX : cameraConstants.GetLinearDepth(deviceDepth);
+    // Reverse-Z 에서는 0 에 아주 가까운 값도 원거리 표면일 수 있다.
+    const bool isBackground = deviceDepth == cameraConstants.depthClearValue;
+    const float depth = isBackground ? FLT_MAX : cameraConstants.GetLinearDepth(deviceDepth);
 
     // 화면 픽셀 좌표를 raster UV 로 변환한다. 볼륨 샘플링 시에만 jitter 를 제거한다.
     const float2 uv = position.xy * cameraConstants.renderSizeRcp;
 
+    // 하늘에는 대기 산란이 이미 포함되어 있으므로 aerial perspective 는 적용하지 않고, 안개만 적용한다.
+    const uint fogFlags = isBackground ? (compositeParams.flags & ~ShaderCameraFlagUseAerialPerspective) : compositeParams.flags;
+
     // depth 까지의 누적 산란/발광 radiance 와 투과율을 샘플링한다.
-    const float4 scatteringTransmittance = FogSampleScene(uv, depth, useVolumetricFog, useAnalyticHeightFog, integratedTextureIndex);
+    const float4 scatteringTransmittance = FogSampleScene(uv, depth, fogFlags, compositeParams.integratedTextureIndex);
 
     // 컬러 렌더 타겟에 산란/발광 RGB 를 PremultipliedAlphaBlend 로 블렌딩한다.
     // S + (1 - (1 - T)) * Dest.RGB = S + T * Dest.RGB
-    if (useVolumetricFog == 0 || cameraConstants.vfogParams.debugMode == 0) {
+    if ((fogFlags & ShaderCameraFlagUseVFog) == 0 || cameraConstants.vfogParams.debugMode == 0) {
         return float4(scatteringTransmittance.rgb, 1.0f - scatteringTransmittance.a);
     }
 
@@ -88,8 +90,8 @@ float4 PSMain(float4 position : SV_POSITION) : SV_TARGET {
     }
 
     const uint slice = min(vfogParams.debugSlice, vfogParams.sliceCount - 1u);
-    const Texture3D<float4> sourceVolumeTexture = GetTexture3D(sourceTextureIndex);
-    const Texture3D<float4> integratedVolumeTexture = GetTexture3D(integratedTextureIndex);
+    const Texture3D<float4> sourceVolumeTexture = GetTexture3D(compositeParams.sourceTextureIndex);
+    const Texture3D<float4> integratedVolumeTexture = GetTexture3D(compositeParams.integratedTextureIndex);
     const float4 froxelValue = sourceVolumeTexture.SampleLevel(linearClampSampler, float3(volumeUV, (slice + 0.5f) / vfogParams.sliceCount), 0);
     const float4 boundary = integratedVolumeTexture.SampleLevel(linearClampSampler, float3(volumeUV, (slice + 1.5f) / (vfogParams.sliceCount + 1.0f)), 0);
 

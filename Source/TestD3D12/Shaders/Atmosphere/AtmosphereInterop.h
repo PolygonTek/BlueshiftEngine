@@ -17,6 +17,7 @@
 
 #include "../ShaderTypes.h"
 
+// 행성의 크기와 대기 매질의 광학 특성 설정.
 struct AtmosphereCommonParams {
     float groundRadius;                 // 지표면 반지름
     float topRadius;                    // 대기를 포함한 반지름
@@ -36,6 +37,7 @@ struct AtmosphereCommonParams {
     float3 padding;
 };
 
+// 대기 투과율 LUT 의 해상도와 적분 설정.
 struct TransmittanceLUTParams {
     uint2 size;
     float2 sizeRcp;
@@ -44,11 +46,13 @@ struct TransmittanceLUTParams {
     float sampleCountRcp;
 };
 
-struct AtmosphereTransmittanceParams {
+// 대기 투과율 LUT 생성에 필요한 상수.
+struct TransmittanceParams {
     AtmosphereCommonParams atmosphere;
     TransmittanceLUTParams lut;
 };
 
+// 다중 산란 LUT 의 해상도와 적분 설정.
 struct MultipleScatteringLUTParams {
     uint2 size;
     float2 sizeRcp;
@@ -57,7 +61,8 @@ struct MultipleScatteringLUTParams {
     float sampleCountRcp;
 };
 
-struct AtmosphereMultipleScatteringParams {
+// 다중 산란 LUT 생성에 필요한 상수.
+struct MultipleScatteringParams {
     AtmosphereCommonParams atmosphere;
     float3 mieBaseScatteringCoeff;      // 지표면 (h = 0) 에서의 Mie 기준 산란 계수. 소멸 계수와 구분한다.
     float padding0;
@@ -68,7 +73,8 @@ struct AtmosphereMultipleScatteringParams {
     MultipleScatteringLUTParams lut;
 };
 
-struct AtmosphereLightParams {
+// 광원 방향의 대기 투과율 조회에 필요한 상수.
+struct LightTransmittanceParams {
     float3 planetCenter;                // 월드 좌표.
     float kmPerUnit;                    // 월드 단위 하나에 해당하는 km.
     float groundRadius;                 // 대기 계산의 거리는 km 단위.
@@ -79,6 +85,7 @@ struct AtmosphereLightParams {
     float2 padding;
 };
 
+// SkyView LUT 의 해상도와 적분 설정.
 struct SkyViewLUTParams {
     uint2 size;
     float2 sizeRcp;
@@ -87,7 +94,8 @@ struct SkyViewLUTParams {
     float sampleCountRcp;
 };
 
-struct AtmosphereSkyViewParams {
+// 광원별 SkyView LUT 생성에 필요한 상수.
+struct SkyViewParams {
     AtmosphereCommonParams atmosphere;
     float3 mieBaseScatteringCoeff;      // 지표면 (h = 0) 에서의 Mie 기준 산란 계수. 소멸 계수와 구분한다.
     float miePhaseG;
@@ -115,6 +123,74 @@ static const uint AtmosphereSunIndex = 0;
 static const uint AtmosphereMoonIndex = 1;
 static const uint AtmosphereMaxLights = 2;
 
+// 카메라별 AP 시작 거리와 LUT 조회 정보.
+struct AerialPerspectiveSamplingParams {
+    uint textureIndex;                  // 현재 카메라에서 사용할 LUT 가 없으면 0.
+    uint sliceCount;                    // Aerial Perspective LUT 의 구간 수.
+    float sliceDistanceScaleRcp;        // 첫 구간 길이의 역수 (1/월드 단위).
+    float startDistance;                // 카메라 기준 AP 시작 거리 (월드 단위). 직접 적분 시 가장 가까운 대기 경계까지의 거리 이상.
+};
+
+// AP 적분에 사용하는 광원별 방향과 조도.
+struct AerialPerspectiveLight {
+    float3 direction;                   // 관측점에서 광원을 향하는 월드 공간 단위 방향.
+    float rMuS;                         // viewRadius * dot(planetUp, direction).
+    float3 illuminance;                 // 대기 밖 법선 RGB 조도 (lux).
+    uint msEnabled;
+};
+
+// AP LUT 생성과 직접 적분에서 공유하는 대기, 관측점 및 광원 정보.
+struct AerialPerspectiveCommonParams {
+    AtmosphereCommonParams atmosphere;
+    float3 mieBaseScatteringCoeff;
+    float miePhaseG;
+    float2 transmittanceLutSizeRcp;
+    float2 msLutSizeRcp;
+
+    float3 planetUp;
+    float viewRadius;                   // 관측 위치에서 행성 중심까지의 거리 (km).
+    AerialPerspectiveLight lights[AtmosphereMaxLights];
+};
+
+// AP LUT의 해상도와 슬라이스별 적분 설정.
+struct AerialPerspectiveLUTParams {
+    uint packedSize;                    // 생성 상수를 256 바이트로 유지하기 위해 너비와 높이를 하위/상위 16 비트에 저장한다.
+    float sliceDistanceScale;           // 시작점에서 경계 i 까지의 거리 (km) = i^2 * sliceDistanceScale.
+    uint sliceCount;                    // 텍스처 깊이는 시작 경계를 포함해 sliceCount + 1.
+    uint samplesPerSlice;
+};
+
+// 카메라별 AP LUT 생성에 필요한 상수.
+struct AerialPerspectiveParams {
+    AerialPerspectiveCommonParams common;
+
+    float3 rayDir00;                    // jitter 를 제외한 첫 texel 중심의 월드 공간 시선. 정규화 전의 값이다.
+    float horizonDistance;              // 관측점에서 지평선 접점까지의 거리 (km).
+    float3 rayStepX;                    // 오른쪽으로 한 texel 이동할 때의 시선 변화량.
+    float startDistanceKm;              // 카메라 기준 AP 시작 거리 (km).
+    float3 rayStepY;                    // 아래쪽으로 한 texel 이동할 때의 시선 변화량.
+    uint lightMask;
+
+    AerialPerspectiveLUTParams lut;
+};
+
+// 프레임의 ByteAddressBuffer 에서 카메라별로 읽는 직접 적분 상수.
+struct AerialPerspectiveRayMarchingParams {
+    AerialPerspectiveCommonParams common;
+
+    uint lightMask;
+    float startDistanceKm;
+    uint transmittanceLutTextureIndex;
+    uint msLutTextureIndex;
+    float kmPerUnit;
+    uint sampleCountMin;
+    uint sampleCountMax;
+    float distanceToSampleCountMaxRcp;  // 적분 구간 길이를 샘플 수로 변환할 때 사용 (1/km).
+};
+
+static const uint AerialPerspectiveInvalidOffset = 0xffffffffu;
+
+// 하늘에 그릴 천체 원반의 방향, 크기 및 밝기.
 struct AtmosphereDiskLight {
     float3 direction;                   // 관측점에서 광원을 향하는 월드 공간 단위 방향.
     float chordRadius;                  // 단위 구에서 원반 각반경에 대응하는 현 길이.
@@ -122,7 +198,8 @@ struct AtmosphereDiskLight {
     float luminanceScale;               // 2^diskExposureEV / (pi * sin(radius)^2). 원반을 생략하면 0.
 };
 
-struct AtmosphereSkyRenderParams {
+// 대기 산란광과 천체 원반, 밤하늘을 합성하는 데 필요한 상수.
+struct SkyRenderParams {
     AtmosphereCommonParams atmosphere;
     float2 transmittanceLutSizeRcp;     // 투과율 조회에는 LUT 크기의 역수만 필요하다.
     float nightSkyLuminanceScale;       // 0 이면 밤하늘을 생략한다.
@@ -144,19 +221,28 @@ static const uint AtmosphereTransmittanceBlockSize = 8;
 static const uint AtmosphereMultipleScatteringDirectionGridSize = 8;
 static const uint AtmosphereMultipleScatteringDirectionCount = AtmosphereMultipleScatteringDirectionGridSize * AtmosphereMultipleScatteringDirectionGridSize;
 static const uint AtmosphereSkyViewBlockSize = 8;
+static const uint AtmosphereAerialPerspectiveBlockSize = 4;
 
 #ifdef __cplusplus
 #include <cstddef>
 
 static_assert(sizeof(AtmosphereCommonParams) == 80, "Atmosphere constants must match HLSL");
-static_assert(sizeof(TransmittanceLUTParams) == 32, "LUT constants must match HLSL");
-static_assert(sizeof(AtmosphereTransmittanceParams) == 112, "Generation uses 28 root constants");
+static_assert(sizeof(TransmittanceLUTParams) == 32, "Transmittance LUT constants must match HLSL");
+static_assert(sizeof(TransmittanceParams) == 112, "Transmittance LUT generation uses 28 root constants");
+static_assert(sizeof(LightTransmittanceParams) == 48, "Atmosphere light transmittance constants must match HLSL");
 static_assert(sizeof(MultipleScatteringLUTParams) == 32, "Multiple scattering LUT constants must match HLSL");
-static_assert(sizeof(AtmosphereMultipleScatteringParams) == 176, "Multiple scattering constants must match HLSL");
-static_assert(sizeof(AtmosphereLightParams) == 48, "Atmosphere light constants must match HLSL");
+static_assert(sizeof(MultipleScatteringParams) == 176, "Multiple scattering constants must match HLSL");
 static_assert(sizeof(SkyViewLUTParams) == 32, "SkyView LUT constants must match HLSL");
-static_assert(sizeof(AtmosphereSkyViewParams) == 224, "SkyView constants must match HLSL");
-static_assert(sizeof(AtmosphereSkyRenderParams) == 256, "Sky drawing constants must fit one 256-byte allocation");
+static_assert(sizeof(SkyViewParams) == 224, "SkyView constants must match HLSL");
+static_assert(sizeof(AerialPerspectiveSamplingParams) == 16, "Aerial perspective sampling constants must match HLSL");
+static_assert(sizeof(AerialPerspectiveLight) == 32, "Aerial perspective light constants must match HLSL");
+static_assert(sizeof(AerialPerspectiveCommonParams) == 192, "Shared aerial perspective constants must match HLSL");
+static_assert(offsetof(AerialPerspectiveCommonParams, lights) == 128, "AP light array offset must match both the cbuffer and ByteAddressBuffer layouts");
+static_assert(sizeof(AerialPerspectiveLUTParams) == 16, "Aerial perspective LUT settings must occupy one register");
+static_assert(sizeof(AerialPerspectiveParams) == 256, "Aerial perspective LUT constants must fit one 256-byte allocation");
+static_assert(sizeof(AerialPerspectiveRayMarchingParams) == 224, "Ray marching table stride must match HLSL");
+static_assert(sizeof(AtmosphereDiskLight) == 32, "Sky disk light array stride must match HLSL");
+static_assert(sizeof(SkyRenderParams) == 256, "Sky drawing constants must fit one 256-byte allocation");
 #endif
 
 #endif

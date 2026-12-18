@@ -66,6 +66,12 @@ struct VFogTemporalParams {
     uint noiseFrameIndex;
 };
 
+struct FogCompositeParams {
+    uint sourceTextureIndex;
+    uint integratedTextureIndex;
+    uint flags;                     // 전체 화면 합성에 사용할 ShaderCameraSurfaceFogMask 비트.
+};
+
 struct VFogParams {
     uint2 tileCount;
     float2 tileCountRcp;
@@ -96,6 +102,7 @@ static_assert(sizeof(HeightFogParams) == 64, "Height fog constants must match HL
 static_assert(sizeof(VFogLightingParams) == 16, "VFog lighting root constants must match HLSL");
 static_assert(offsetof(VFogLightingParams, localVolumeBoundsBufferIndex) == 12, "Local fog bounds index must use the fourth root constant");
 static_assert(sizeof(VFogTemporalParams) == 16, "VFog temporal root constants must match HLSL");
+static_assert(sizeof(FogCompositeParams) == 12, "Fog composite uses 3 root constants");
 static_assert(sizeof(VFogParams) == 48, "VFog constants must match HLSL");
 #endif
 

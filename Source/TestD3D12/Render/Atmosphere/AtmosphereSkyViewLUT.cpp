@@ -15,80 +15,67 @@
 #include "Precompiled.h"
 #include "AtmosphereSkyViewLUT.h"
 
+bool AtmosphereSkyViewLUT::LUTSettings::IsValid() const {
+    return width >= 2 && height >= 4 && (height & 1u) == 0 && width <= 16384 && height <= 16384 && sampleCount > 0;
+}
+
 bool AtmosphereSkyViewLUT::LUTSettings::operator==(const LUTSettings &rhs) const {
     return width == rhs.width && height == rhs.height && sampleCount == rhs.sampleCount;
 }
 
-bool AtmosphereSkyViewLUT::ValidateSettings(const AtmosphereSettings &atmosphere, const LUTSettings &lut) {
-    return atmosphere.IsValid() && lut.width >= 2 && lut.height >= 4 && (lut.height & 1u) == 0 && lut.width <= 16384 && lut.height <= 16384 && lut.sampleCount > 0;
-}
-
-bool AtmosphereSkyViewLUT::ValidateView(const AtmosphereSettings &atmosphere, float viewRadius, float lightZenithCosine) {
-    return viewRadius >= atmosphere.groundRadius && lightZenithCosine >= -1.0f && lightZenithCosine <= 1.0f;
-}
-
-bool AtmosphereSkyViewLUT::SetSettings(const AtmosphereSettings &atmosphere, const LUTSettings &lut) {
-    if (hasSettings && atmosphereSettings == atmosphere && lutSettings == lut) {
+bool AtmosphereSkyViewLUT::SetSettings(const LUTSettings &newSettings) {
+    if (hasSettings && lutSettings == newSettings) {
         return true;
     }
 
-    if (!ValidateSettings(atmosphere, lut)) {
+    if (!newSettings.IsValid()) {
         return false;
     }
 
-    atmosphereSettings = atmosphere;
-    lutSettings = lut;
+    lutSettings = newSettings;
 
-    shaderParams.skyViewLUT.size = uint2(lut.width, lut.height);
-    shaderParams.skyViewLUT.sizeRcp = float2(1.0f / lut.width, 1.0f / lut.height);
-    shaderParams.skyViewLUT.texelIndexScale = float2(1.0f / (lut.width - 1), 1.0f / (lut.height / 2 - 1));
-    shaderParams.skyViewLUT.sampleCount = lut.sampleCount;
-    shaderParams.skyViewLUT.sampleCountRcp = 1.0f / lut.sampleCount;
-    shaderParams.mieBaseScatteringCoeff = float3(atmosphere.mieBaseScatteringCoeff);
-    shaderParams.miePhaseG = atmosphere.miePhaseG;
-    shaderParams.groundAlbedo = float3(atmosphere.groundAlbedo);
+    shaderParams.skyViewLUT.size = uint2(newSettings.width, newSettings.height);
+    shaderParams.skyViewLUT.sizeRcp = float2(1.0f / newSettings.width, 1.0f / newSettings.height);
+    shaderParams.skyViewLUT.texelIndexScale = float2(1.0f / (newSettings.width - 1), 1.0f / (newSettings.height / 2 - 1));
+    shaderParams.skyViewLUT.sampleCount = newSettings.sampleCount;
+    shaderParams.skyViewLUT.sampleCountRcp = 1.0f / newSettings.sampleCount;
 
     hasSettings = true;
     dirty = true;
-
-    UpdateViewParams();
-
     return true;
 }
 
 bool AtmosphereSkyViewLUT::SetView(float viewRadius, float lightZenithCosine) {
-    if (!hasSettings || !ValidateView(atmosphereSettings, viewRadius, lightZenithCosine)) {
+    // 관측점이 지표면 위에 있는지는 생성 시 현재 프레임의 지표면 반지름으로 검사한다.
+    if (!hasSettings || !(viewRadius > 0.0f && lightZenithCosine >= -1.0f && lightZenithCosine <= 1.0f)) {
         return false;
     }
 
-    if (hasView && this->viewRadius == viewRadius && this->lightZenithCosine == lightZenithCosine) {
+    if (hasView && this->viewRadius == viewRadius && shaderParams.lightZenithCosine == lightZenithCosine) {
         return true;
     }
 
     this->viewRadius = viewRadius;
-    this->lightZenithCosine = lightZenithCosine;
+    shaderParams.lightZenithCosine = lightZenithCosine;
+    shaderParams.lightZenithSine = BE1::Math::Sqrt(BE1::Max(1.0f - lightZenithCosine * lightZenithCosine, 0.0f));
+
     hasView = true;
     dirty = true;
-
-    UpdateViewParams();
-
     return true;
 }
 
-void AtmosphereSkyViewLUT::UpdateViewParams() {
-    if (!hasView || !ValidateView(atmosphereSettings, viewRadius, lightZenithCosine)) {
+void AtmosphereSkyViewLUT::UpdateViewParams(const AtmosphereCommonParams &atmosphere) {
+    const float groundRadius = atmosphere.groundRadius;
+    const float topRadius = atmosphere.topRadius;
+
+    if (shaderParams.viewRadius == viewRadius && shaderParams.atmosphere.groundRadius == groundRadius && shaderParams.atmosphere.topRadius == topRadius) {
         return;
     }
-
-    const float groundRadius = atmosphereSettings.groundRadius;
-    const float topRadius = atmosphereSettings.topRadius;
 
     // 행성 중심에서 적분 시작점까지의 거리
     const float startRadius = BE1::Min(viewRadius, topRadius);
 
     shaderParams.viewRadius = viewRadius;
-    shaderParams.lightZenithCosine = lightZenithCosine;
-    shaderParams.lightZenithSine = BE1::Math::Sqrt(BE1::Max(1.0f - shaderParams.lightZenithCosine * shaderParams.lightZenithCosine, 0.0f));
     shaderParams.horizonCosine = -BE1::Math::Sqrt((startRadius - groundRadius) * (startRadius + groundRadius)) / startRadius;
     shaderParams.horizonAngle = BE1::Math::ACos(shaderParams.horizonCosine);
     shaderParams.groundAngle = BE1::Math::Pi - shaderParams.horizonAngle;
@@ -106,18 +93,6 @@ void AtmosphereSkyViewLUT::UpdateViewParams() {
     shaderParams.skyAngleRcp = 1.0f / shaderParams.skyAngle;
 }
 
-bool AtmosphereSkyViewLUT::IsReady() const {
-    return !dirty && texture;
-}
-
-RHI::Texture *AtmosphereSkyViewLUT::GetTexture() const {
-    return IsReady() ? texture : nullptr;
-}
-
-const AtmosphereSkyViewParams *AtmosphereSkyViewLUT::GetShaderParams() const {
-    return IsReady() ? &shaderParams : nullptr;
-}
-
 bool AtmosphereSkyViewLUT::EnsureResources() {
     if (texture && texture->GetWidth() == lutSettings.width && texture->GetHeight() == lutSettings.height) {
         return true;
@@ -132,6 +107,7 @@ bool AtmosphereSkyViewLUT::EnsureResources() {
     }
 
     Destroy();
+
     texture = newTexture;
     RHI::renderer->SetName(texture, "AtmosphereSkyViewLUT");
     return true;
@@ -143,6 +119,6 @@ void AtmosphereSkyViewLUT::Destroy() {
         texture = nullptr;
     }
     transmittanceGeneration = 0;
-    multipleScatteringGeneration = 0;
+    msGeneration = 0;
     dirty = true;
 }

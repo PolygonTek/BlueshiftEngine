@@ -217,7 +217,6 @@ void SceneOcean::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsWorld)
     HeightFog::Desc fogDesc;
     fogDesc.baseHeight = oceanDesc.surface.height;
     fogDesc.heightFalloff = 0.04f;
-    fogDesc.maxDistance = 12000.0f;
     fogDesc.medium.baseExtinction = 0.0006f;
     fogDesc.medium.scatteringAlbedo = float3(0.76f, 0.88f, 1.0f);
     renderWorld->AddHeightFog(fogDesc);
@@ -374,6 +373,15 @@ void SceneOcean::BuildImGuiSkyAtmosphere() {
     ImGui::SetItemTooltip("Linear RGB reflectance of the planet's Lambertian ground, from 0 to 1. Adds reflected sunlight to atmospheric multiple scattering.");
     changed |= ImGui::Checkbox("Apply to directional light", &settings.applyToDirectionalLight);
     ImGui::SetItemTooltip("Applies atmospheric attenuation to sunlight and moonlight on ocean and mesh surfaces, height fog, and local fog volumes.");
+    changed |= ImGui::Checkbox("Aerial Perspective", &settings.aerialPerspective);
+    ImGui::SetItemTooltip("Applies atmospheric scattering and extinction between the camera and ocean or mesh surfaces.");
+    ImGui::BeginDisabled(!settings.enabled || !settings.aerialPerspective);
+    ImGui::SetNextItemWidth(fontSize * 12.0f);
+    changed |= ImGui::SliderFloat("AP Start Distance", &settings.apStartDistance, 0.0f, 10000.0f, "%.1f m", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
+    ImGui::SetItemTooltip("Distance from the camera where atmospheric scattering and extinction start. 0 m starts at the camera.");
+    changed |= slider("AP Optical Depth Scale", settings.apOpticalDepthScale, 0.0f, 3.0f, "%.2f x",
+        "Higher values make distant surfaces look hazier. 1x uses the unscaled optical depth. 0x disables aerial perspective.");
+    ImGui::EndDisabled();
     changed |= ImGui::Checkbox("Sun disk", &settings.drawSunDisk);
     changed |= slider("Sun disk angular radius", settings.sunDiskAngularRadius, 0.05f, 2.0f, "%.3f deg",
         "Apparent radius of the sun. A larger disk has lower surface brightness at the same illuminance.", toDegrees);

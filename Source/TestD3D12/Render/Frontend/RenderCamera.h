@@ -26,6 +26,7 @@
 #include "Render/PostProcess/BloomResources.h"
 #include "Render/VolumetricFog/VolumetricFogResources.h"
 #include "Render/Atmosphere/AtmosphereSkyViewLUT.h"
+#include "Render/Atmosphere/AtmosphereAerialPerspectiveLUT.h"
 
 class RenderWorld;
 class Texture;
@@ -210,6 +211,8 @@ public:
 
     const SharedPtr<AtmosphereSkyViewLUT> &EnsureAtmosphereSkyViewLUT(uint32_t atmosphereLightIndex);
     const SharedPtr<AtmosphereSkyViewLUT> &GetAtmosphereSkyViewLUT(uint32_t atmosphereLightIndex = AtmosphereSunIndex) const { assert(atmosphereLightIndex < AtmosphereMaxLights); return atmosphereSkyViewLUT[atmosphereLightIndex]; }
+    const SharedPtr<AtmosphereAerialPerspectiveLUT> &EnsureAtmosphereAerialPerspectiveLUT();
+    const SharedPtr<AtmosphereAerialPerspectiveLUT> &GetAtmosphereAerialPerspectiveLUT() const { return atmosphereAerialPerspectiveLUT; }
 
     ShadowAtlas &                   GetShadowAtlas() { return shadowAtlas; }
     const ShadowAtlas &             GetShadowAtlas() const { return shadowAtlas; }
@@ -389,6 +392,7 @@ private:
     VFogHistoryState                volumetricFogHistory;
 
     SharedPtr<AtmosphereSkyViewLUT> atmosphereSkyViewLUT[AtmosphereMaxLights];
+    SharedPtr<AtmosphereAerialPerspectiveLUT> atmosphereAerialPerspectiveLUT;
 
     HiZResources                    hiZResources;
     BloomResources                  bloomResources;

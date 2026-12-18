@@ -102,6 +102,12 @@ set(SRC_FILES
     Render/Animation/SkeletonManager.cpp
     Render/Atmosphere/AtmosphereSettings.h
     Render/Atmosphere/AtmosphereSettings.cpp
+    Render/Atmosphere/AtmosphereAerialPerspective.h
+    Render/Atmosphere/AtmosphereAerialPerspective.cpp
+    Render/Atmosphere/AtmosphereAerialPerspectiveLUT.h
+    Render/Atmosphere/AtmosphereAerialPerspectiveLUT.cpp
+    Render/Atmosphere/AtmosphereAerialPerspectiveLUTGenerator.h
+    Render/Atmosphere/AtmosphereAerialPerspectiveLUTGenerator.cpp
     Render/Atmosphere/AtmosphereMultipleScatteringLUT.h
     Render/Atmosphere/AtmosphereMultipleScatteringLUT.cpp
     Render/Atmosphere/AtmosphereMultipleScatteringLUTGenerator.h
@@ -186,6 +192,8 @@ set(SRC_FILES
     Render/ScreenSpace/SSRSceneColorHistoryResources.h
     Render/ScreenSpace/SSRSceneColorHistoryResources.cpp
     Render/ShaderData/ShaderPacking.h
+    Render/ShaderData/ShaderAPRayMarchingParamsTable.h
+    Render/ShaderData/ShaderAPRayMarchingParamsTable.cpp
     Render/ShaderData/ShaderMaterialTable.h
     Render/ShaderData/ShaderMaterialTable.cpp
     Render/ShaderData/ShaderLightTable.h

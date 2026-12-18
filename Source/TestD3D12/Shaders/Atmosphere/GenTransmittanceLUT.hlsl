@@ -5,7 +5,7 @@
     "RootConstants(num32BitConstants=28, b0)"
 
 cbuffer AtmosphereTransmittanceCB : register(b0) {
-    AtmosphereTransmittanceParams transmittanceParams;
+    TransmittanceParams transmittanceParams;
 }
 
 RWTexture2D<float4> outputTransmittance : register(u0);

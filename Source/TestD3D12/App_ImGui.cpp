@@ -459,9 +459,10 @@ static void DrawImGuiAtmospherePreview(const FrameAtmosphereSky &sky, const Atmo
     }
 }
 
-void App::BuildImGuiAtmosphereLUTs() {
+void App::BuildImGuiSkyAtmosphere() {
     const RenderFrame *frame = mainRenderContext->GetCurrentFrontendFrame();
-    const AtmosphereLUTSettings &settings = frame->GetRenderFrameSettings().atmosphereLUTSettings;
+    const RenderFrameSettings &frameSettings = frame->GetRenderFrameSettings();
+    const AtmosphereLUTSettings &settings = frameSettings.atmosphereLUTSettings;
     const float itemWidth = ImGui::GetFontSize() * 12.0f;
 
     struct Resolution { uint32_t width, height; };
@@ -533,6 +534,92 @@ void App::BuildImGuiAtmosphereLUTs() {
         }
         ImGui::TreePop();
     }
+
+    ImGui::SeparatorText("Aerial Perspective");
+    ImGui::PushItemWidth(itemWidth);
+    int apMode = static_cast<int>(frameSettings.aerialPerspectiveMode);
+    if (ImGui::Combo("AP mode", &apMode, "Auto\0LUT\0Ray Marching\0")) {
+        r_atmosphereAerialPerspectiveMode.Set(apMode);
+    }
+    ImGui::SetItemTooltip("Auto uses the LUT inside the atmosphere and switches to per-pixel ray marching above it. Enable Aerial Perspective in Scene > Sky Atmosphere.");
+
+    // 하늘 배경을 그리지 않는 카메라도 표면에 AP 를 적용할 수 있다. 마지막 3D 뷰의 선택 결과를 표시한다.
+    AerialPerspectivePath apPath = AerialPerspectivePath::None;
+    float apStartDistance = 0.0f;
+    for (uint32_t i = frame->NumFrameCameras(); i > 0; --i) {
+        const FrameCamera &camera = frame->GetFrameCameras()[i - 1];
+        if (!camera.is2D) {
+            apPath = camera.atmosphereSky.apPath;
+            apStartDistance = camera.atmosphereSky.apStartDistance;
+            break;
+        }
+    }
+    ImGui::TextDisabled("%s", apPath == AerialPerspectivePath::LUT ? "This view uses the AP LUT." :
+        apPath == AerialPerspectivePath::RayMarching ? "This view uses ray marching." : "AP is inactive in this view.");
+
+    ImGui::BeginDisabled(apMode == static_cast<int>(AerialPerspectiveMode::RayMarching));
+    const auto &apLUT = settings.aerialPerspective;
+    // 크기를 드래그할 때마다 3D 텍스처를 재생성하지 않도록 편집이 끝나면 반영한다.
+    const auto lutDimension = [](const char *label, uint32_t current, BE1::TRangedCVar<int> &cvar) {
+        ImGuiStorage *storage = ImGui::GetStateStorage();
+        const ImGuiID id = ImGui::GetID(label);
+        const int pending = storage->GetInt(id);
+        int value = pending ? pending : static_cast<int>(current);
+        ImGui::SliderInt(label, &value, cvar.GetMinValue(), cvar.GetMaxValue(), "%d", ImGuiSliderFlags_AlwaysClamp);
+        if (ImGui::IsItemDeactivatedAfterEdit()) {
+            cvar.Set(value);
+        }
+        const int next = ImGui::IsItemActive() ? value : 0;
+        if (next != pending) {
+            storage->SetInt(id, next);
+        }
+    };
+    lutDimension("LUT width", apLUT.width, r_atmosphereAerialPerspectiveLUTWidth);
+    lutDimension("LUT height", apLUT.height, r_atmosphereAerialPerspectiveLUTHeight);
+    lutDimension("LUT slice count", apLUT.sliceCount, r_atmosphereAerialPerspectiveLUTSliceCount);
+    ImGui::SetItemTooltip("Number of depth intervals. The 3D texture stores one extra slice at the AP start distance.");
+
+    float maxDistance = apLUT.maxDistance;
+    if (ImGui::SliderFloat("LUT max distance", &maxDistance,
+        r_atmosphereAerialPerspectiveLUTMaxDistance.GetMinValue(), r_atmosphereAerialPerspectiveLUTMaxDistance.GetMaxValue(),
+        "%.2f km", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic)) {
+        r_atmosphereAerialPerspectiveLUTMaxDistance.Set(maxDistance);
+    }
+    ImGui::SetItemTooltip("Distance from the camera to the last LUT slice. A shorter range gives finer detail near the camera.");
+    if (apPath != AerialPerspectivePath::RayMarching && apStartDistance >= BE1::KmToUnit(maxDistance)) {
+        ImGui::TextColored(ImGuiWarningTextColor, "LUT max distance must exceed the AP start distance (%.3f km).", BE1::UnitToKm(apStartDistance));
+    }
+
+    int samplesPerSlice = static_cast<int>(apLUT.samplesPerSlice);
+    if (ImGui::SliderInt("LUT samples per slice", &samplesPerSlice,
+        r_atmosphereAerialPerspectiveLUTSamplesPerSlice.GetMinValue(), r_atmosphereAerialPerspectiveLUTSamplesPerSlice.GetMaxValue(),
+        "%d", ImGuiSliderFlags_AlwaysClamp)) {
+        r_atmosphereAerialPerspectiveLUTSamplesPerSlice.Set(samplesPerSlice);
+    }
+    ImGui::SetItemTooltip("Each successive slice adds this many integration samples along the ray.");
+    ImGui::EndDisabled();
+
+    ImGui::BeginDisabled(apMode == static_cast<int>(AerialPerspectiveMode::LUT));
+    const auto &rayMarching = frameSettings.aerialPerspectiveRayMarchingSettings;
+    int minSamples = static_cast<int>(rayMarching.sampleCountMin);
+    int maxSamples = static_cast<int>(rayMarching.sampleCountMax);
+    if (ImGui::DragIntRange2("Ray marching samples", &minSamples, &maxSamples, 0.25f,
+        r_atmosphereAerialPerspectiveRayMarchingSampleCountMin.GetMinValue(), r_atmosphereAerialPerspectiveRayMarchingSampleCountMax.GetMaxValue(),
+        "Min %d", "Max %d", ImGuiSliderFlags_AlwaysClamp)) {
+        r_atmosphereAerialPerspectiveRayMarchingSampleCountMin.Set(minSamples);
+        r_atmosphereAerialPerspectiveRayMarchingSampleCountMax.Set(maxSamples);
+    }
+    ImGui::SetItemTooltip("Longer paths through the atmosphere use more samples. Set both values equal for a fixed sample count.");
+
+    float distance = rayMarching.distanceToSampleCountMax;
+    if (ImGui::SliderFloat("Max samples at", &distance,
+        r_atmosphereAerialPerspectiveRayMarchingDistanceToSampleCountMax.GetMinValue(), r_atmosphereAerialPerspectiveRayMarchingDistanceToSampleCountMax.GetMaxValue(),
+        "%.2f km", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic)) {
+        r_atmosphereAerialPerspectiveRayMarchingDistanceToSampleCountMax.Set(distance);
+    }
+    ImGui::SetItemTooltip("Only the path inside the atmosphere after AP Start Distance counts. Longer rays keep using the maximum sample count.");
+    ImGui::EndDisabled();
+    ImGui::PopItemWidth();
 }
 
 void App::BuildImGuiShadowAtlasPreview() {
@@ -785,9 +872,7 @@ void App::BuildImGuiTextureViewer() {
     TextureFlagsToText(texture->flags, flagsText, sizeof(flagsText));
     ImGui::TextUnformatted("Flags:");
     ImGui::SameLine();
-    ImGui::PushTextWrapPos(0.0f);
     ImGui::TextUnformatted(flagsText);
-    ImGui::PopTextWrapPos();
 
     if (hasViewInfo) {
         ImGui::Text("View ID: %u", viewInfo.viewID.value);
@@ -831,8 +916,12 @@ void App::BuildImGuiOverlay() {
     };
     bool hiZDebugPreviewOpen = false;
 
-    ImGui::SetNextWindowSizeConstraints(ImVec2(fontSize * 29.0f, fontSize * 8.0f), ImVec2(FLT_MAX, FLT_MAX));
-    ImGui::Begin("Blueshift Renderer Demo", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
+    const float panelWidth = fontSize * 29.0f;
+    ImGui::SetNextWindowSizeConstraints(ImVec2(panelWidth, fontSize * 8.0f), ImVec2(panelWidth, FLT_MAX));
+    ImGui::Begin("Blueshift Renderer Demo", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_HorizontalScrollbar);
+
+    // 한 줄짜리 위젯 때문에 가로 스크롤이 생겨도 일반 텍스트는 패널의 표시 폭에 맞춰 줄바꿈한다.
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x);
 
     if (ImGui::BeginTabBar("Tabs")) {
         if (ImGui::BeginTabItem("Scene")) {
@@ -1076,8 +1165,8 @@ void App::BuildImGuiOverlay() {
                 }
             }
 
-            if (roundedCollapsingHeader("Sky Atmosphere LUTs##SkyAtmosphereLUTsHeader")) {
-                BuildImGuiAtmosphereLUTs();
+            if (roundedCollapsingHeader("Sky Atmosphere##SkyAtmosphereHeader")) {
+                BuildImGuiSkyAtmosphere();
             }
 
             const bool hiZHeaderOpen = roundedCollapsingHeader("Hi-Z##HiZHeader");
@@ -1714,7 +1803,7 @@ void App::BuildImGuiOverlay() {
                     r_vfogDebug.Set(vfogDebug);
                 }
                 if (vfogDebug == 1) {
-                    ImGui::SetItemTooltip("Optical depth = -ln(T), accumulated to the visible surface or fog end depth, whichever is closer.\nSky uses the fog end depth.");
+                    ImGui::SetItemTooltip("Optical depth = -ln(T) includes fog and aerial perspective up to the opaque surface, each within its own range.\nSky includes fog only.");
                     ImGui::TextDisabled("Optical depth: 0 (blue) - 3+ (red)");
                 }
 
@@ -2255,6 +2344,7 @@ void App::BuildImGuiOverlay() {
         ImGui::EndTabBar();
     }
 
+    ImGui::PopTextWrapPos();
     ImGui::End();
 
     if (r_hiZDebugPreview.Get() != hiZDebugPreviewOpen) {

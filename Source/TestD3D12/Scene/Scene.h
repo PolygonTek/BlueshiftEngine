@@ -18,6 +18,7 @@ class RenderWorld;
 
 namespace BE1 {
     class PhysicsWorld;
+    class Vec3;
 }
 
 class Scene {
@@ -32,6 +33,9 @@ public:
 
                                 /// 전체 physics step 이후 frame 당 한 번 호출된다.
     virtual void                Update(uint64_t elapsedUsec) = 0;
+
+                                /// 무한 원근 투영에서도 장면 컬링에는 유한한 원거리가 필요하다.
+    virtual float               GetMinCameraFarDistance(const BE1::Vec3 &) const { return 0.0f; }
 
 #ifdef ENABLE_IMGUI
     virtual void                BuildImGui() = 0;

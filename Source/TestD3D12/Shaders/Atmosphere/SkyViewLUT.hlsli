@@ -13,7 +13,7 @@
 // U 는 천체와 같은 방위각에서 반대 방위각으로 갈수록 증가한다.
 // V 는 천정(대기 밖에서는 대기 외곽선)에서 지평선을 거쳐 행성 중심 방향으로 갈수록 증가한다.
 // hitsGround 가 false 면 V 의 위쪽 절반, true 면 아래쪽 절반을 사용한다.
-float SkyViewLUTCoordV(AtmosphereSkyRenderParams params, float mu, bool hitsGround) {
+float SkyViewLUTCoordV(SkyRenderParams params, float mu, bool hitsGround) {
     const float alpha = acos(clamp(mu, -1.0f, 1.0f));
     // 수평 방향을 기준으로 바깥쪽 반구만 압축한다. 대기 경계에서 이 구간의 폭은 0 이 된다.
     const float skyAlpha = min(alpha, HALF_PI) * params.outwardAngleScale + max(alpha - HALF_PI, 0.0f);
@@ -36,7 +36,7 @@ float SkyViewLUTCoordV(AtmosphereSkyRenderParams params, float mu, bool hitsGrou
 
 // 비선형 매핑의 texel x, y 정수 좌표를 mu, cosPhi 로 변환한다.
 // 지평선 양쪽의 적분 끝점은 hitsGround 로 구분한다.
-float2 SkyViewLUTMuCosPhi(AtmosphereSkyViewParams params, uint2 texelCoord, out bool hitsGround) {
+float2 SkyViewLUTMuCosPhi(SkyViewParams params, uint2 texelCoord, out bool hitsGround) {
     const uint halfHeight = params.skyViewLUT.size.y / 2;
     hitsGround = texelCoord.y >= halfHeight;
     const uint indexY = hitsGround ? texelCoord.y - halfHeight : texelCoord.y;
@@ -60,7 +60,7 @@ float2 SkyViewLUTMuCosPhi(AtmosphereSkyViewParams params, uint2 texelCoord, out 
 }
 
 // 같은 관측점에서 두 천체의 V 좌표는 같고, U 는 각 천체와의 방위각 차이로 결정된다.
-float3 SampleSkyViewLuminance(Texture2D<float4> skyViewLUT, SamplerState linearClamp, AtmosphereSkyRenderParams params, AtmosphereDiskLight disk, float3 viewHorizontal, float v) {
+float3 SampleSkyViewLuminance(Texture2D<float4> skyViewLUT, SamplerState linearClamp, SkyRenderParams params, AtmosphereDiskLight disk, float3 viewHorizontal, float v) {
     const float mu_s = clamp(dot(params.planetUp, disk.direction), -1.0f, 1.0f);
     const float3 lightHorizontal = disk.direction - mu_s * params.planetUp;
     const float lengthProduct2 = dot(viewHorizontal, viewHorizontal) * dot(lightHorizontal, lightHorizontal);

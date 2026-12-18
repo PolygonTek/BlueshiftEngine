@@ -89,6 +89,9 @@ void RenderSystem::Init(void *mainWindowHandle) {
     atmosphereSkyViewLUTGenerator.Init();
     atmosphereSkyViewLUTGenerator.TrackBootstrapPipelines(shaderPipelineBootstrap);
 
+    atmosphereAerialPerspectiveLUTGenerator.Init();
+    atmosphereAerialPerspectiveLUTGenerator.TrackBootstrapPipelines(shaderPipelineBootstrap);
+
     atmosphereSkyRenderer.Init();
     atmosphereSkyRenderer.TrackBootstrapPipelines(shaderPipelineBootstrap);
 
@@ -198,6 +201,7 @@ void RenderSystem::Shutdown() {
     gpuSphericalHarmonics.Shutdown();
 
     atmosphereSkyRenderer.Shutdown();
+    atmosphereAerialPerspectiveLUTGenerator.Shutdown();
     atmosphereSkyViewLUTGenerator.Shutdown();
     atmosphereMultipleScatteringLUTGenerator.Shutdown();
     atmosphereTransmittanceLUTGenerator.Shutdown();

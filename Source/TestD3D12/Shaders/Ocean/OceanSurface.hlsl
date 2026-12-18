@@ -256,12 +256,9 @@ OceanMainPSOutput PSMain(PSInput input, bool isFrontFace : SV_IsFrontFace) {
     OceanMainPSOutput result;
     result.color = float4(max(color, 0.0f), 1.0f);
 
-    // 굴절 snapshot/SSR 은 fog 적용 전 radiance 를 사용한다. 물 내부 흡수와
-    // 반사/거품 합성을 마친 뒤 카메라에서 수면까지의 fog 를 한 번만 적용한다.
-    [branch]
-    if ((cameraConstants.flags & (ShaderCameraFlagUseHeightFog | ShaderCameraFlagUseVFog)) != 0u) {
-        result.color.rgb = FogApplyToOpaqueSurface(result.color.rgb, input.position.xyz);
-    }
+    // 굴절 snapshot/SSR 은 안개와 AP 적용 전 radiance 를 사용한다. 물 내부 흡수와
+    // 반사/거품 합성을 마친 뒤 카메라에서 수면까지의 안개와 AP 를 한 번만 적용한다.
+    result.color.rgb = FogApplyToOpaqueSurface(result.color.rgb, input.position.xyz);
 
 #ifdef OUTPUT_VELOCITY
     // 굴절에도 표면 velocity 를 유지해 jitter 를 누적한다. 이전 굴절 UV 는 없으므로

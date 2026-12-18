@@ -24,6 +24,7 @@
 #include "Atmosphere/AtmosphereTransmittanceLUTGenerator.h"
 #include "Atmosphere/AtmosphereMultipleScatteringLUTGenerator.h"
 #include "Atmosphere/AtmosphereSkyViewLUTGenerator.h"
+#include "Atmosphere/AtmosphereAerialPerspectiveLUTGenerator.h"
 #include "Atmosphere/AtmosphereSkyRenderer.h"
 #include "ScreenSpace/HiZ.h"
 #include "ScreenSpace/ScreenSpaceAO.h"
@@ -151,6 +152,9 @@ public:
     AtmosphereSkyViewLUTGenerator & GetAtmosphereSkyViewLUTGenerator() { return atmosphereSkyViewLUTGenerator; }
     const AtmosphereSkyViewLUTGenerator &GetAtmosphereSkyViewLUTGenerator() const { return atmosphereSkyViewLUTGenerator; }
 
+    AtmosphereAerialPerspectiveLUTGenerator &GetAtmosphereAerialPerspectiveLUTGenerator() { return atmosphereAerialPerspectiveLUTGenerator; }
+    const AtmosphereAerialPerspectiveLUTGenerator &GetAtmosphereAerialPerspectiveLUTGenerator() const { return atmosphereAerialPerspectiveLUTGenerator; }
+
     AtmosphereSkyRenderer &         GetAtmosphereSkyRenderer() { return atmosphereSkyRenderer; }
 
     GpuFFT &                        GetGpuFFT() { return gpuFFT; }
@@ -267,6 +271,7 @@ private:
     AtmosphereTransmittanceLUTGenerator atmosphereTransmittanceLUTGenerator;
     AtmosphereMultipleScatteringLUTGenerator atmosphereMultipleScatteringLUTGenerator;
     AtmosphereSkyViewLUTGenerator   atmosphereSkyViewLUTGenerator;
+    AtmosphereAerialPerspectiveLUTGenerator atmosphereAerialPerspectiveLUTGenerator;
     AtmosphereSkyRenderer           atmosphereSkyRenderer;
 
     BE1::Image                      colorGradingLUTImage;

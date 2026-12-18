@@ -15,6 +15,7 @@
 #pragma once
 
 #include "Math/Matrix3.h"
+#include "Render/Atmosphere/AtmosphereSettings.h"
 #include "Render/Atmosphere/AtmosphereTransmittanceLUT.h"
 #include "Render/Atmosphere/AtmosphereMultipleScatteringLUT.h"
 
@@ -31,6 +32,9 @@ public:
         BE1::Vec3                           planetCenter;                       ///< 행성 중심의 월드 위치.
         bool                                sunMultipleScattering = true;       ///< 태양의 SkyView 에 다중 산란을 포함한다.
         bool                                applyToDirectionalLight = true;     ///< surface 와 fog 의 천체 광원에 대기 투과율을 적용한다.
+        bool                                aerialPerspective = true;           ///< 카메라에서 표면까지의 대기 산란과 감쇠를 적용한다.
+        float                               apStartDistance = 0.0f;             ///< 카메라에서 AP 적분을 시작하는 지점까지의 광선 거리 (m).
+        float                               apOpticalDepthScale = 1.0f;         ///< AP 적분에 사용하는 광학적 거리 배율. 0 이면 AP 를 생략한다.
 
         float                               sunDiskAngularRadius = 0.004675f;   ///< 관측점에서 본 태양 원반의 각반경 (rad).
         float                               sunDiskExposureEV = 0.0f;           ///< 태양 원반 휘도의 EV 보정. +1 EV 는 휘도 2배.
@@ -50,6 +54,7 @@ public:
         bool                                operator==(const Desc &rhs) const;
 
         bool                                HasSameScatteringSettings(const Desc &rhs) const;
+        bool                                HasSameAerialPerspectiveSettings(const Desc &rhs) const;
         bool                                HasSameSunDiskSettings(const Desc &rhs) const;
         bool                                HasSameMoonDiskSettings(const Desc &rhs) const;
         bool                                HasSameNightSkySettings(const Desc &rhs) const;
@@ -57,7 +62,7 @@ public:
 
     const Desc &                            GetDesc() const { return desc; }
 
-    uint64_t                                GetRevision() const { return revision; }
+    uint64_t                                GetTransmittanceRevision() const { return transmittanceRevision; }
 
     const SharedPtr<AtmosphereTransmittanceLUT> &GetTransmittanceLUT() const { return transmittanceLUT; }
     const SharedPtr<AtmosphereMultipleScatteringLUT> &GetMultipleScatteringLUT() const { return multipleScatteringLUT; }
@@ -79,12 +84,11 @@ private:
     static void                             ComputeDiskParams(float angularRadius, float exposureEV, DiskParams &out);
 
     bool                                    Update(const Desc &desc);
-    void                                    AdvanceRevision();
 
     Desc                                    desc;
     DiskParams                              diskParams[AtmosphereMaxLights] = {};
     NightSkyParams                          nightSkyParams;
-    uint64_t                                revision = 0;   // 등록/갱신될 때마다 증가하는 버전.
+    uint64_t                                transmittanceRevision = 0;  // 최초 등록 시와 투과율에 영향을 주는 대기 설정 변경 시 갱신된다.
     SharedPtr<AtmosphereTransmittanceLUT>   transmittanceLUT;
     SharedPtr<AtmosphereMultipleScatteringLUT> multipleScatteringLUT;
 };

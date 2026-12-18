@@ -6,7 +6,7 @@
 
 // worldPos 에서 광원 방향으로 광선이 대기를 통과할 때의 대기 투과율을 계산한다.
 float3 GetAtmosphericLightTransmittance(float3 worldPos, float3 lightDir) {
-    const AtmosphereLightParams params = cameraConstants.atmosphereLight;
+    const LightTransmittanceParams params = cameraConstants.atmosphereLightTransmittance;
     [branch]
     if (params.transmittanceLutTextureIndex == 0u) {
         return 1.0f;
