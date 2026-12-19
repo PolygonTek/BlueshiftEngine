@@ -264,10 +264,10 @@ RenderFrameSettings CaptureRenderFrameSettings() {
     settings.atmosphereLUTSettings.aerialPerspective.maxDistance = r_atmosphereAerialPerspectiveLUTMaxDistance.Get();
     settings.atmosphereLUTSettings.aerialPerspective.samplesPerSlice = static_cast<uint32_t>(r_atmosphereAerialPerspectiveLUTSamplesPerSlice.Get());
 
-    settings.aerialPerspectiveMode = static_cast<AerialPerspectiveMode>(r_atmosphereAerialPerspectiveMode.Get());
-    settings.aerialPerspectiveRayMarchingSettings.sampleCountMin = static_cast<uint32_t>(r_atmosphereAerialPerspectiveRayMarchingSampleCountMin.Get());
-    settings.aerialPerspectiveRayMarchingSettings.sampleCountMax = BE1::Max(settings.aerialPerspectiveRayMarchingSettings.sampleCountMin, static_cast<uint32_t>(r_atmosphereAerialPerspectiveRayMarchingSampleCountMax.Get()));
-    settings.aerialPerspectiveRayMarchingSettings.distanceToSampleCountMax = r_atmosphereAerialPerspectiveRayMarchingDistanceToSampleCountMax.Get();
+    settings.apMode = static_cast<AerialPerspectiveMode>(r_atmosphereAerialPerspectiveMode.Get());
+    settings.apRayMarchingSettings.sampleCountMin = static_cast<uint32_t>(r_atmosphereAerialPerspectiveRayMarchingSampleCountMin.Get());
+    settings.apRayMarchingSettings.sampleCountMax = BE1::Max(settings.apRayMarchingSettings.sampleCountMin, static_cast<uint32_t>(r_atmosphereAerialPerspectiveRayMarchingSampleCountMax.Get()));
+    settings.apRayMarchingSettings.distanceToSampleCountMax = r_atmosphereAerialPerspectiveRayMarchingDistanceToSampleCountMax.Get();
 
     settings.fogNearDepth = r_fogNearDepth.Get();
     settings.fogAnisotropy = r_fogAnisotropy.Get();

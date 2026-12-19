@@ -25,8 +25,8 @@ MultipleScatteringIntegrals IntegrateMultipleScatteringDirection(MultipleScatter
     const float mu = direction.z;
     const float nu = clamp(direction.x * sqrt(max(1.0f - mu_s * mu_s, 0.0f)) + mu * mu_s, -1.0f, 1.0f);
     const float rMuS = r * mu_s;
-    const bool hitsGround = AtmosphereRayIntersectsGround(atmosphere, r, mu);
-    const float D = hitsGround ? AtmosphereDistanceToGround(atmosphere, r, mu) : AtmosphereDistanceToTop(atmosphere, r, mu);
+    const bool hitsGround = AtmosphereRayIntersectsGround(atmosphere.groundRadius, r, mu);
+    const float D = hitsGround ? AtmosphereDistanceToGround(atmosphere.groundRadius, r, mu) : AtmosphereDistanceToTop(atmosphere.topRadius, r, mu);
     const float stepLength = D * params.lut.sampleCountRcp;
 
     MultipleScatteringIntegrals result;
@@ -39,7 +39,7 @@ MultipleScatteringIntegrals IntegrateMultipleScatteringDirection(MultipleScatter
         [loop]
         for (uint i = 0; i < params.lut.sampleCount; ++i) {
             const float a = (float(i) + 0.5f) * stepLength;
-            const float h = AtmosphereAltitudeAlongRay(atmosphere, r, mu, a);
+            const float h = AtmosphereAltitudeAlongRay(atmosphere.groundRadius, r, mu, a);
             const AtmosphereMedium medium = AtmosphereSampleMedium(atmosphere, params.mieBaseScatteringCoeff, h);
             const AtmosphereSegmentFactors segment = AtmosphereComputeSegmentFactors(medium.extinction, stepLength);
             const float sampleRadius = min(atmosphere.groundRadius + h, atmosphere.topRadius);

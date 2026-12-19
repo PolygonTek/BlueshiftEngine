@@ -75,11 +75,11 @@ struct MultipleScatteringParams {
 
 // 광원 방향의 대기 투과율 조회에 필요한 상수.
 struct LightTransmittanceParams {
-    float3 planetCenter;                // 월드 좌표.
-    float kmPerUnit;                    // 월드 단위 하나에 해당하는 km.
-    float groundRadius;                 // 대기 계산의 거리는 km 단위.
-    float topRadius;
-    float topHorizonDistance;
+    float3 planetCenter;                // 행성의 중심 월드 좌표.
+    float kmPerUnit;
+    float groundRadius;                 // 행성 반지름 (km)
+    float topRadius;                    // 대기 경계 반지름 (km)
+    float topHorizonDistance;           // 대기 경계에서 지평선까지의 거리 (km)
     uint transmittanceLutTextureIndex;  // 0 이면 surface/fog 광원의 대기 투과율 보정과 LUT 조회를 생략한다.
     float2 transmittanceLutSizeRcp;
     float2 padding;
@@ -195,7 +195,7 @@ struct AtmosphereDiskLight {
     float3 direction;                   // 관측점에서 광원을 향하는 월드 공간 단위 방향.
     float chordRadius;                  // 단위 구에서 원반 각반경에 대응하는 현 길이.
     float3 illuminance;                 // 대기 밖 법선 RGB 조도 (lux).
-    float luminanceScale;               // 2^diskExposureEV / (pi * sin(radius)^2). 원반을 생략하면 0.
+    float illuminanceToLuminanceScale;  // 2^diskExposureEV / (pi * sin(radius)^2). 원반을 생략하면 0.
 };
 
 // 대기 산란광과 천체 원반, 밤하늘을 합성하는 데 필요한 상수.

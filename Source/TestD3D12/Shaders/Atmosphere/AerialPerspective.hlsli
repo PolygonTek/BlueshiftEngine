@@ -33,15 +33,15 @@ AerialPerspectiveRay MakeAerialPerspectiveRay(AerialPerspectiveCommonParams comm
             endDistance = min(distanceKm - entryDistance, 2.0f * halfChord);
         }
     } else {
-        endDistance = min(distanceKm, AtmosphereDistanceToTop(common.atmosphere, r, mu));
+        endDistance = min(distanceKm, AtmosphereDistanceToTop(common.atmosphere.topRadius, r, mu));
     }
 
     // 대기 밖에서 출발한 광선은 진입점까지의 거리를 시작 거리와 끝 거리에서 한 번씩만 뺀다.
     const float startDistance = max(startDistanceKm - entryDistance, 0.0f);
 
     // 실제 표면으로 향하는 시선은 방향을 유지하고 첫 지표 교차점에서 적분을 끝낸다.
-    if (clipToGround && AtmosphereRayIntersectsGround(common.atmosphere, r, mu)) {
-        endDistance = min(endDistance, AtmosphereDistanceToGround(common.atmosphere, r, mu));
+    if (clipToGround && AtmosphereRayIntersectsGround(common.atmosphere.groundRadius, r, mu)) {
+        endDistance = min(endDistance, AtmosphereDistanceToGround(common.atmosphere.groundRadius, r, mu));
     }
 
     const AerialPerspectiveRay ray = { r, mu, entryDistance, startDistance, endDistance };

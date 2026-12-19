@@ -2149,8 +2149,8 @@ static bool HasAerialPerspectiveReceivers(const FrameCamera &camera, bool &hasOp
 static AerialPerspectivePath SelectAerialPerspectivePath(const RenderFrameSettings &settings, float viewRadius, float topRadius, float startDistance) {
     // 지구 대기 상단 반지름 (6420km) 기준 10m 의 경계 여유 (0.01km/6420km) 를 둔다.
     constexpr float topRadiusSafeRatio = 1.00000155763f;
-    if (settings.aerialPerspectiveMode == AerialPerspectiveMode::RayMarching ||
-        (settings.aerialPerspectiveMode == AerialPerspectiveMode::Auto && viewRadius >= topRadius * topRadiusSafeRatio)) {
+    if (settings.apMode == AerialPerspectiveMode::RayMarching ||
+        (settings.apMode == AerialPerspectiveMode::Auto && viewRadius >= topRadius * topRadiusSafeRatio)) {
         return AerialPerspectivePath::RayMarching;
     }
 
@@ -2250,7 +2250,7 @@ void RenderWorld::SetupFrameAtmosphereSky(RenderFrame *frame, RenderCamera *rend
 
             if (drawLightDisks) {
                 atmosphereLight.chordRadius = skyAtmosphere.diskParams[lightIndex].chordRadius;
-                atmosphereLight.luminanceScale = skyAtmosphere.diskParams[lightIndex].luminanceScale;
+                atmosphereLight.illuminanceToLuminanceScale = skyAtmosphere.diskParams[lightIndex].illuminanceToLuminanceScale;
             }
         }
     }
@@ -2470,6 +2470,7 @@ void RenderWorld::FindFrameLights(RenderFrame *frame, RenderCamera *renderCamera
 
         if (i < AtmosphereMaxLights && atmosphereEnabled && skyAtmosphere.GetDesc().applyToDirectionalLight) {
             frameSky.applyToDirectionalLight = true;
+            frameSky.atmosphereLights[i].sinAngularRadius = skyAtmosphere.diskParams[i].sinAngularRadius;
         }
     }
 }

@@ -24,7 +24,7 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
     const float2 rMu = TransmittanceLUTRMu(atmosphere, transmittanceParams.lut, texelCoord);
 
     // r, mu 로 대기 바깥 경계까지의 거리를 구한다.
-    const float distance = AtmosphereDistanceToTop(atmosphere, rMu.x, rMu.y);
+    const float distance = AtmosphereDistanceToTop(atmosphere.topRadius, rMu.x, rMu.y);
 
     // 적분할 간격
     const float stepLength = distance * transmittanceParams.lut.sampleCountRcp;
@@ -37,7 +37,7 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
     [loop]
     for (uint i = 0; i < transmittanceParams.lut.sampleCount; ++i) {
         const float s = (float(i) + 0.5f) * stepLength;
-        const float h = AtmosphereAltitudeAlongRay(atmosphere, rMu.x, rMu.y, s);
+        const float h = AtmosphereAltitudeAlongRay(atmosphere.groundRadius, rMu.x, rMu.y, s);
 
         densitySum.xy += exp(-h * scaleHeightRcp);
         densitySum.z += AtmosphereOzoneDensity(atmosphere, h);

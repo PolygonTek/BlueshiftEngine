@@ -537,7 +537,7 @@ void App::BuildImGuiSkyAtmosphere() {
 
     ImGui::SeparatorText("Aerial Perspective");
     ImGui::PushItemWidth(itemWidth);
-    int apMode = static_cast<int>(frameSettings.aerialPerspectiveMode);
+    int apMode = static_cast<int>(frameSettings.apMode);
     if (ImGui::Combo("AP mode", &apMode, "Auto\0LUT\0Ray Marching\0")) {
         r_atmosphereAerialPerspectiveMode.Set(apMode);
     }
@@ -600,7 +600,7 @@ void App::BuildImGuiSkyAtmosphere() {
     ImGui::EndDisabled();
 
     ImGui::BeginDisabled(apMode == static_cast<int>(AerialPerspectiveMode::LUT));
-    const auto &rayMarching = frameSettings.aerialPerspectiveRayMarchingSettings;
+    const auto &rayMarching = frameSettings.apRayMarchingSettings;
     int minSamples = static_cast<int>(rayMarching.sampleCountMin);
     int maxSamples = static_cast<int>(rayMarching.sampleCountMax);
     if (ImGui::DragIntRange2("Ray marching samples", &minSamples, &maxSamples, 0.25f,

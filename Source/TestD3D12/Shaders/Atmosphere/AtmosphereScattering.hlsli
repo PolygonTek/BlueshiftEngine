@@ -87,7 +87,7 @@ AtmosphereScatteringSegment SampleAtmosphereScatteringSegment(AtmosphereScatteri
     AtmosphereScatteringSegment segment;
     segment.s = ray.segmentStart + 0.3f * stepLength;
     ray.segmentStart = segmentEnd;
-    const float h = AtmosphereAltitudeAlongRay(params.atmosphere, ray.r, ray.mu, segment.s);
+    const float h = AtmosphereAltitudeAlongRay(params.atmosphere.groundRadius, ray.r, ray.mu, segment.s);
 
     // 샘플 위치의 Rayleigh, Mie 산란 계수와 Rayleigh, Mie, Ozone 을 합산한 소멸 계수를 구한다.
     segment.medium = AtmosphereSampleMedium(params.atmosphere, params.mieBaseScatteringCoeff, h);

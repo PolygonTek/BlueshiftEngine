@@ -81,8 +81,8 @@ struct RenderFrameSettings {
 
     uint32_t                    mainRTSampleCount;
     AtmosphereLUTSettings       atmosphereLUTSettings;
-    AerialPerspectiveMode       aerialPerspectiveMode = AerialPerspectiveMode::Auto;
-    AerialPerspectiveRayMarchingSettings aerialPerspectiveRayMarchingSettings;
+    AerialPerspectiveMode       apMode = AerialPerspectiveMode::Auto;
+    AerialPerspectiveRayMarchingSettings apRayMarchingSettings;
 
     float                       fogNearDepth;
     float                       fogAnisotropy;

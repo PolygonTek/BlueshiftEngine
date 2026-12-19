@@ -25,8 +25,8 @@ SkyAtmosphere::Desc::Desc() :
 bool SkyAtmosphere::Desc::IsValid() const {
     return atmosphere.IsValid() &&
         apStartDistance >= 0.0f && apOpticalDepthScale >= 0.0f &&
-        (!drawSunDisk || (sunDiskAngularRadius > 0.0f && sunDiskAngularRadius < BE1::Math::HalfPi)) &&
-        (!drawMoonDisk || (moonDiskAngularRadius > 0.0f && moonDiskAngularRadius < BE1::Math::HalfPi));
+        sunDiskAngularRadius > 0.0f && sunDiskAngularRadius < BE1::Math::HalfPi &&
+        moonDiskAngularRadius > 0.0f && moonDiskAngularRadius < BE1::Math::HalfPi;
 }
 
 bool SkyAtmosphere::Desc::operator==(const Desc &rhs) const {
@@ -61,36 +61,46 @@ bool SkyAtmosphere::Desc::HasSameNightSkySettings(const Desc &rhs) const {
 
 bool SkyAtmosphere::GetView(const BE1::Vec3 &cameraPos, float &outViewRadius, float3 &outPlanetUp) const {
     // 큰 행성 중심 좌표와 카메라 좌표를 먼저 float 로 빼면 낮은 고도의 정밀도가 손실되므로 double 을 사용한다.
-    constexpr double kmPerUnit = BE1::UnitToKm(1.0);
-    const double x = (double(cameraPos.x) - desc.planetCenter.x) * kmPerUnit;
-    const double y = (double(cameraPos.y) - desc.planetCenter.y) * kmPerUnit;
-    const double z = (double(cameraPos.z) - desc.planetCenter.z) * kmPerUnit;
-    const double r = std::sqrt(x * x + y * y + z * z);
+    const double x = double(cameraPos.x) - desc.planetCenter.x;
+    const double y = double(cameraPos.y) - desc.planetCenter.y;
+    const double z = double(cameraPos.z) - desc.planetCenter.z;
+    const double r = BE1::Math::Sqrt(x * x + y * y + z * z);
     if (r <= 0.0) {
         return false;
     }
 
     const double invR = 1.0 / r;
 
-    // groundRadius 아래에서도 하늘이 유지되도록 대기 계산용 반지름을 최소 고도 0.01 km 로 보정한다.
-    const double viewR = BE1::Max(r, double(desc.atmosphere.groundRadius) + 0.01);
+    // 카메라 위치가 groundRadius 아래라도 하늘이 유지되도록 대기 계산용 반지름을 최소 고도 0.01 km 로 보정한다.
+    const double viewR = BE1::Max(BE1::UnitToKm(r), double(desc.atmosphere.groundRadius) + 0.01);
 
     outViewRadius = float(viewR);
     outPlanetUp = float3(float(x * invR), float(y * invR), float(z * invR));
-    return outViewRadius >= desc.atmosphere.groundRadius;
+    return true;
 }
 
-void SkyAtmosphere::ComputeDiskParams(float angularRadius, float exposureEV, DiskParams &out) {
-    // 단위 구에서 원반 중심과 가장자리 사이의 현 길이.
+void SkyAtmosphere::ComputeDiskParams(float angularRadius, float exposureEV, bool drawDisk, DiskParams &out) {
+    const double sinAngularRadius = BE1::Math::Sin(static_cast<double>(angularRadius));
+    out.sinAngularRadius = static_cast<float>(sinAngularRadius);
+
+    if (!drawDisk) {
+        out.chordRadius = 0.0f;
+        out.illuminanceToLuminanceScale = 0.0f;
+        return;
+    }
+
+    // 원반 중심과 가장자리 사이를 잇는 현 길이.
     out.chordRadius = 2.0f * BE1::Math::Sin(angularRadius * 0.5f);
 
-    // 원반의 luminance L 이 균일할 때, L * cos(theta) 를 원반의 입체각에 대해 적분하면,
-    // 원반을 정면으로 향한 면의 illuminance E = \int_{disk} L cos(theta) dOmega = L * pi * sin(angularRadius)^2
-    // L = E / (pi * sin(angularRadius)^2) = E * sunLuminanceScale
-    const double sinRadius = BE1::Math::Sin(static_cast<double>(angularRadius));
-    const double luminanceScale = BE1::Math::Exp2(static_cast<double>(exposureEV)) / (BE1::Math::DoublePi * sinRadius * sinRadius);
+    // 원반에서 오는 luminance L 이 균일할 때, 원반을 정면으로 향하는 면에서의 illuminance 는
+    // E = \int_{disk} L cos(theta) dOmega = L * pi * sin(angularRadius)^2
+    // L = E / (pi * sin(angularRadius)^2) = E / projectedSolidAngle
+    const double projectedSolidAngle = BE1::Math::DoublePi * sinAngularRadius * sinAngularRadius;
 
-    out.luminanceScale = static_cast<float>(BE1::Min(luminanceScale, static_cast<double>(FLT_MAX)));
+    // illuminance 를 노출 보정된 luminance 로 변환하는 계수
+    const double illuminanceToLuminanceScale = BE1::Math::Exp2(static_cast<double>(exposureEV)) / projectedSolidAngle;
+
+    out.illuminanceToLuminanceScale = static_cast<float>(BE1::Min(illuminanceToLuminanceScale, static_cast<double>(FLT_MAX)));
 }
 
 bool SkyAtmosphere::Update(const Desc &src) {
@@ -114,19 +124,11 @@ bool SkyAtmosphere::Update(const Desc &src) {
     }
 
     if (sunDiskChanged) {
-        if (src.drawSunDisk) {
-            ComputeDiskParams(src.sunDiskAngularRadius, src.sunDiskExposureEV, diskParams[AtmosphereSunIndex]);
-        } else if (desc.drawSunDisk) {
-            diskParams[AtmosphereSunIndex] = {};
-        }
+        ComputeDiskParams(src.sunDiskAngularRadius, src.sunDiskExposureEV, src.drawSunDisk, diskParams[AtmosphereSunIndex]);
     }
 
     if (moonDiskChanged) {
-        if (src.drawMoonDisk) {
-            ComputeDiskParams(src.moonDiskAngularRadius, src.moonDiskExposureEV, diskParams[AtmosphereMoonIndex]);
-        } else if (desc.drawMoonDisk) {
-            diskParams[AtmosphereMoonIndex] = {};
-        }
+        ComputeDiskParams(src.moonDiskAngularRadius, src.moonDiskExposureEV, src.drawMoonDisk, diskParams[AtmosphereMoonIndex]);
     }
 
     if (nightSkyAxisChanged) {

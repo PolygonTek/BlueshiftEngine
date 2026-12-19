@@ -392,7 +392,8 @@ struct FrameAtmosphereLight {
     BE1::Color3                     illuminance = BE1::Color3::black;
     float                           zenithCosine = 1.0f; // 관측 위치의 up 과 광원 방향의 내적.
     float                           chordRadius = 0.0f; // 단위 구에서 원반 각반경에 대응하는 현 길이.
-    float                           luminanceScale = 0.0f;
+    float                           illuminanceToLuminanceScale = 0.0f;
+    float                           sinAngularRadius = 0.0f; // surface/fog 직사광에 적용할 원반 각반경의 사인값.
     SharedPtr<AtmosphereSkyViewLUT> skyViewLUT;
 };
 

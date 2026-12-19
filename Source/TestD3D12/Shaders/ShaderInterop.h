@@ -161,7 +161,7 @@ struct ShaderDirectionalLight {
     float3 direction;
     uint flags;
     float3 intensityRGB; // Luminance-normalized RGB times normal illuminance (lux).
-    uint atmosphereLight; // Apply planetary transmittance to Sun/Moon lights.
+    float atmosphereHorizonHalfWidth; // Sun/Moon horizon transition half-width (km), or zero to skip atmospheric attenuation.
 };
 
 #ifdef __cplusplus

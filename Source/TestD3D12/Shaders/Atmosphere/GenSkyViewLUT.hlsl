@@ -56,7 +56,7 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
     // 관측점 또는 대기 진입점에서 첫 지표면 or 대기 상단 경계까지 적분하기 위해 파라미터를 준비한다.
     const AtmosphereCommonParams atmosphere = skyViewParams.atmosphere;
     const float r = min(skyViewParams.viewRadius, atmosphere.topRadius);
-    const float D = hitsGround ? AtmosphereDistanceToGround(atmosphere, r, mu) : AtmosphereDistanceToTop(atmosphere, r, mu);
+    const float D = hitsGround ? AtmosphereDistanceToGround(atmosphere.groundRadius, r, mu) : AtmosphereDistanceToTop(atmosphere.topRadius, r, mu);
     const float rMuS = r * clamp(startLightCosine, -1.0f, 1.0f);
     nu = clamp(nu, -1.0f, 1.0f);
     const AtmosphereScatteringLight light = MakeAtmosphereScatteringLight(rMuS, nu, skyViewParams.miePhaseG, skyViewParams.msEnabled != 0);

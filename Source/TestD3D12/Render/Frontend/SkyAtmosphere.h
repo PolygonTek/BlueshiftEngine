@@ -67,13 +67,14 @@ public:
     const SharedPtr<AtmosphereTransmittanceLUT> &GetTransmittanceLUT() const { return transmittanceLUT; }
     const SharedPtr<AtmosphereMultipleScatteringLUT> &GetMultipleScatteringLUT() const { return multipleScatteringLUT; }
 
-                                            // 카메라와 행성 중심으로부터 보정 반지름 (km) 과 월드 공간 단위 up 을 구한다.
+                                            // 카메라 위치로부터 행성 중심으로부터의 거리 (km) 과 월드 공간 up 벡터를 구한다.
     bool                                    GetView(const BE1::Vec3 &cameraPos, float &outViewRadius, float3 &outPlanetUp) const;
 
 private:
     struct DiskParams {
-        float                               chordRadius;        // 단위 구에서 원반 중심과 가장자리를 잇는 현의 길이. 2 * sin(angularRadius/2).
-        float                               luminanceScale;     // 광원의 조도 (lux) 를 노출 보정된 원반 휘도 (cd/m²) 로 환산하는 계수.
+        float                               chordRadius;                        // 단위 구에서 원반 중심과 가장자리를 잇는 현의 길이.
+        float                               illuminanceToLuminanceScale;        // 광원의 조도 (lux) 를 노출 보정된 원반 휘도 (cd/m^2) 로 환산하는 계수.
+        float                               sinAngularRadius;                   // 원반 표시 여부와 무관하게 직사광의 지평선 가시율에 사용한다.
     };
 
     struct NightSkyParams {
@@ -81,7 +82,7 @@ private:
         float                               luminanceScale = 1.0f;
     };
 
-    static void                             ComputeDiskParams(float angularRadius, float exposureEV, DiskParams &out);
+    static void                             ComputeDiskParams(float angularRadius, float exposureEV, bool drawDisk, DiskParams &out);
 
     bool                                    Update(const Desc &desc);
 

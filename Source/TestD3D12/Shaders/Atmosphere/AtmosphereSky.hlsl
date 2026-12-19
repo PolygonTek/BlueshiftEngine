@@ -116,7 +116,7 @@ float4 PSMain(float4 position : SV_POSITION) : SV_TARGET {
         }
 
         [branch]
-        if (disk.luminanceScale > 0.0f) {
+        if (disk.illuminanceToLuminanceScale > 0.0f) {
             // 현재 픽셀에 대한 viewDir 이 천체 원반의 중심과 얼마나 떨어져 있는지를 단위 구 위에서 계산한다.
             const float chord = length(viewDir - disk.direction);
 
@@ -134,7 +134,7 @@ float4 PSMain(float4 position : SV_POSITION) : SV_TARGET {
 
                 // 천체의 illuminance 와 viewDir 에서 천체 방향으로 광선이 대기를 통과할 때의 대기 투과율을 곱하여 천체 원반의 색을 계산한다.
                 const float3 diskIlluminance = disk.illuminance * transmittance;
-                color += LimitSkyLuminance(diskIlluminance, disk.luminanceScale) * coverage;
+                color += LimitSkyLuminance(diskIlluminance, disk.illuminanceToLuminanceScale) * coverage;
 
                 // 원반은 그 뒤의 별만 가린다. 대기 산란광은 그대로 유지한다.
                 nightSkyLuminance *= 1.0f - coverage;

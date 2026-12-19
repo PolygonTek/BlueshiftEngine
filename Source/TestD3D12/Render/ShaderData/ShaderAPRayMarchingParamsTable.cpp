@@ -63,7 +63,7 @@ uint32_t ShaderAPRayMarchingParamsTable::Upload(const RenderFrame &frame, const 
 
     // 업로드 메모리에서 계수를 다시 읽지 않도록 로컬에서 완성한 뒤 한 번에 기록한다.
     AerialPerspectiveRayMarchingParams params;
-    if (!BuildAerialPerspectiveRayMarchingParams(frameCamera.atmosphereSky, frame.GetRenderFrameSettings().aerialPerspectiveRayMarchingSettings, params)) {
+    if (!BuildAerialPerspectiveRayMarchingParams(frameCamera.atmosphereSky, frame.GetRenderFrameSettings().apRayMarchingSettings, params)) {
         return AerialPerspectiveInvalidOffset;
     }
 

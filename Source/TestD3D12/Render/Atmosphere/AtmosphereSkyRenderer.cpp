@@ -141,7 +141,7 @@ bool AtmosphereSkyRenderer::Prepare(RHI::FrameThreadData *frameThreadData, const
         disk.direction = float3(atmosphereLight.direction);
         disk.chordRadius = atmosphereLight.chordRadius;
         disk.illuminance = float3(atmosphereLight.illuminance);
-        disk.luminanceScale = atmosphereLight.luminanceScale;
+        disk.illuminanceToLuminanceScale = atmosphereLight.illuminanceToLuminanceScale;
     }
 
     if (frameSky.nightSkyTexture) {

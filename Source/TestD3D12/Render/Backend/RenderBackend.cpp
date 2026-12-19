@@ -416,7 +416,16 @@ void RenderBackend::UploadCameraConstants(const ShaderCSMData *csmData, const Sh
         directionalLight.direction = float3(frameLight->axis[0]);
         directionalLight.flags = static_cast<uint32_t>(frameLight->flags);
         directionalLight.intensityRGB = float3(frameLight->intensityRGB);
-        directionalLight.atmosphereLight = frameLight->atmosphereRole != RenderLight::AtmosphereRole::None;
+
+        float horizonHalfWidth = 0.0f;
+        if (frameLight->atmosphereRole != RenderLight::AtmosphereRole::None) {
+            const uint32_t atmosphereLightIndex = frameLight->atmosphereRole == RenderLight::AtmosphereRole::Sun ? AtmosphereSunIndex : AtmosphereMoonIndex;
+
+            // 단위 구에서 원반의 위아래 끝을 잇는 현의 길이의 절반을 halfWidth 로 간주한다. (but, shader 코드에서 나눗셈을 줄이기 위해 여기에 groundRadius 를 곱한다)
+            const float sinAngularRadius = currentFrameCamera->atmosphereSky.atmosphereLights[atmosphereLightIndex].sinAngularRadius;
+            horizonHalfWidth = lightTransmittance.groundRadius * sinAngularRadius;
+        }
+        directionalLight.atmosphereHorizonHalfWidth = horizonHalfWidth;
     }
 }
 
