@@ -1413,12 +1413,11 @@ void App::BuildImGuiOverlay() {
                         }
 
                         ImGui::SetNextItemWidth(fontSize * 12.0f);
-                        float splitLambda = r_csmSplitLambda.Get();
-                        if (ImGui::SliderFloat("CSM split lambda##Shadows", &splitLambda,
-                            r_csmSplitLambda.GetMinValue(), r_csmSplitLambda.GetMaxValue(), "%.2f", ImGuiSliderFlags_AlwaysClamp)) {
-                            r_csmSplitLambda.Set(splitLambda);
+                        float distributionExponent = r_csmDistributionExponent.Get();
+                        if (ImGui::SliderFloat("CSM distribution exponent##Shadows", &distributionExponent, 1.0f, 4.0f, "%.2f")) {
+                            r_csmDistributionExponent.Set(distributionExponent);
                         }
-                        ImGui::SetItemTooltip("0 = uniform, 1 = logarithmic.");
+                        ImGui::SetItemTooltip("Ratio of successive cascade lengths. 1 gives uniform splits, 3 gives 1:3:9:27 for four cascades.");
 
                         ImGui::SetNextItemWidth(fontSize * 12.0f);
                         float blendFraction = r_csmBlendFraction.Get();

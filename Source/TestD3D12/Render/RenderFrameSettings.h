@@ -116,7 +116,7 @@ struct RenderFrameSettings {
     uint32_t                    csmResolution;
     float                       csmFilterRadius;                        // 기준 해상도에서의 Q3 최대 샘플 반경 (texel).
     uint32_t                    csmCascadeCount;
-    float                       csmSplitLambda;
+    float                       csmDistributionExponent;                // 인접한 cascade 의 구간 길이 비율. 1 이면 균등 분할.
     float                       csmMaxDistance;
     float                       csmBlendFraction;
     float                       csmFadeFraction;

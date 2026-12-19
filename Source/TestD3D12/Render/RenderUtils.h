@@ -39,10 +39,11 @@ void SetViewMatrixFromEngineAxis(const BE1::Mat3 &viewAxis, const BE1::Vec3 &vie
 // 2D 영역을 정규화된 크롭 행렬로 만든다.
 void Set2DCropMatrix(float xmin, float xmax, float ymin, float ymax, BE1::Mat4 &cropMatrix);
 
-// Uniform/logarithmic 혼합으로 cascadeCount + 1 개의 카메라 forward 거리 경계를 계산한다.
-// farDistance 는 min(camera.zFar, shadowDistance). 직교 투영 또는 nearDistance <= 0 이면 균등 분할한다.
+// 원근/직교 투영 모두 카메라 forward 방향으로 cascadeCount + 1 개의 거리 경계를 계산한다.
+// 각 구간 길이는 직전 구간의 distributionExponent 배이며, 1 이면 균등 분할한다.
+// farDistance 는 min(camera.zFar, shadowDistance).
 // splitDistances 는 cascadeCount + 1 개 이상의 원소를 저장할 수 있어야 한다.
-void ComputeCSMSplitDistances(float nearDistance, float farDistance, float splitLambda, uint32_t cascadeCount, bool orthogonal, float *splitDistances);
+void ComputeCSMSplitDistances(float nearDistance, float farDistance, float distributionExponent, uint32_t cascadeCount, float *splitDistances);
 
 // 월드 단위당 픽셀 수와 world transform 을 반영하여 로컬 공간의 LOD 허용 오차 제곱을 계산한다.
 float CalcLocalLODErrorLimitSqr(const BE1::Mat3x4 &worldMatrix, float pixelsPerWorldUnit, float pixelErrorLimit);

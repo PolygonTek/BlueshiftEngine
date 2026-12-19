@@ -103,9 +103,10 @@ void Set2DCropMatrix(float xmin, float xmax, float ymin, float ymax, BE1::Mat4 &
     cropMatrix[3][3] = 1.0f;
 }
 
-void ComputeCSMSplitDistances(float nearDistance, float farDistance, float splitLambda, uint32_t cascadeCount, bool orthogonal, float *splitDistances) {
+void ComputeCSMSplitDistances(float nearDistance, float farDistance, float distributionExponent, uint32_t cascadeCount, float *splitDistances) {
     assert(farDistance > nearDistance);
-    assert(splitLambda >= 0.0f && splitLambda <= 1.0f);
+    assert(distributionExponent > 0.0f);
+    assert(cascadeCount > 0);
 
     splitDistances[0] = nearDistance;
     splitDistances[cascadeCount] = farDistance;
@@ -113,25 +114,18 @@ void ComputeCSMSplitDistances(float nearDistance, float farDistance, float split
         return;
     }
 
-    const float invCascadeCount = 1.0f / cascadeCount;
-    const float distanceRange = farDistance - nearDistance;
-
-    // 직교 투영과 균등 분할에는 logarithmic split 계산이 필요하지 않다.
-    if (orthogonal || nearDistance <= 0.0f || splitLambda == 0.0f) {
-        for (uint32_t i = 1; i < cascadeCount; ++i) {
-            splitDistances[i] = nearDistance + distanceRange * (i * invCascadeCount);
-        }
-        return;
+    // 등비수열 1, e, e^2, ... 의 합을 누적한다. e 가 1 인 경우도 같은 식으로 처리한다.
+    float totalWeight = 1.0f;
+    for (uint32_t i = 1; i < cascadeCount; ++i) {
+        totalWeight = totalWeight * distributionExponent + 1.0f;
     }
 
-    // practical split scheme.
-    const float distanceRatio = farDistance / nearDistance;
-    const float uniformWeight = 1.0f - splitLambda;
-    for (uint32_t i = 1; i < cascadeCount; ++i) {
-        const float fraction = i * invCascadeCount;
-        const float uniformSplit = nearDistance + distanceRange * fraction;
-        const float logarithmicSplit = nearDistance * BE1::Math::Pow(distanceRatio, fraction);
-        splitDistances[i] = logarithmicSplit * splitLambda + uniformSplit * uniformWeight;
+    const float firstLength = (farDistance - nearDistance) / totalWeight;
+    float offset = firstLength;
+    splitDistances[1] = nearDistance + offset;
+    for (uint32_t i = 2; i < cascadeCount; ++i) {
+        offset = offset * distributionExponent + firstLength;
+        splitDistances[i] = nearDistance + offset;
     }
 }
 

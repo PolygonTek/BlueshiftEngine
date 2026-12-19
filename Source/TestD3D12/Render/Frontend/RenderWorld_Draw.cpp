@@ -1283,10 +1283,10 @@ void RenderWorld::SetupFrameCascadedShadow(RenderFrame *frame, const RenderCamer
     frameCascadedShadow->cascadeCount = frameSettings.csmCascadeCount;
 
     // cascade 별 distance 를 계산한다.
-    ComputeCSMSplitDistances(cameraDesc.zNear, csmMaxDistance, frameSettings.csmSplitLambda, frameCascadedShadow->cascadeCount, cameraDesc.orthogonal, frameCascadedShadow->splitDistances);
+    ComputeCSMSplitDistances(cameraDesc.zNear, csmMaxDistance, frameSettings.csmDistributionExponent, frameCascadedShadow->cascadeCount, frameCascadedShadow->splitDistances);
 
     // 카메라 near plane 앞의 fog 도 그림자를 받도록 CSM 투영 영역과 caster 수집 범위를 확장한다.
-    // near=0 으로 split 을 계산하면 균등 분할로 전환되므로, ComputeCSMSplitDistances 에서는 카메라 zNear 로 분할 분포를 계산하고, 첫 구간의 시작 깊이만 조정한다.
+    // fog 설정이 다른 cascade 의 경계에 영향을 주지 않도록 카메라 zNear 로 분할한 뒤 첫 구간의 시작 깊이만 조정한다.
     if (frameCamera->fog.volumetric.HasLightScattering() && (frameCamera->fog.volumetric.vfogLightingParams.flags & VFogFlagShadows) != 0) {
         frameCascadedShadow->splitDistances[0] = BE1::Min(cameraDesc.zNear, frameCamera->fog.volumetric.vfogParams.nearDepth);
     }

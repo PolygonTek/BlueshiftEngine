@@ -88,14 +88,14 @@ CVAR_MINMAX(int, r_shadowMapUpdateMinProjectedSize, 512, 0, "minimum projected l
 CVAR_MINMAX(float, r_shadowMapFilterRadius, 2.25f, 0, "Point/Spot Q3 Poisson maximum sample radius in texels at 1024 resolution; adjusted for tile resolution (Q0/Q1/Q2 use fixed kernels)", RenderFrameSettings::ShadowMapReferenceMinRadius, RenderFrameSettings::ShadowMapReferenceMaxRadius);
 
 // CSM
-CVAR_MINMAX(int, r_csmResolution, 1024, BE1::CVar::Flag::Archive, "cascade shadow map resolution", 128, 8192);
+CVAR_MINMAX(int, r_csmResolution, 2048, BE1::CVar::Flag::Archive, "cascade shadow map resolution", 128, 8192);
 CVAR_MINMAX(float, r_csmFilterRadius, 1.75f, 0, "CSM Q3 Poisson maximum sample radius in texels at 1024 resolution; adjusted for resolution and cascade scale (Q0/Q1/Q2 use fixed kernels)", RenderFrameSettings::ShadowMapReferenceMinRadius, RenderFrameSettings::ShadowMapReferenceMaxRadius);
 CVAR_MINMAX(int, r_csmCount, 4, BE1::CVar::Flag::Archive, "active CSM cascade count", 1, RenderFrameSettings::CSMCascadeMaxCount);
-CVAR_MINMAX(float, r_csmSplitLambda, 0.88f, BE1::CVar::Flag::Archive, "CSM split distribution (0 = uniform, 1 = logarithmic; orthographic cameras use uniform)", 0.0f, 1.0f);
-CVAR_MINMAX(float, r_csmMaxDistance, 150.0f, BE1::CVar::Flag::Archive, "maximum CSM distance in world units (0 = disabled)", 0.0f, 10000.0f);
-CVAR_MINMAX(float, r_csmBlendFraction, 0.05f, BE1::CVar::Flag::Archive, "fraction of each CSM map's normalized safe coverage used for cascade blending", 0.0f, 0.16f);
-CVAR(bool, r_csmDitheredTransition, true, BE1::CVar::Flag::Archive, "use blue noise to sample one cascade per surface pixel or fog froxel in CSM transitions");
-CVAR_MINMAX(float, r_csmFadeFraction, 0.1f, BE1::CVar::Flag::Archive, "fraction of CSM receiver range used for distance fading", 0.01f, 1.0f);
+CVAR_MINMAX(float, r_csmDistributionExponent, 3.0f, BE1::CVar::Flag::Archive, "CSM cascade length ratio (1 = uniform, larger values favor near detail)", 0.1f, 10.0f);
+CVAR_MINMAX(float, r_csmMaxDistance, 300.0f, 0, "maximum CSM distance in world units (0 = disabled)", 0.0f, 10000.0f);
+CVAR_MINMAX(float, r_csmBlendFraction, 0.05f, 0, "fraction of each CSM map's normalized safe coverage used for cascade blending", 0.0f, 0.16f);
+CVAR(bool, r_csmDitheredTransition, true, 0, "use blue noise to sample one cascade per surface pixel or fog froxel in CSM transitions");
+CVAR_MINMAX(float, r_csmFadeFraction, 0.1f, 0, "fraction of CSM receiver range used for distance fading", 0.01f, 1.0f);
 CVAR(float, r_csmConstantDepthBias0, 234.0f, 0, "constant depth bias in D16 units for CSM cascade 0");
 CVAR(float, r_csmConstantDepthBias1, 88.0f, 0, "constant depth bias in D16 units for CSM cascade 1");
 CVAR(float, r_csmConstantDepthBias2, 30.0f, 0, "constant depth bias in D16 units for CSM cascade 2");
@@ -303,7 +303,7 @@ RenderFrameSettings CaptureRenderFrameSettings() {
     settings.csmResolution = static_cast<uint32_t>(r_csmResolution.Get());
     settings.csmFilterRadius = r_csmFilterRadius.Get();
     settings.csmCascadeCount = static_cast<uint32_t>(r_csmCount.Get());
-    settings.csmSplitLambda = r_csmSplitLambda.Get();
+    settings.csmDistributionExponent = r_csmDistributionExponent.Get();
     settings.csmMaxDistance = r_csmMaxDistance.Get();
     settings.csmBlendFraction = r_csmBlendFraction.Get();
     settings.csmDitheredTransition = r_csmDitheredTransition.Get();

@@ -83,7 +83,7 @@ extern BE1::TRangedCVar<float>      r_shadowMapFilterRadius;
 extern BE1::TRangedCVar<int>        r_csmResolution;
 extern BE1::TRangedCVar<float>      r_csmFilterRadius;
 extern BE1::TRangedCVar<int>        r_csmCount;
-extern BE1::TRangedCVar<float>      r_csmSplitLambda;
+extern BE1::TRangedCVar<float>      r_csmDistributionExponent;
 extern BE1::TRangedCVar<float>      r_csmMaxDistance;
 extern BE1::TRangedCVar<float>      r_csmBlendFraction;
 extern BE1::TCVar<bool>             r_csmDitheredTransition;
