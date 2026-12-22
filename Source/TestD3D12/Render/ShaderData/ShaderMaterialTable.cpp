@@ -297,22 +297,22 @@ void ShaderMaterialTable::Build(const Material *material, ShaderMaterial &outSha
         }
 
         if (material->GetRenderingMode() == Material::RenderingMode::Blend) {
-            flags |= ShaderMaterialFlagTransparent;
+            flags |= ShaderMaterialFlag::Transparent;
             switch (material->GetBlendType()) {
             case RHI::BlendStateType::AlphaBlend:
             case RHI::BlendStateType::AlphaBlendRGBA:
             case RHI::BlendStateType::Min:
             case RHI::BlendStateType::Max:
-                flags |= ShaderMaterialVFogBlendAlpha;
+                flags |= ShaderMaterialVFogBlend::Alpha;
                 break;
             case RHI::BlendStateType::PremultipliedAlphaBlend:
             case RHI::BlendStateType::PremultipliedAlphaBlendRGBA:
-                flags |= ShaderMaterialVFogBlendPremultiplied;
+                flags |= ShaderMaterialVFogBlend::Premultiplied;
                 break;
             case RHI::BlendStateType::Add:
             case RHI::BlendStateType::AddBlend:
             case RHI::BlendStateType::ReverseSubtract:
-                flags |= ShaderMaterialVFogBlendAdditive;
+                flags |= ShaderMaterialVFogBlend::Additive;
                 break;
             default:
                 // Modulate/Screen depend on destination RGB. A source-only fog transform
@@ -323,7 +323,7 @@ void ShaderMaterialTable::Build(const Material *material, ShaderMaterial &outSha
     }
 
     if (tcScale.x != 1.0f || tcScale.y != 1.0f || tcTranslation.x != 0.0f || tcTranslation.y != 0.0f) {
-        flags |= ShaderMaterialFlagTexCoordTransform;
+        flags |= ShaderMaterialFlag::TexCoordTransform;
     }
 
     outShaderMaterial.flags = flags;

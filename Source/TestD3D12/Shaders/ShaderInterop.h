@@ -33,7 +33,10 @@
 static const uint IBLIntegrationBlockSizeX = 8;
 static const uint IBLIntegrationBlockSizeY = 8;
 
-static const uint ShaderSurfaceFlagNonUniformScale = 1u << 0;
+namespace ShaderSurfaceFlag {
+    static const uint NonUniformScale = 1u << 0;
+}
+
 // Pack object fading into unused flag bits to preserve the 128-byte surface stride.
 static const uint ShaderSurfaceDitherPatternShift = 1;
 static const uint ShaderSurfaceDitherPatternMask = 63u;
@@ -41,26 +44,36 @@ static const uint ShaderSurfaceFadeOpacityShift = 16;
 static const uint ShaderSkinningJointOffsetInvalid = 0xFFFFFFFF;
 
 // Independent material properties shared by CPU and GPU code.
-static const uint ShaderMaterialFlagTransparent = 1u << 0;
-static const uint ShaderMaterialFlagTexCoordTransform = 1u << 1;
+namespace ShaderMaterialFlag {
+    static const uint Transparent = 1u << 0;
+    static const uint TexCoordTransform = 1u << 1;
+}
 
 // Only transparent materials carry a fog blend mode; opaque fog is composited separately.
-static const uint ShaderMaterialVFogBlendShift = 2;
-static const uint ShaderMaterialVFogBlendMask = 3u << ShaderMaterialVFogBlendShift;
-static const uint ShaderMaterialVFogBlendAlpha = 1u << ShaderMaterialVFogBlendShift;
-static const uint ShaderMaterialVFogBlendPremultiplied = 2u << ShaderMaterialVFogBlendShift;
-static const uint ShaderMaterialVFogBlendAdditive = 3u << ShaderMaterialVFogBlendShift;
+namespace ShaderMaterialVFogBlend {
+    static const uint Shift = 2;
+    static const uint Mask = 3u << Shift;
+    static const uint Alpha = 1u << Shift;
+    static const uint Premultiplied = 2u << Shift;
+    static const uint Additive = 3u << Shift;
+}
+
 // Upper six bits of ShaderMaterial::flags hold a stable 8x8 dither pattern offset.
 static const uint ShaderMaterialDitherPatternShift = 26;
 
 // Match RenderLight::Flag; CastVolumetricShadows requires CastShadows.
-static const uint ShaderLightFlagCastShadows = 1u << 1;
-static const uint ShaderLightFlagCastVolumetricShadows = 1u << 3;
+namespace ShaderLightFlag {
+    static const uint CastShadows = 1u << 1;
+    static const uint CastVolumetricShadows = 1u << 3;
+}
 
-static const uint ShaderLightTypeBitCount = 2;
-static const uint ShaderLightTypeMask = (1u << ShaderLightTypeBitCount) - 1u;
-static const uint ShaderLightTypePoint = 0;
-static const uint ShaderLightTypeSpot = 1;
+namespace ShaderLightType {
+    static const uint BitCount = 2;
+    static const uint Mask = (1u << BitCount) - 1u;
+    static const uint Point = 0;
+    static const uint Spot = 1;
+}
+
 static const uint ShaderLightTileSize = 32;
 static const uint ShaderLightTileCoordBitCount = 8;
 static const uint ShaderLightTileCoordMask = (1u << ShaderLightTileCoordBitCount) - 1u;
@@ -73,13 +86,19 @@ static const uint ShaderLightZBinMaxLightCount = 1u << 16;
 static const uint ShaderLightZBinIndexMask = ShaderLightZBinMaxLightCount - 1u;
 static const uint ShaderLightZBinEmpty = ShaderLightZBinIndexMask; // min ID = 0xFFFF, max ID = 0
 static const uint ShaderLightInvalidOffset = 0xFFFFFFFFu;
-static const uint ShaderLightCullingDebugModeNone = 0;
-static const uint ShaderLightCullingDebugModeTileMask = 1;
-static const uint ShaderLightCullingDebugModeTileMaskAndZBin = 2;
 
-static const uint ShaderShadowDebugModeNone = 0;
-static const uint ShaderShadowDebugModeVisibility = 1;
-static const uint ShaderShadowDebugModeCascadeCoverage = 2;
+namespace ShaderLightCullingDebugMode {
+    static const uint None = 0;
+    static const uint TileMask = 1;
+    static const uint TileMaskAndZBin = 2;
+}
+
+namespace ShaderShadowDebugMode {
+    static const uint None = 0;
+    static const uint Visibility = 1;
+    static const uint CascadeCoverage = 2;
+}
+
 static const uint ShaderMaxOrdinaryDirectionalLights = 6;
 static const uint ShaderMaxDirectionalLightsPerView = AtmosphereMaxLights + ShaderMaxOrdinaryDirectionalLights;
 static const uint ShaderCSMCascadeMaxCount = 4;
@@ -90,27 +109,32 @@ static const uint ShaderLocalShadowIndexMask = (1u << ShaderLocalLightFlagsShift
 static const uint ShaderLocalShadowIndexInvalid = ShaderLocalShadowIndexMask; // Test the index bits only; flags remain valid without a shadow.
 
 // Point shadow 는 광원 회전과 무관한 월드 축 6면을 사용한다. View 는 firstShadowView + faceIndex 로 찾는다.
-static const uint ShaderPointShadowFacePositiveX = 0;
-static const uint ShaderPointShadowFaceNegativeX = 1;
-static const uint ShaderPointShadowFacePositiveY = 2;
-static const uint ShaderPointShadowFaceNegativeY = 3;
-static const uint ShaderPointShadowFacePositiveZ = 4;
-static const uint ShaderPointShadowFaceNegativeZ = 5;
-static const uint ShaderPointShadowFaceInvalid = 0xFFFFFFFFu;
+namespace ShaderPointShadowFace {
+    static const uint PositiveX = 0;
+    static const uint NegativeX = 1;
+    static const uint PositiveY = 2;
+    static const uint NegativeY = 3;
+    static const uint PositiveZ = 4;
+    static const uint NegativeZ = 5;
+    static const uint Invalid = 0xFFFFFFFFu;
+}
 
-static const uint ShaderCameraFlagProjectionOrthogonal = 1u << 0;
-static const uint ShaderCameraFlagUseLightZBin = 1u << 1;
-static const uint ShaderCameraFlagUseAerialPerspective = 1u << 2;
-static const uint ShaderCameraFlagUseSpecularAA = 1u << 3;
-static const uint ShaderCameraFlagUseScreenSpaceAO = 1u << 4;
-static const uint ShaderCameraFlagUseTAA = 1u << 5;
-static const uint ShaderCameraFlagUseSSR = 1u << 6;
-static const uint ShaderCameraFlagUseTransparentSSR = 1u << 7;
-static const uint ShaderCameraFlagUseVFog = 1u << 8; // This camera's fog volume is ready for surface shading.
-static const uint ShaderCameraFlagUseHeightFog = 1u << 9; // This camera's analytic height fog is enabled for surface shading.
-static const uint ShaderCameraFlagSkyBackground = 1u << 10; // TAA reprojects atmosphere and skybox backgrounds at infinity (perspective only).
-static const uint ShaderCameraFlagUseDitheredCSM = 1u << 11;
-static const uint ShaderCameraSurfaceFogMask = ShaderCameraFlagUseVFog | ShaderCameraFlagUseHeightFog | ShaderCameraFlagUseAerialPerspective;
+namespace ShaderCameraFlag {
+    static const uint ProjectionOrthogonal = 1u << 0;
+    static const uint UseLightZBin = 1u << 1;
+    static const uint UseAerialPerspective = 1u << 2;
+    static const uint UseSpecularAA = 1u << 3;
+    static const uint UseScreenSpaceAO = 1u << 4;
+    static const uint UseTAA = 1u << 5;
+    static const uint UseSSR = 1u << 6;
+    static const uint UseTransparentSSR = 1u << 7;
+    static const uint UseVFog = 1u << 8; // This camera's fog volume is ready for surface shading.
+    static const uint UseHeightFog = 1u << 9; // This camera's analytic height fog is enabled for surface shading.
+    static const uint SkyBackground = 1u << 10; // TAA reprojects atmosphere and skybox backgrounds at infinity (perspective only).
+    static const uint UseDitheredCSM = 1u << 11;
+
+    static const uint SurfaceFogMask = UseVFog | UseHeightFog | UseAerialPerspective;
+}
 
 // Bits 12..15 encode the number of populated CameraConstants::directionalLights slots (0..8).
 static const uint ShaderCameraDirectionalLightCountShift = 12;
@@ -380,7 +404,7 @@ struct CameraConstants {
     }
 
     inline bool IsOrthogonal() {
-        return (flags & ShaderCameraFlagProjectionOrthogonal) != 0u;
+        return (flags & ShaderCameraFlag::ProjectionOrthogonal) != 0u;
     }
 
     inline float GetLinearDepth(float depth) {
@@ -413,7 +437,7 @@ struct CameraConstants {
 
 #ifdef __cplusplus
 static_assert(ShaderMaxDirectionalLightsPerView <= ShaderCameraDirectionalLightCountMask, "Directional light count must fit camera flags");
-static_assert((ShaderCameraFlagUseDitheredCSM & (ShaderCameraDirectionalLightCountMask << ShaderCameraDirectionalLightCountShift)) == 0, "Dithered CSM must not overlap the directional light count");
+static_assert((ShaderCameraFlag::UseDitheredCSM & (ShaderCameraDirectionalLightCountMask << ShaderCameraDirectionalLightCountShift)) == 0, "Dithered CSM must not overlap the directional light count");
 static_assert(offsetof(CameraConstants, apRayMarchingParamsTableOffset) == 1168, "AP ray marching parameter table offset must match HLSL");
 static_assert(offsetof(CameraConstants, aerialPerspective) == 1232, "Aerial perspective constants must match the HLSL offset");
 static_assert(offsetof(CameraConstants, directionalLights) == 1248, "Directional light constants must match the HLSL offset");
@@ -434,7 +458,7 @@ struct ShaderSurface {
 
     float4 localBoundingSphere;
     uint shaderMaterialIndex;
-    uint flags; // ShaderSurfaceFlag* bits, object dither pattern and UNorm16 fade opacity.
+    uint flags; // ShaderSurfaceFlag bits, object dither pattern and UNorm16 fade opacity.
     uint skinningJointOffset; // Element offset in the camera joint buffer; ShaderSkinningJointOffsetInvalid if unavailable.
     uint prevSkinningJointOffset; // Previous rendered pose; aliases the current offset when history is unavailable.
 };
@@ -466,7 +490,7 @@ struct ShaderMaterial {
     uint packedClearCoatFactors;
     float heightScale;
     uint2 packedTexCoordTransform;
-    uint flags; // ShaderMaterialFlag* bitmask and dither pattern offset.
+    uint flags; // ShaderMaterialFlag bits, ShaderMaterialVFogBlend mode and dither pattern offset.
 
 #ifndef __cplusplus
     inline float4 GetBaseColorFactor() { return UnpackRGBA8UNormToFloat4(packedBaseColorFactor); }
@@ -474,7 +498,7 @@ struct ShaderMaterial {
     inline float2 GetMetallicRoughnessFactors() { return UnpackRG16UNormToFloat2(packedMetallicRoughnessFactors); }
     inline float2 GetClearCoatFactors() { return UnpackRG16UNormToFloat2(packedClearCoatFactors); }
     inline float2 TransformTexCoord(float2 texCoord) {
-        if ((flags & ShaderMaterialFlagTexCoordTransform) == 0u) {
+        if ((flags & ShaderMaterialFlag::TexCoordTransform) == 0u) {
             return texCoord;
         }
 

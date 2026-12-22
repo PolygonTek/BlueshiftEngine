@@ -41,7 +41,7 @@ float4 LocalFogSampleColorDensity(float3 worldPos, float froxelDiagonalSquared, 
     const float3 offset = worldPos - volume.origin;
     float3 localPos = 0.0f;
     float density;
-    if (volume.shape == ShaderLocalFogVolumeShapeSphere) {
+    if (volume.shape == ShaderLocalFogVolumeShape::Sphere) {
         density = LocalFogSphereSampleDensity(offset, volume.halfExtents.x, volume.boundaryFadeDistanceRcp);
     } else {
         localPos = LocalFogWorldOffsetToLocal(offset, volume);
@@ -58,7 +58,7 @@ float4 LocalFogSampleColorDensity(float3 worldPos, float froxelDiagonalSquared, 
     float4 colorDensity = float4(1.0f, 1.0f, 1.0f, density);
     [branch]
     if (volume.maskTextureIndex != 0 && density > 0.0f) {
-        if (volume.shape == ShaderLocalFogVolumeShapeSphere) {
+        if (volume.shape == ShaderLocalFogVolumeShape::Sphere) {
             localPos = LocalFogWorldOffsetToLocal(offset, volume);
         }
 
@@ -73,7 +73,7 @@ float4 LocalFogSampleColorDensity(float3 worldPos, float froxelDiagonalSquared, 
         const Texture3D<float4> maskTexture = GetTexture3D(NonUniformResourceIndex(volume.maskTextureIndex));
         float4 maskColorDensity;
         [branch]
-        if (volume.maskAddressMode == ShaderLocalFogVolumeMaskAddressClamp) {
+        if (volume.maskAddressMode == ShaderLocalFogVolumeMaskAddress::Clamp) {
             maskColorDensity = maskTexture.SampleLevel(linearClamp, uvw, mipLevel);
         } else {
             maskColorDensity = maskTexture.SampleLevel(linearWrap, uvw, mipLevel);

@@ -192,35 +192,35 @@ float3 ToneMapACESFitted(float3 color) {
 
 float3 ToneMap(float3 color, uint toneMappingOperator, float maxDisplayLinearValue) {
     switch (toneMappingOperator) {
-    case ToneMappingOperatorLinear:
+    case ToneMappingOperator::Linear:
         return ToneMapLinear(color);
-    case ToneMappingOperatorExponential:
+    case ToneMappingOperator::Exponential:
         return ToneMapExponential(color);
-    case ToneMappingOperatorLogarithmic:
+    case ToneMappingOperator::Logarithmic:
         return ToneMapLogarithmic(color);
-    case ToneMappingOperatorDragoLogarithmic:
+    case ToneMappingOperator::DragoLogarithmic:
         return ToneMapDragoLogarithmic(color, 0.85);
-    case ToneMappingOperatorReinhard:
+    case ToneMappingOperator::Reinhard:
         return ToneMapReinhard(color);
-    case ToneMappingOperatorReinhardExtended:
+    case ToneMappingOperator::ReinhardExtended:
         return ToneMapReinhardExtended(color);
-    case ToneMappingOperatorFilmicALU:
+    case ToneMappingOperator::FilmicALU:
         return ToneMapFilmicALU(color);
-    case ToneMappingOperatorFilmicUnreal3:
+    case ToneMappingOperator::FilmicUnreal3:
         return ToneMapFilmicUnreal3(color);
-    case ToneMappingOperatorFilmicUncharted2:
+    case ToneMappingOperator::FilmicUncharted2:
         return ToneMapFilmicUncharted2(color);
-    case ToneMappingOperatorFilmicGT:
+    case ToneMappingOperator::FilmicGT:
         return ToneMapFilmicGT(color, maxDisplayLinearValue);
-    case ToneMappingOperatorPBRNeutral:
+    case ToneMappingOperator::PBRNeutral:
         return ToneMapPBRNeutral(color);
-    case ToneMappingOperatorAgX:
+    case ToneMappingOperator::AgX:
         return ToneMapAgX(color, AgXLookNone);
-    case ToneMappingOperatorAgXPunch:
+    case ToneMappingOperator::AgXPunch:
         return ToneMapAgX(color, AgXLookPunchy);
-    case ToneMappingOperatorACESFitted:
+    case ToneMappingOperator::ACESFitted:
         return ToneMapACESFitted(color);
-    case ToneMappingOperatorFilmicACES:
+    case ToneMappingOperator::FilmicACES:
     default:
         return ToneMapFilmicACES(color);
     }

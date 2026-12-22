@@ -35,8 +35,8 @@
 #include "Shaders/SSR/SSRInterop.h"
 #include "Math/Sphere.h"
 
-static_assert(static_cast<uint32_t>(RenderLight::Type::Point) == ShaderLightTypePoint);
-static_assert(static_cast<uint32_t>(RenderLight::Type::Spot) == ShaderLightTypeSpot);
+static_assert(static_cast<uint32_t>(RenderLight::Type::Point) == ShaderLightType::Point);
+static_assert(static_cast<uint32_t>(RenderLight::Type::Spot) == ShaderLightType::Spot);
 
 static BE_INLINE bool IsRenderLayerVisible(uint32_t layerMask, uint8_t layer) {
     return layer < 32 && (layerMask & BIT(layer)) != 0;
@@ -284,7 +284,7 @@ static RHI::PipelineState *GetSceneSnapshotDownsamplePSO(RHI::Format outputForma
 }
 
 static bool IsFogAllowed(const RenderFrameSettings &settings) {
-    return settings.shadowDebugMode == ShaderShadowDebugModeNone && settings.lightCullingDebugMode == 0;
+    return settings.shadowDebugMode == ShaderShadowDebugMode::None && settings.lightCullingDebugMode == ShaderLightCullingDebugMode::None;
 }
 
 bool RenderWorld::RenderScene(RenderCamera *renderCamera) {
@@ -350,11 +350,11 @@ bool RenderWorld::RenderScene(RenderCamera *renderCamera) {
     const bool temporalHistoryEnabled = !BE1::HasFlag(cameraDesc.flags, RenderCamera::Flag::DisableTemporalHistory);
     const bool useEnvironmentLight = frameSettings.indirectLighting && hasEnvironmentLight && envLight.GetDesc().enabled;
     const bool useSSR = useEnvironmentLight && temporalHistoryEnabled && frameSettings.ssr;
-    const bool needsSSRTemporalAccumulation = frameSettings.ssrTemporal && frameSettings.ssrTemporalHistoryWeight > 0.0f && (frameSettings.ssrDebugMode == SSRDebugModeOff || frameSettings.ssrDebugMode == SSRDebugModeUpsampledReflection);
-    const bool debugSSR = useSSR && frameSettings.ssrDebugMode != SSRDebugModeOff;
+    const bool needsSSRTemporalAccumulation = frameSettings.ssrTemporal && frameSettings.ssrTemporalHistoryWeight > 0.0f && (frameSettings.ssrDebugMode == SSRDebugMode::Off || frameSettings.ssrDebugMode == SSRDebugMode::UpsampledReflection);
+    const bool debugSSR = useSSR && frameSettings.ssrDebugMode != SSRDebugMode::Off;
     const bool debugTransparentSSR = debugSSR && frameSettings.ssrTransparent && frameSettings.ssrDebugTransparent;
     const bool useTransparentSSR = useSSR && frameSettings.ssrTransparent && (!debugSSR || debugTransparentSSR);
-    const bool useTAA = temporalHistoryEnabled && frameSettings.taa && !skipPostProcess && !debugAO && frameSettings.shadowDebugMode != ShaderShadowDebugModeVisibility && !debugSSR && !debugVFog;
+    const bool useTAA = temporalHistoryEnabled && frameSettings.taa && !skipPostProcess && !debugAO && frameSettings.shadowDebugMode != ShaderShadowDebugMode::Visibility && !debugSSR && !debugVFog;
     const bool needNormalRoughnessTexture = useAO || useSSR;
     const bool needVelocityTexture = useTAA || useSSR;
     const bool needColorHistory = useTAA;
@@ -899,7 +899,7 @@ void RenderWorld::PrepareVolumetricFog(FrameCamera *frameCamera, RenderCamera *r
     volumetric.hasLightScattering = hasScattering || frameCamera->hasLocalFogLightScattering;
     if (volumetric.hasLightScattering) {
         vfogLightingParams.lightDistanceBiasScale = frameSettings.vfogLightDistanceBiasScale;
-        vfogLightingParams.flags = frameSettings.vfogShadows ? VFogFlagShadows : 0;
+        vfogLightingParams.flags = frameSettings.vfogShadows ? VFogFlag::Shadows : 0;
 
         // volumetric fog 의 near/far depth 를 기준으로 카메라 뷰 볼륨을 잘라서 fog receiver bounding volume 을 구성한다.
         if (cameraDesc.orthogonal) {
@@ -914,12 +914,12 @@ void RenderWorld::PrepareVolumetricFog(FrameCamera *frameCamera, RenderCamera *r
     }
 
     if (frameSettings.vfogLocalVolumeFroxelCulling) {
-        vfogLightingParams.flags |= VFogFlagLocalVolumeFroxelCulling;
+        vfogLightingParams.flags |= VFogFlag::LocalVolumeFroxelCulling;
     }
 
     // 밀도 샘플링에도 jitter 를 적용하므로 광원 산란이 없는 흡수/발광 매질에도 STBN 을 전달한다.
     if (frameSettings.vfogJitter) {
-        vfogLightingParams.flags |= VFogFlagSTBNJitter;
+        vfogLightingParams.flags |= VFogFlag::STBNJitter;
         vfogLightingParams.stbnVec3TextureIndex = renderSystem->GetSTBNVec3Texture()->GetRHITexture()->GetBindlessIndex(RHI::ViewType::SRV);
     }
 
@@ -1287,7 +1287,7 @@ void RenderWorld::SetupFrameCascadedShadow(RenderFrame *frame, const RenderCamer
 
     // 카메라 near plane 앞의 fog 도 그림자를 받도록 CSM 투영 영역과 caster 수집 범위를 확장한다.
     // fog 설정이 다른 cascade 의 경계에 영향을 주지 않도록 카메라 zNear 로 분할한 뒤 첫 구간의 시작 깊이만 조정한다.
-    if (frameCamera->fog.volumetric.HasLightScattering() && (frameCamera->fog.volumetric.vfogLightingParams.flags & VFogFlagShadows) != 0 &&
+    if (frameCamera->fog.volumetric.HasLightScattering() && (frameCamera->fog.volumetric.vfogLightingParams.flags & VFogFlag::Shadows) != 0 &&
         BE1::HasFlag(directionalLight->flags, RenderLight::Flag::CastVolumetricShadows)) {
         frameCascadedShadow->splitDistances[0] = BE1::Min(cameraDesc.zNear, frameCamera->fog.volumetric.vfogParams.nearDepth);
     }

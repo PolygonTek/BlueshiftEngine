@@ -1819,11 +1819,11 @@ void D3D12Renderer::GenerateMipChain(RHI::CommandList *commandList, const RHI::T
     mipGenParams.firstSlice = 0;
 
     if (_texture->srcSRGB) {
-        mipGenParams.flags |= MipGenOptionBitSRGB;
+        mipGenParams.flags |= MipGenFlag::SRGB;
     }
 
     if (preserveCoverage) {
-        mipGenParams.flags |= MipGenOptionBitPreserveCoverage;
+        mipGenParams.flags |= MipGenFlag::PreserveCoverage;
     }
 
     const bool isSingleComponent = BE1::Image::NumComponents(_texture->srcFormat) == 1;

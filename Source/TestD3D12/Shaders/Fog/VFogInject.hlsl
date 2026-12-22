@@ -83,7 +83,7 @@ VFogMedia VFogInitializeMedia(uint3 froxelID, float3 worldPos, float2 rayXY, flo
     [branch]
     if (cameraConstants.numLocalFogVolumes > 0) {
         const StructuredBuffer<ShaderLocalFogVolume> volumes = GetShaderLocalFogVolumeTable(frameConstants.shaderLocalFogVolumeTableIndex);
-        const bool useLocalVolumeFroxelCulling = (vfogLightingParams.flags & VFogFlagLocalVolumeFroxelCulling) != 0;
+        const bool useLocalVolumeFroxelCulling = (vfogLightingParams.flags & VFogFlag::LocalVolumeFroxelCulling) != 0;
         [loop]
         for (uint i = 0; i < cameraConstants.numLocalFogVolumes; ++i) {
             const uint volumeIndex = cameraConstants.localFogVolumeTableOffset + i;
@@ -146,20 +146,20 @@ float VFogFroxelDiagonalSquared(float2 centerRayXY, float sliceNearDepth, float 
 
 // Sample point/spot incident radiance once, then apply the shared phase and combined scattering coefficient for outgoing direction wo.
 void AccumulateVFogLocalLight(uint packedLightRef, float3 worldPos, float3 wo, float distanceBiasSquared, bool useShadows, inout ShadowSamplingContext shadowSampling, inout VFogMedia media) {
-    const uint lightType = packedLightRef & ShaderLightTypeMask;
-    const uint lightIndex = packedLightRef >> ShaderLightTypeBitCount;
+    const uint lightType = packedLightRef & ShaderLightType::Mask;
+    const uint lightIndex = packedLightRef >> ShaderLightType::BitCount;
     float3 lightVector, lightIntensity;
     float inverseRadiusSquared;
     uint shadowIndexAndFlags;
 
     ShaderSpotLight spotLight = (ShaderSpotLight)0;
-    if (lightType == ShaderLightTypePoint) {
+    if (lightType == ShaderLightType::Point) {
         const ShaderPointLight pointLight = GetShaderPointLightTable(frameConstants.shaderPointLightTableIndex)[lightIndex];
         lightVector = worldPos - pointLight.origin;
         lightIntensity = pointLight.intensityRGB;
         inverseRadiusSquared = pointLight.invRadiusSquared;
         shadowIndexAndFlags = pointLight.shadowIndexAndFlags;
-    } else if (lightType == ShaderLightTypeSpot) {
+    } else if (lightType == ShaderLightType::Spot) {
         spotLight = GetShaderSpotLightTable(frameConstants.shaderSpotLightTableIndex)[lightIndex];
         lightVector = worldPos - spotLight.origin;
         lightIntensity = spotLight.intensityRGB;
@@ -180,7 +180,7 @@ void AccumulateVFogLocalLight(uint packedLightRef, float3 worldPos, float3 wo, f
     }
     
     const float3 wi = lightVector * rsqrt(distanceSquared);
-    if (lightType == ShaderLightTypeSpot) {
+    if (lightType == ShaderLightType::Spot) {
         attenuation *= CalcSpotLightAngularAttenuation(dot(spotLight.direction, wi), spotLight.cosOuterCone, spotLight.invCosConeDifference);
         if (attenuation <= 0.0f) { 
             return; 
@@ -189,10 +189,10 @@ void AccumulateVFogLocalLight(uint packedLightRef, float3 worldPos, float3 wo, f
 
     const uint shadowIndex = shadowIndexAndFlags & ShaderLocalShadowIndexMask;
     const uint lightFlags = shadowIndexAndFlags >> ShaderLocalLightFlagsShift;
-    const uint requiredShadowFlags = ShaderLightFlagCastShadows | ShaderLightFlagCastVolumetricShadows;
+    const uint requiredShadowFlags = ShaderLightFlag::CastShadows | ShaderLightFlag::CastVolumetricShadows;
     float shadow = 1.0f;
     if (useShadows && shadowIndex != ShaderLocalShadowIndexInvalid && (lightFlags & requiredShadowFlags) == requiredShadowFlags) {
-        shadow = lightType == ShaderLightTypePoint ? SamplePointShadowVisibility(shadowIndex, shadowSampling, worldPos) : SampleSpotShadowVisibility(shadowIndex, shadowSampling, worldPos);
+        shadow = lightType == ShaderLightType::Point ? SamplePointShadowVisibility(shadowIndex, shadowSampling, worldPos) : SampleSpotShadowVisibility(shadowIndex, shadowSampling, worldPos);
     }
     VFogAccumulateScatteringSource(lightIntensity, shadow * attenuation, dot(wi, wo), media);
 }
@@ -276,7 +276,7 @@ VFogFroxelSample VFogGetFroxelSample(uint3 id) {
     // 프록셀 내부의 상대 샘플 위치. Jitter 를 끄면 XY 중심과 앞뒤 깊이의 중간점을 사용한다.
     float3 sampleOffset = 0.5f;
     [branch]
-    if ((vfogLightingParams.flags & VFogFlagSTBNJitter) != 0) {
+    if ((vfogLightingParams.flags & VFogFlag::STBNJitter) != 0) {
         const Texture2DArray<float4> stbnTexture = GetTexture2DArray(vfogLightingParams.stbnVec3TextureIndex);
 
         // 같은 XY 열의 모든 깊이 슬라이스는 동일한 XYZ 상대 위치를 사용한다.
@@ -320,7 +320,7 @@ void AccumulateVFogSceneLighting(uint3 id, VFogFroxelSample sample, float2 cente
         media.sourceExtinction.rgb += media.scatteringCoeff * FogEvaluateEnvironmentScatteringRadiance(environmentSHBands, cameraConstants.fogAnisotropy);
     }
 
-    const bool useShadows = (vfogLightingParams.flags & VFogFlagShadows) != 0;
+    const bool useShadows = (vfogLightingParams.flags & VFogFlag::Shadows) != 0;
 
     // 안개 history 가 없으면 noiseFrameIndex 는 0이다. PCF 와 라이트 컬링은 지터가 적용된 픽셀 좌표를 유지한다.
     ShadowSamplingContext shadowSampling = InitShadowSamplingContext(sample.pixelCoord, id, vfogTemporalParams.noiseFrameIndex);
@@ -334,7 +334,7 @@ void AccumulateVFogSceneLighting(uint3 id, VFogFroxelSample sample, float2 cente
             const float3 directionalRadiance = GetDirectionalLightIlluminance(light, sample.worldPos);
             [branch]
             if (any(directionalRadiance > 0.0f)) {
-                const bool shadowed = useShadows && i == cameraConstants.shadowedDirectionalLightIndex && (light.flags & ShaderLightFlagCastVolumetricShadows) != 0;
+                const bool shadowed = useShadows && i == cameraConstants.shadowedDirectionalLightIndex && (light.flags & ShaderLightFlag::CastVolumetricShadows) != 0;
                 const float shadow = shadowed ? SampleDirectionalShadowVisibility(shadowSampling, sample.worldPos) : 1.0f;
                 VFogAccumulateScatteringSource(directionalRadiance, shadow, dot(light.direction, wo), media);
             }
@@ -342,7 +342,7 @@ void AccumulateVFogSceneLighting(uint3 id, VFogFroxelSample sample, float2 cente
     }
 
     // Point/Spot 라이트의 산란 source 누적
-    const bool useZBin = (cameraConstants.flags & ShaderCameraFlagUseLightZBin) != 0;
+    const bool useZBin = (cameraConstants.flags & ShaderCameraFlag::UseLightZBin) != 0;
     ShaderLightIterator iterator = BeginShaderLightIterationLinearDepth(sample.pixelCoord, sample.depth, useZBin, false);
     ShaderLightRef lightRef;
     if (NextShaderLight(iterator, lightRef)) {

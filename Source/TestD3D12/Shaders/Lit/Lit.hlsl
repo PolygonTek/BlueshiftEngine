@@ -39,7 +39,7 @@ MainPSOutput PSMain(PSInput input) {
     const float4 baseColor = EvaluateLitBaseColor(input, shaderMaterial, materialSampler, materialTexCoord);
     const float3 emission = EvaluateMaterialEmission(shaderMaterial, materialTexCoord, materialSampler);
 
-    const bool useSpecularAA = (cameraConstants.flags & ShaderCameraFlagUseSpecularAA) != 0u;
+    const bool useSpecularAA = (cameraConstants.flags & ShaderCameraFlag::UseSpecularAA) != 0u;
 #if _NORMAL != 0 || (_CLEARCOAT != 0 && _CLEARCOAT_NORMAL != 0)
     ShadingParams shading = PrepareShadingParams(shaderMaterial, baseColor, materialTexCoord, surfaceInput.viewDir, surfaceInput.worldNormal, surfaceInput.tangentToWorld, useSpecularAA, materialSampler);
 #else
@@ -50,14 +50,14 @@ MainPSOutput PSMain(PSInput input) {
     result.color = baseColor;
 
     // Keep the CSM pattern fixed on blended surfaces because they do not write the depth and velocity used by TAA.
-    const bool isTransparent = (shaderMaterial.flags & ShaderMaterialFlagTransparent) != 0u;
+    const bool isTransparent = (shaderMaterial.flags & ShaderMaterialFlag::Transparent) != 0u;
     ShadowSamplingContext shadowSampling = InitShadowSamplingContext((uint2)input.position.xy, isTransparent ? 0u : GetShadowNoiseFrameIndex());
 #if DEBUG_CASCADED_SHADOW_MAP == 1 || DEBUG_CASCADED_SHADOW_MAP == 2
     result.color.rgb = SampleDirectionalShadowVisibility(shadowSampling, input.worldPos);
     return result;
 #endif
 
-    if (cameraConstants.lightCullingDebugMode != ShaderLightCullingDebugModeNone) {
+    if (cameraConstants.lightCullingDebugMode != ShaderLightCullingDebugMode::None) {
         result.color.rgb = VisualizeLightCulling((uint2)input.position.xy, input.position.z, cameraConstants.lightCullingDebugMode);
         return result;
     }
@@ -83,7 +83,7 @@ MainPSOutput PSMain(PSInput input) {
 
 #ifdef INDIRECT_LIGHTING
     // Opaque and alpha-tested surfaces use screen-space AO from the prepass.
-    if ((cameraConstants.flags & ShaderCameraFlagUseScreenSpaceAO) != 0 && !isTransparent) {
+    if ((cameraConstants.flags & ShaderCameraFlag::UseScreenSpaceAO) != 0 && !isTransparent) {
         const float screenAO = GetTexture2D(cameraConstants.aoTextureIndex).Load(int3(uint2(input.position.xy), 0)).r;
         // Material AO and screen-space AO can describe the same cavity; use the stronger
         // occlusion instead of counting it twice. The IBL path also derives
@@ -94,7 +94,7 @@ MainPSOutput PSMain(PSInput input) {
     ImageBasedLightingSample envLightSample = SampleEnvironmentLight(shading);
 
     #if USE_SSR
-    const uint ssrCameraFlag = isTransparent ? ShaderCameraFlagUseTransparentSSR : ShaderCameraFlagUseSSR;
+    const uint ssrCameraFlag = isTransparent ? ShaderCameraFlag::UseTransparentSSR : ShaderCameraFlag::UseSSR;
     [branch]
     if ((cameraConstants.flags & ssrCameraFlag) != 0u) {
         if (isTransparent) {

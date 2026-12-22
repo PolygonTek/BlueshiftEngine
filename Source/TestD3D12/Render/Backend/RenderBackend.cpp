@@ -267,15 +267,15 @@ void RenderBackend::InitCameraShaderParams() {
 
     uint32_t flags = currentFrameCamera->numFrameDirectionalLights << ShaderCameraDirectionalLightCountShift;
     if (currentFrameCamera->projectionOrthogonal) {
-        flags |= ShaderCameraFlagProjectionOrthogonal;
+        flags |= ShaderCameraFlag::ProjectionOrthogonal;
     }
 
     if (frameSettings.lightCullingZBin) {
-        flags |= ShaderCameraFlagUseLightZBin;
+        flags |= ShaderCameraFlag::UseLightZBin;
     }
 
     if (frameSettings.specularAA) {
-        flags |= ShaderCameraFlagUseSpecularAA;
+        flags |= ShaderCameraFlag::UseSpecularAA;
     }
 
     cameraShaderFlags = flags;
@@ -318,7 +318,7 @@ void RenderBackend::UploadCameraConstants(const ShaderCSMData *csmData, const Sh
     constants->cameraOrigin = float3(currentFrameCamera->origin);
     constants->depthClearValue = currentFrameCamera->projectionPolicy.GetDepthClearValue();
     constants->cameraForward = float3(currentFrameCamera->axis[0]);
-    constants->flags = cameraShaderFlags | (useDitheredCSM ? ShaderCameraFlagUseDitheredCSM : 0u);
+    constants->flags = cameraShaderFlags | (useDitheredCSM ? ShaderCameraFlag::UseDitheredCSM : 0u);
     constants->prevCameraOrigin = float3(currentFrameCamera->prevOrigin);
     constants->cameraUnchanged = currentFrameCamera->cameraUnchanged ? 1u : 0u;
     constants->prevCameraForward = float3(currentFrameCamera->prevForward);
@@ -399,7 +399,7 @@ void RenderBackend::UploadCameraConstants(const ShaderCSMData *csmData, const Sh
 
     // Ocean/Transparent 에 사용할 볼륨 텍스처는 fog 패스가 성공한 경우에만 참조한다.
     const FrameVolumetricFog &volumetric = currentFrameCamera->fog.volumetric;
-    const bool useVFog = (cameraShaderFlags & ShaderCameraFlagUseVFog) != 0;
+    const bool useVFog = (cameraShaderFlags & ShaderCameraFlag::UseVFog) != 0;
     constants->heightFogParams = currentFrameCamera->fog.heightFogParams;
     constants->vfogParams = volumetric.vfogParams;
     constants->vfogIntegratedTextureIndex = useVFog ? volumetric.integratedTexture->GetBindlessIndex(RHI::ViewType::SRV) : 0;
@@ -784,7 +784,7 @@ void RenderBackend::DrawCamera3D(RHI::ClearFlag clearFlags, const BE1::Color4 &c
 
     currentOceanSurfaceDraw = {};
     if (PrepareAtmosphere()) {
-        cameraShaderFlags |= ShaderCameraFlagSkyBackground;
+        cameraShaderFlags |= ShaderCameraFlag::SkyBackground;
     }
 
     bool hiZCullingPrepared = false;
@@ -815,11 +815,11 @@ void RenderBackend::DrawCamera3D(RHI::ClearFlag clearFlags, const BE1::Color4 &c
 
     // Screen Space AO 기록에 성공한 경우에만 셰이딩에 적용한다.
     if (aoReady) {
-        cameraShaderFlags |= ShaderCameraFlagUseScreenSpaceAO;
+        cameraShaderFlags |= ShaderCameraFlag::UseScreenSpaceAO;
     }
 
     const uint32_t ssrDebugMode = frame->GetRenderFrameSettings().ssrDebugMode;
-    const bool needsSSRUpsample = ssrDebugMode == SSRDebugModeOff || ssrDebugMode == SSRDebugModeUpsampledReflection;
+    const bool needsSSRUpsample = ssrDebugMode == SSRDebugMode::Off || ssrDebugMode == SSRDebugMode::UpsampledReflection;
 
     SSRHistoryRenderState *ssrHistoryState = currentFrameCamera->ssrHistoryRenderState.get();
     const uint64_t viewSerial = currentFrameCamera->viewSerial;
@@ -858,12 +858,12 @@ void RenderBackend::DrawCamera3D(RHI::ClearFlag clearFlags, const BE1::Color4 &c
     }
 
     // 디버그 출력이 꺼져 있고 각 resolve 기록에 성공한 경우에만 해당 SSR 버퍼를 셰이딩에 사용한다.
-    if (ssrDebugMode == SSRDebugModeOff) {
+    if (ssrDebugMode == SSRDebugMode::Off) {
         if (ssrReady) {
-            cameraShaderFlags |= ShaderCameraFlagUseSSR;
+            cameraShaderFlags |= ShaderCameraFlag::UseSSR;
         }
         if (transparentSSRReady) {
-            cameraShaderFlags |= ShaderCameraFlagUseTransparentSSR;
+            cameraShaderFlags |= ShaderCameraFlag::UseTransparentSSR;
         }
     }
 
@@ -875,18 +875,18 @@ void RenderBackend::DrawCamera3D(RHI::ClearFlag clearFlags, const BE1::Color4 &c
 
     // Ocean/Transparent 만 있는 카메라는 전체 화면 합성 없이도 AP 를 사용한다.
     const bool aerialPerspectiveReady = aerialPerspective.textureIndex != 0 || apRayMarchingParamsTableOffset != AerialPerspectiveInvalidOffset;
-    const uint32_t aerialPerspectiveFlag = aerialPerspectiveReady ? ShaderCameraFlagUseAerialPerspective : 0u;
+    const uint32_t aerialPerspectiveFlag = aerialPerspectiveReady ? ShaderCameraFlag::UseAerialPerspective : 0u;
     cameraShaderFlags |= aerialPerspectiveFlag;
 
     bool debugVFog = false;
     const FrameFog &fog = currentFrameCamera->fog;
     
     if (fog.compositePSO) {
-        uint32_t fogFlags = fog.heightFogEnabled ? ShaderCameraFlagUseHeightFog : 0u;
+        uint32_t fogFlags = fog.heightFogEnabled ? ShaderCameraFlag::UseHeightFog : 0u;
 
         // 프록셀 볼륨에 누적 산란광/발광과 투과율을 계산해 저장한다.
         if (fog.volumetric.enabled && renderSystem->GetVolumetricFog().Dispatch(*this, frame->GetShaderLocalFogVolumeBoundsTableBindlessIndex())) {
-            fogFlags |= ShaderCameraFlagUseVFog;
+            fogFlags |= ShaderCameraFlag::UseVFog;
             debugVFog = fog.volumetric.vfogParams.debugMode != 0;
         }
 
@@ -938,13 +938,13 @@ void RenderBackend::DrawCamera3D(RHI::ClearFlag clearFlags, const BE1::Color4 &c
         outputOverrideTexture = currentFrameCamera->ao.textureSet.outputTexture;
     } else if (debugVFog) {
         outputOverrideTexture = useMSAA ? currentFrameCamera->resolvedColorTexture : currentFrameCamera->colorTexture;
-    } else if (frameSettings.shadowDebugMode == ShaderShadowDebugModeVisibility) {
+    } else if (frameSettings.shadowDebugMode == ShaderShadowDebugMode::Visibility) {
         outputOverrideTexture = useMSAA ? currentFrameCamera->resolvedColorTexture : currentFrameCamera->colorTexture;
-    } else if (currentFrameCamera->useSSR && frameSettings.ssrDebugMode != SSRDebugModeOff) {
+    } else if (currentFrameCamera->useSSR && frameSettings.ssrDebugMode != SSRDebugMode::Off) {
         const bool debugTransparentSSR = frameSettings.ssrTransparent && frameSettings.ssrDebugTransparent;
         const bool debugSSRReady = debugTransparentSSR ? transparentSSRReady : ssrReady;
         if (debugSSRReady) {
-            if (frameSettings.ssrDebugMode != SSRDebugModeUpsampledReflection) {
+            if (frameSettings.ssrDebugMode != SSRDebugMode::UpsampledReflection) {
                 outputOverrideTexture = currentFrameCamera->ssrResolveReflectionTexture;
             } else if (debugTransparentSSR) {
                 outputOverrideTexture = currentFrameCamera->transparentSSRUpsampledReflectionTexture;
@@ -1613,7 +1613,7 @@ void RenderBackend::CompositeFog(uint32_t fogFlags) {
     FogCompositeParams compositeParams = {};
     compositeParams.flags = fogFlags;
 
-    if (fogFlags & ShaderCameraFlagUseVFog) {
+    if (fogFlags & ShaderCameraFlag::UseVFog) {
         compositeParams.sourceTextureIndex = data.sourceTexture->GetBindlessIndex(RHI::ViewType::SRV);
         compositeParams.integratedTextureIndex = data.integratedTexture->GetBindlessIndex(RHI::ViewType::SRV);
     }
@@ -1686,7 +1686,7 @@ void RenderBackend::PostProcessAndBlitToOutput(bool velocityReady, const RHI::Te
         }
 
         if (velocityReady && depthHistoryReady && DispatchTAAResolve()) {
-            cameraShaderFlags |= ShaderCameraFlagUseTAA;
+            cameraShaderFlags |= ShaderCameraFlag::UseTAA;
             currentPostProcessInputTexture = currentFrameCamera->colorHistoryTextures[currentFrameCamera->currentHistoryTextureIndex];
             finalColorTexture = currentPostProcessInputTexture;
         }

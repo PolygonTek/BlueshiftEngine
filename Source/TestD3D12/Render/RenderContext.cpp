@@ -181,7 +181,7 @@ void RenderContext::UpdateDisplayOutputSettings(const RenderFrameSettings &rende
 
         // GT7 원본의 암부와 선형 구간 계수는 목표 휘도가 SDR 기준 흰색 휘도 이상이라고 가정한다.
         if (targetNits >= GT7_SDR_PAPER_WHITE_NITS) {
-            settings.hdrToneMappingOperator = ToneMappingOperatorGT7;
+            settings.hdrToneMappingOperator = ToneMappingOperator::GT7;
             settings.gt7 = ComputeGT7ToneMappingParams(settings.paperWhiteNits, BE1::Min(targetNits, 10000.0f));
         }
     }

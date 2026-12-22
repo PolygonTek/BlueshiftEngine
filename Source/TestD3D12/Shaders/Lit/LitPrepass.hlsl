@@ -27,7 +27,7 @@ PrepassPSOutput PSMain(PSInput input) {
 
 #if defined(OUTPUT_NORMAL) || defined(OUTPUT_ROUGHNESS)
 #if LIT_USE_MATERIAL
-    const bool useSpecularAA = (cameraConstants.flags & ShaderCameraFlagUseSpecularAA) != 0u;
+    const bool useSpecularAA = (cameraConstants.flags & ShaderCameraFlag::UseSpecularAA) != 0u;
 #if _NORMAL != 0
     const PrepassParams surface = PreparePrepassParams(shaderMaterial, surfaceInput.texCoord, surfaceInput.worldNormal, surfaceInput.tangentToWorld, useSpecularAA, materialSampler);
 #else

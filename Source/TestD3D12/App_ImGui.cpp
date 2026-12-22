@@ -1639,7 +1639,7 @@ void App::BuildImGuiOverlay() {
                     r_ssrDebug.Set(ssrDebug);
                 }
 
-                ImGui::BeginDisabled(ssrDebug == SSRDebugModeOff || !ssrTransparent);
+                ImGui::BeginDisabled(ssrDebug == SSRDebugMode::Off || !ssrTransparent);
                 bool ssrDebugTransparent = r_ssrDebugTransparent.Get();
                 if (ImGui::Checkbox("Debug transparent SSR", &ssrDebugTransparent)) {
                     r_ssrDebugTransparent.Set(ssrDebugTransparent);
@@ -2054,10 +2054,10 @@ void App::BuildImGuiOverlay() {
 
                         if (mainRenderContext && mainRenderContext->GetDisplayOutputSettings().hdrOutputActive) {
                             const auto &outputSettings = mainRenderContext->GetDisplayOutputSettings();
-                            ImGui::Text("HDR tone map operator: %s (auto)", outputSettings.hdrToneMappingOperator == ToneMappingOperatorGT7 ? "GT7" : "Filmic GT");
+                            ImGui::Text("HDR tone map operator: %s (auto)", outputSettings.hdrToneMappingOperator == ToneMappingOperator::GT7 ? "GT7" : "Filmic GT");
                             ImGui::SetItemTooltip("Uses Filmic GT below %g nits of output peak luminance, otherwise GT7.", GT7_SDR_PAPER_WHITE_NITS);
                         } else {
-                            int toneMapOp = BE1::Clamp(r_toneMapOp.Get(), static_cast<int>(ToneMappingOperatorLinear), static_cast<int>(ToneMappingOperatorACESFitted));
+                            int toneMapOp = BE1::Clamp(r_toneMapOp.Get(), static_cast<int>(ToneMappingOperator::Linear), static_cast<int>(ToneMappingOperator::ACESFitted));
                             ImGui::SetNextItemWidth(fontSize * 12.0f);
                             if (ImGui::Combo("Tone map operator", &toneMapOp,
                                 "Linear\0"

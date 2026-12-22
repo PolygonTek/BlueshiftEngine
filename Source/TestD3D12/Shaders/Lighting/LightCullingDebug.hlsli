@@ -26,7 +26,7 @@ float3 LightCountToHeatMap(uint lightCount) {
 }
 
 float3 VisualizeLightCulling(uint2 pixelCoord, float depth, uint debugMode) {
-    const bool useZBin = debugMode == ShaderLightCullingDebugModeTileMaskAndZBin;
+    const bool useZBin = debugMode == ShaderLightCullingDebugMode::TileMaskAndZBin;
     return LightCountToHeatMap(CountShaderLights(pixelCoord, depth, useZBin));
 }
 

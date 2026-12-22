@@ -43,7 +43,7 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
 
 #if MIP_OUTPUT_COMPONENT_COUNT == 1
     float value = inputTexture.SampleLevel(linearSampler, uvw, 0);
-    if (mipGenParams.flags & MipGenOptionBitSRGB) {
+    if (mipGenParams.flags & MipGenFlag::SRGB) {
         value = LinearToGammaApprox(value.xxx).x;
     }
     outputTexture[dstCoord] = value;
@@ -51,7 +51,7 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
     float4 color = inputTexture.SampleLevel(linearSampler, uvw, 0);
 
     // sRGB SRV 에서 선형화된 RGB 를 UNorm UAV 에 저장하기 전에 다시 인코딩한다.
-    if (mipGenParams.flags & MipGenOptionBitSRGB) {
+    if (mipGenParams.flags & MipGenFlag::SRGB) {
         color.rgb = LinearToGammaApprox(color.rgb);
     }
     outputTexture[dstCoord] = color;

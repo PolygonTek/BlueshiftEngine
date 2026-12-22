@@ -90,7 +90,7 @@ PSInput VSMain(VSInput input) {
     #if GPU_SKINNING
         normal = mul((float3x3)skinningMatrix, normal);
     #endif
-    const float3 worldNormal = TransformSurfaceNormal(normal, shaderSurface.worldMatrix, (shaderSurface.flags & ShaderSurfaceFlagNonUniformScale) != 0);
+    const float3 worldNormal = TransformSurfaceNormal(normal, shaderSurface.worldMatrix, (shaderSurface.flags & ShaderSurfaceFlag::NonUniformScale) != 0);
     result.viewNormal = mul((float3x3)cameraConstants.viewRotation, worldNormal);
 #endif
 
@@ -130,7 +130,7 @@ float4 EvaluateUnlitEmissiveColor(PSInput input, ShaderMaterial shaderMaterial, 
     ApplyDitherFade(GetSurfaceFadeOpacity(input.surfaceFlags), (uint2)input.position.xy, GetSurfaceDitherPatternSeed(input.surfaceFlags));
 #endif
 
-    if ((shaderMaterial.flags & ShaderMaterialFlagTransparent) != 0u) {
+    if ((shaderMaterial.flags & ShaderMaterialFlag::Transparent) != 0u) {
         emissiveColor.a *= GetSurfaceFadeOpacity(input.surfaceFlags);
     }
     return emissiveColor;

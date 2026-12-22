@@ -63,7 +63,7 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
     // 블룸 효과 적용
     if (finalPostProcessParams.bloomIntensity > 0.0) {
         float3 bloomColor = bloomTexture.SampleLevel(linearClampSampler, inputUv, 0).rgb * finalPostProcessParams.bloomIntensity;
-        if ((finalPostProcessParams.flags & FinalPostProcessFlagPyramidBloom) != 0) {
+        if ((finalPostProcessParams.flags & FinalPostProcessFlag::PyramidBloom) != 0) {
             // 원본에서 bloom color 성분을 뺀다.
             float3 extractedColor = ExtractBloomColor(max(hdrColor.rgb, float3(0.0, 0.0, 0.0)), finalPostProcessParams.bloomThreshold, finalPostProcessParams.bloomSoftThreshold);
             hdrColor.rgb -= extractedColor * finalPostProcessParams.bloomIntensity;
@@ -81,15 +81,15 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
     // 화이트 밸런스 적용
     float3 color = max(hdrColor.rgb * finalPostProcessParams.whiteBalance, float3(0.0, 0.0, 0.0));
 
-    bool hdrOutput = (finalPostProcessParams.flags & FinalPostProcessFlagHDROutput) != 0;
+    bool hdrOutput = (finalPostProcessParams.flags & FinalPostProcessFlag::HDROutput) != 0;
     float maxOutputLinearValue = hdrOutput ? max(finalPostProcessParams.maxDisplayLinearValue, 1.0) : 1.0;
 
     // 톤 매핑 적용
-    if ((finalPostProcessParams.flags & FinalPostProcessFlagToneMapping) != 0) {
-        float exposure = luminanceBuffer.Load<float>(LuminanceBufferOffsetExposure);
+    if ((finalPostProcessParams.flags & FinalPostProcessFlag::ToneMapping) != 0) {
+        float exposure = luminanceBuffer.Load<float>(LuminanceBufferOffset::Exposure);
         float3 exposedColor = color * exposure;
         // CPU 에서 출력 모드에 맞게 선택한 연산자를 적용한다. HDR 은 Filmic GT 또는 GT7 을 사용한다.
-        if (finalPostProcessParams.toneMappingOperator == ToneMappingOperatorGT7) {
+        if (finalPostProcessParams.toneMappingOperator == ToneMappingOperator::GT7) {
             color = ToneMapGT7(exposedColor, finalPostProcessParams.gt7);
         } else {
             color = ToneMap(exposedColor, finalPostProcessParams.toneMappingOperator, maxOutputLinearValue);
@@ -97,7 +97,7 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
     }
 
     // 컬러 그레이딩 적용
-    if ((finalPostProcessParams.flags & FinalPostProcessFlagColorGrading) != 0) {
+    if ((finalPostProcessParams.flags & FinalPostProcessFlag::ColorGrading) != 0) {
         float colorScale = hdrOutput ? max(max(color.r, color.g), max(color.b, 1.0)) : 1.0;
         float lutSize = (float)ColorGradingLUTSize;
         float3 lutCoord = (saturate(color / colorScale) * (lutSize - 1.0) + 0.5) / lutSize;
@@ -112,7 +112,7 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
     }
 
     // 디더링 적용
-    if ((finalPostProcessParams.flags & FinalPostProcessFlagDithering) != 0) {
+    if ((finalPostProcessParams.flags & FinalPostProcessFlag::Dithering) != 0) {
         float dither = (InterleavedGradientNoise(pixelCoord) - 0.5) / 255.0;
         color += dither;
     }

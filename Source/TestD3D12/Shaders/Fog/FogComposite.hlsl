@@ -56,14 +56,14 @@ float4 PSMain(float4 position : SV_POSITION) : SV_TARGET {
     const float2 uv = position.xy * cameraConstants.renderSizeRcp;
 
     // 하늘에는 대기 산란이 이미 포함되어 있으므로 aerial perspective 는 적용하지 않고, 안개만 적용한다.
-    const uint fogFlags = isBackground ? (compositeParams.flags & ~ShaderCameraFlagUseAerialPerspective) : compositeParams.flags;
+    const uint fogFlags = isBackground ? (compositeParams.flags & ~ShaderCameraFlag::UseAerialPerspective) : compositeParams.flags;
 
     // depth 까지의 누적 산란/발광 radiance 와 투과율을 샘플링한다.
     const float4 scatteringTransmittance = FogSampleScene(uv, depth, fogFlags, compositeParams.integratedTextureIndex);
 
     // 컬러 렌더 타겟에 산란/발광 RGB 를 PremultipliedAlphaBlend 로 블렌딩한다.
     // S + (1 - (1 - T)) * Dest.RGB = S + T * Dest.RGB
-    if ((fogFlags & ShaderCameraFlagUseVFog) == 0 || cameraConstants.vfogParams.debugMode == 0) {
+    if ((fogFlags & ShaderCameraFlag::UseVFog) == 0 || cameraConstants.vfogParams.debugMode == 0) {
         return float4(scatteringTransmittance.rgb, 1.0f - scatteringTransmittance.a);
     }
 

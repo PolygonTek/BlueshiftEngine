@@ -17,22 +17,24 @@
 
 #include "../ShaderTypes.h"
 
-static const uint ToneMappingOperatorLinear = 0;
-static const uint ToneMappingOperatorExponential = 1;
-static const uint ToneMappingOperatorLogarithmic = 2;
-static const uint ToneMappingOperatorDragoLogarithmic = 3;
-static const uint ToneMappingOperatorReinhard = 4;
-static const uint ToneMappingOperatorReinhardExtended = 5;
-static const uint ToneMappingOperatorFilmicALU = 6;
-static const uint ToneMappingOperatorFilmicACES = 7;
-static const uint ToneMappingOperatorFilmicUnreal3 = 8;
-static const uint ToneMappingOperatorFilmicUncharted2 = 9;
-static const uint ToneMappingOperatorFilmicGT = 10;
-static const uint ToneMappingOperatorGT7 = 11;
-static const uint ToneMappingOperatorPBRNeutral = 12;
-static const uint ToneMappingOperatorAgX = 13;
-static const uint ToneMappingOperatorAgXPunch = 14;
-static const uint ToneMappingOperatorACESFitted = 15;
+namespace ToneMappingOperator {
+    static const uint Linear = 0;
+    static const uint Exponential = 1;
+    static const uint Logarithmic = 2;
+    static const uint DragoLogarithmic = 3;
+    static const uint Reinhard = 4;
+    static const uint ReinhardExtended = 5;
+    static const uint FilmicALU = 6;
+    static const uint FilmicACES = 7;
+    static const uint FilmicUnreal3 = 8;
+    static const uint FilmicUncharted2 = 9;
+    static const uint FilmicGT = 10;
+    static const uint GT7 = 11;
+    static const uint PBRNeutral = 12;
+    static const uint AgX = 13;
+    static const uint AgXPunch = 14;
+    static const uint ACESFitted = 15;
+}
 
 // GT7 원본이 SDR 흰색으로 가정한 휘도.
 #define GT7_SDR_PAPER_WHITE_NITS 250.0f

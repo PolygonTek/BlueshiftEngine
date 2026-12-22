@@ -179,14 +179,14 @@ bool GpuOcean::Update(RHI::CommandList *commandList, RHI::FrameThreadData *frame
     params.gravity = simulationSettings.gravity;
     params.depth = simulationSettings.depth;
     params.choppiness = simulationSettings.choppiness;
-    params.options = simulationSettings.crossDerivativeEnabled ? OceanTimeSpectrumOptionBitCrossDerivative : 0u;
+    params.options = simulationSettings.crossDerivativeEnabled ? OceanTimeSpectrumFlag::CrossDerivative : 0u;
 
     OceanResolveFieldsParams resolveParams = {};
     resolveParams.deltaTime = simulationDeltaTime;
     resolveParams.displacementScale = simulationSettings.displacementScale;
-    resolveParams.foamOptions = simulationSettings.foamEnabled ? OceanFoamOptionBitEnabled : 0u;
+    resolveParams.foamOptions = simulationSettings.foamEnabled ? OceanFoamFlag::Enabled : 0u;
     if (foamHistoryResetPending) {
-        resolveParams.foamOptions |= OceanFoamOptionBitResetHistory;
+        resolveParams.foamOptions |= OceanFoamFlag::ResetHistory;
     }
 
     if (!UpdateCascades(commandList, params, resolveParams)) {
@@ -640,8 +640,8 @@ bool GpuOcean::UpdateCascades(RHI::CommandList *commandList, const OceanTimeSpec
         return false;
     }
 
-    const bool foamEnabled = (resolveParams.foamOptions & OceanFoamOptionBitEnabled) != 0u;
-    const bool resetFoamHistory = foamEnabled && (resolveParams.foamOptions & OceanFoamOptionBitResetHistory) != 0u;
+    const bool foamEnabled = (resolveParams.foamOptions & OceanFoamFlag::Enabled) != 0u;
+    const bool resetFoamHistory = foamEnabled && (resolveParams.foamOptions & OceanFoamFlag::ResetHistory) != 0u;
     const bool forceAllCascades = !cascadeOutputsReady || resetFoamHistory;
 
     cascadeOutputsReady = false;
@@ -698,7 +698,7 @@ bool GpuOcean::UpdateCascades(RHI::CommandList *commandList, const OceanTimeSpec
             cascadeResolveParams.foamGenerationRate = cascadeSettings.foamGenerationRate;
             cascadeResolveParams.foamDecayRate = BE1::Math::Ln2 / cascadeSettings.foamHalfLife;
         } else {
-            cascadeResolveParams.foamOptions &= ~OceanFoamOptionBitEnabled;
+            cascadeResolveParams.foamOptions &= ~OceanFoamFlag::Enabled;
         }
         cascadeResolveParams.cascadeIndex = cascadeIndex;
 

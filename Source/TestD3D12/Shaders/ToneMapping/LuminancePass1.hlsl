@@ -44,5 +44,5 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID, uint groupIndex : SV_G
 
     // global histogram bin table 에 누적한다.
     GroupMemoryBarrierWithGroupSync();
-    outputHistogram.InterlockedAdd(LuminanceBufferOffsetHistogram + groupIndex * 4, shared_bins[groupIndex]);
+    outputHistogram.InterlockedAdd(LuminanceBufferOffset::Histogram + groupIndex * 4, shared_bins[groupIndex]);
 }

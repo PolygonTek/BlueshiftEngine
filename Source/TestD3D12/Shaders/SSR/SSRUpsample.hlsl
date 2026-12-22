@@ -40,7 +40,7 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
 #if SSR_RESOLUTION_DIVISOR == 1
     // inputReflectionTexture 가 이미 full 해상도이므로 업샘플링이 필요 없다.
     const float4 reflection = inputReflectionTexture.Load(int3(pixelCoord, 0));
-    outputReflectionTexture[pixelCoord] = ssrUpsampleParams.debugMode == SSRDebugModeUpsampledReflection ? float4(DecompressSSRRadiance(reflection.rgb), 1.0f) : reflection;
+    outputReflectionTexture[pixelCoord] = ssrUpsampleParams.debugMode == SSRDebugMode::UpsampledReflection ? float4(DecompressSSRRadiance(reflection.rgb), 1.0f) : reflection;
 #else
     const float depth = inputDepthTexture.Load(int3(pixelCoord, 0));
     const float clearDepth = cameraConstants.depthClearValue;
@@ -65,7 +65,7 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
     const float2 blend = frac(traceCoord);
     const float depthSigma = max(linearDepth * 0.01f, 0.01f);
     const float roughnessSigma = 0.1f;
-    const bool debugUpsampledReflection = ssrUpsampleParams.debugMode == SSRDebugModeUpsampledReflection;
+    const bool debugUpsampledReflection = ssrUpsampleParams.debugMode == SSRDebugMode::UpsampledReflection;
     float3 premulRadianceSum = 0.0f;
     float confidenceSum = 0.0f;
     float weightSum = 0.0f;

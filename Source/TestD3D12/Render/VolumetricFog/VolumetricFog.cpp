@@ -98,9 +98,9 @@ uint32_t VolumetricFog::DispatchInject(RenderBackend &backend, uint32_t groupsX,
 
     GpuTiming::ScopedTimer timer(backend.GetGpuTiming(), cmd, GpuTiming::Tag::VFogInject);
 
-    lighting.localVolumeBoundsBufferIndex = frameCamera.numFrameLocalFogVolumes > 0 && (lighting.flags & VFogFlagLocalVolumeFroxelCulling) != 0 ? localVolumeBoundsBufferIndex : 0;
+    lighting.localVolumeBoundsBufferIndex = frameCamera.numFrameLocalFogVolumes > 0 && (lighting.flags & VFogFlag::LocalVolumeFroxelCulling) != 0 ? localVolumeBoundsBufferIndex : 0;
     if (lighting.localVolumeBoundsBufferIndex == 0) {
-        lighting.flags &= ~VFogFlagLocalVolumeFroxelCulling;
+        lighting.flags &= ~VFogFlag::LocalVolumeFroxelCulling;
     }
 
     const bool historyProduced = data.historyRenderState && frameCamera.viewSerial > 1 && data.historyRenderState->producedSerial == frameCamera.viewSerial - 1; // 직전 카메라 렌더링에서 history 가 생성됐는지 확인한다.

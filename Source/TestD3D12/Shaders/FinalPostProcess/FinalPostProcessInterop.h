@@ -21,11 +21,13 @@
 static const uint FinalPostProcessBlockSizeX = 16;
 static const uint FinalPostProcessBlockSizeY = 16;
 
-static const uint FinalPostProcessFlagToneMapping = 1u << 0;
-static const uint FinalPostProcessFlagDithering = 1u << 1;
-static const uint FinalPostProcessFlagColorGrading = 1u << 2;
-static const uint FinalPostProcessFlagHDROutput = 1u << 3;
-static const uint FinalPostProcessFlagPyramidBloom = 1u << 4;
+namespace FinalPostProcessFlag {
+    static const uint ToneMapping = 1u << 0;
+    static const uint Dithering = 1u << 1;
+    static const uint ColorGrading = 1u << 2;
+    static const uint HDROutput = 1u << 3;
+    static const uint PyramidBloom = 1u << 4;
+}
 
 struct FinalPostProcessParams {
     uint2 outputSize;

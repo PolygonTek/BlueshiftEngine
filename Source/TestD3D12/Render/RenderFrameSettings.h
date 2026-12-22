@@ -61,7 +61,7 @@ struct DisplayOutputSettings {
     bool                        hdrOutputRequested = false;
     bool                        hdrDisplayActive = false;
     bool                        hdrOutputActive = false;                // 실제 스왑 체인의 HDR 출력 여부
-    uint32_t                    hdrToneMappingOperator = ToneMappingOperatorFilmicGT;
+    uint32_t                    hdrToneMappingOperator = ToneMappingOperator::FilmicGT;
     GT7ToneMappingParams        gt7 = {};
 };
 

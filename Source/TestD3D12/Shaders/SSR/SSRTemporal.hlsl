@@ -274,7 +274,7 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
 
     const float4 traceRecord = inputTraceTexture.Load(int3(pixelCoord, 0));
     // NoSurface or RoughnessRejected 픽셀은 이전 프레임의 reflection 을 누적하지 않는다.
-    if (traceRecord.a <= SSRTraceValidityNoSurface) {
+    if (traceRecord.a <= SSRTraceValidity::NoSurface) {
         outputReflectionTexture[pixelCoord] = currReflection;
         return;
     }

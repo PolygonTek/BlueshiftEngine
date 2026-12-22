@@ -18,7 +18,7 @@ groupshared uint histogram[LuminanceHistogramBinCount];
 [numthreads(LuminanceBlockSize, LuminanceBlockSize, 1)]
 void CSMain(uint binIndex : SV_GroupIndex) {
     // binIndex 가 곧 양자화된 histogram 값이니까 개수를 곱해서 histogram 의 bin 별 누적값을 구한다.
-    float countForThisBin = (float)luminanceHistogram.Load(LuminanceBufferOffsetHistogram + binIndex * 4);
+    float countForThisBin = (float)luminanceHistogram.Load(LuminanceBufferOffset::Histogram + binIndex * 4);
     histogram[binIndex] = countForThisBin * (float)binIndex;
 
     GroupMemoryBarrierWithGroupSync();
@@ -42,7 +42,7 @@ void CSMain(uint binIndex : SV_GroupIndex) {
         
         // 이전 프레임의 luminance 값과 현재의 평균값을 exp smoothing 으로 보간한다.
         // luminance buffer 가 초기화된 첫 프레임에는 현재 평균값을 바로 사용하여 과도한 노출을 방지한다.
-        float luminanceLastFrame = luminanceHistogram.Load<float>(LuminanceBufferOffsetLuminance);
+        float luminanceLastFrame = luminanceHistogram.Load<float>(LuminanceBufferOffset::Luminance);
         float adaptationFrameTime = max(luminancePass2Params.frameTime, 0.0);
         float adaptedLuminance = weightedAverageLuminance;
         if (luminanceLastFrame > 0.0) {
@@ -50,7 +50,7 @@ void CSMain(uint binIndex : SV_GroupIndex) {
         }
 
         // 보간된 luminance 값 저장 (다음 프레임에 사용)
-        luminanceHistogram.Store<float>(LuminanceBufferOffsetLuminance, adaptedLuminance);
+        luminanceHistogram.Store<float>(LuminanceBufferOffset::Luminance, adaptedLuminance);
 
         // 자동 노출만 설정 범위로 제한한다. middleGray 가 0 이면 노출도 0 으로 유지한다.
         float autoExposure = luminancePass2Params.middleGray / max(adaptedLuminance, 0.0001);
@@ -58,9 +58,9 @@ void CSMain(uint binIndex : SV_GroupIndex) {
 
         // EV 단위의 사용자 노출 보정은 자동 노출 제한 이후에 적용하여 저장한다.
         float finalExposure = clampedAutoExposure * exp2(luminancePass2Params.exposureCompensation);
-        luminanceHistogram.Store<float>(LuminanceBufferOffsetExposure, finalExposure);
+        luminanceHistogram.Store<float>(LuminanceBufferOffset::Exposure, finalExposure);
     }
 
     // clear histogram for next frame
-    luminanceHistogram.Store(LuminanceBufferOffsetHistogram + binIndex * 4, 0);
+    luminanceHistogram.Store(LuminanceBufferOffset::Histogram + binIndex * 4, 0);
 }

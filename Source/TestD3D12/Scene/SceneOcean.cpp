@@ -62,7 +62,7 @@ void SceneOcean::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsWorld)
     renderWorld->SetSkyboxLighting(envLightDesc.linearColor, envLightDesc.intensity);
     renderWorld->SetSkyboxRotation(envLightDesc.axis);
 
-    constexpr float initialCameraYaw = 0.0f;
+    constexpr float initialCameraYaw = 100.0f;
     app.SetCameraPitchYaw(9.0f, initialCameraYaw);
     app.SetCameraDistance(80.0f);
 
@@ -214,7 +214,7 @@ void SceneOcean::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsWorld)
     cylinderDesc.flags = RenderObject::Flag::Static | RenderObject::Flag::CastShadows;
     cylinderDesc.meshInstance = cylinderMesh->GetStaticInstance();
     cylinderDesc.aabb = cylinderMesh->GetAABB();
-    cylinderDesc.worldMatrix = BE1::Mat3x4::FromScale(50.0f, 50.0f, 200.0f);
+    cylinderDesc.worldMatrix = BE1::Mat3x4::FromScale(40.0f, 40.0f, 150.0f);
     cylinderDesc.materials.SetCount(1);
     cylinderDesc.materials[0] = CreateOceanLitMaterial("_oceanDistantCylinderMaterial", BE1::Color3(0.95f, 0.95f, 0.95f), 1.0f);
 
@@ -225,8 +225,8 @@ void SceneOcean::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsWorld)
 
     BE1::Vec3 forward, left;
     BE1::Angles(0.0f, 0.0f, initialCameraYaw).ToVectors(&forward, &left, nullptr);
-    const BE1::Vec3 rowStep = forward * BE1::MeterToUnit(400.0f);
-    const BE1::Vec3 sideOffset = left * BE1::MeterToUnit(200.0f);
+    const BE1::Vec3 rowStep = forward * BE1::MeterToUnit(300.0f);
+    const BE1::Vec3 sideOffset = left * BE1::MeterToUnit(150.0f);
     for (int i = 1; i <= 16; ++i) {
         BE1::Vec3 center = rowStep * static_cast<float>(i);
         center.z = oceanDesc.surface.height;

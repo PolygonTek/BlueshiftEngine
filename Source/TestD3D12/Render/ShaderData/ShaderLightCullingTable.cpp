@@ -275,11 +275,11 @@ void ShaderLightCullingTable::DestroyBuffer(TableBuffer &tableBuffer) {
 
 void ShaderLightCullingTable::BuildLightRef(const FrameLight *frameLight, ShaderLightRef &outShaderLightRef) const {
     const uint32_t lightType = static_cast<uint32_t>(frameLight->type);
-    assert(lightType == ShaderLightTypePoint || lightType == ShaderLightTypeSpot);
+    assert(lightType == ShaderLightType::Point || lightType == ShaderLightType::Spot);
 
     // 하위 비트: 라이트 타입
     // 상위 비트: 라이트 타입 별 인덱스
-    outShaderLightRef.packedLightRef = (static_cast<uint32_t>(frameLight->typeIndex) << ShaderLightTypeBitCount) | lightType;
+    outShaderLightRef.packedLightRef = (static_cast<uint32_t>(frameLight->typeIndex) << ShaderLightType::BitCount) | lightType;
 
     // Preserve FrameLight's packed X/Y coordinates in the low/high 16-bit halves.
     outShaderLightRef.packedTileBounds = static_cast<uint32_t>(frameLight->packedTileMin) | (static_cast<uint32_t>(frameLight->packedTileMax) << (2 * ShaderLightTileCoordBitCount));

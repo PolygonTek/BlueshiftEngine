@@ -84,7 +84,7 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
     value *= 0.25f;
 #endif
 
-    if (mipGenParams.flags & MipGenOptionBitSRGB) {
+    if (mipGenParams.flags & MipGenFlag::SRGB) {
         value = LinearToGammaApprox(value.xxx).x;
     }
 
@@ -130,7 +130,7 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
     float4 color = 0;
     float alphaSum = color0.a + color1.a + color2.a + color3.a;
 
-    if ((mipGenParams.flags & MipGenOptionBitPreserveCoverage) && alphaSum > 0) {
+    if ((mipGenParams.flags & MipGenFlag::PreserveCoverage) && alphaSum > 0) {
         color.rgb += color0.rgb * color0.a;
         color.rgb += color1.rgb * color1.a;
         color.rgb += color2.rgb * color2.a;
@@ -142,7 +142,7 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
     }
 
     // 텍스쳐가 sRGB 포맷이라면 sRGB 값으로 변환한다.
-    if (mipGenParams.flags & MipGenOptionBitSRGB) {
+    if (mipGenParams.flags & MipGenFlag::SRGB) {
         color.rgb = LinearToGammaApprox(color.rgb);
     }
 

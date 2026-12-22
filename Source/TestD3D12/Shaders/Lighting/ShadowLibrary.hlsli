@@ -44,7 +44,7 @@ ShadowSamplingContext InitShadowSamplingContext(uint2 pixelCoord, uint csmNoiseF
 
 uint GetShadowNoiseFrameIndex() {
     // TAA 를 사용하지 않는 카메라는 0 번 슬라이스로 고정한다.
-    return (cameraConstants.flags & ShaderCameraFlagUseTAA) != 0u ? frameConstants.frameCount : 0u;
+    return (cameraConstants.flags & ShaderCameraFlag::UseTAA) != 0u ? frameConstants.frameCount : 0u;
 }
 
 #if SHADOW_MAP_QUALITY == 3
@@ -182,15 +182,15 @@ float SampleSpotShadowVisibility(uint shadowIndex, inout ShadowSamplingContext s
 uint SelectPointShadowFace(float3 lightToReceiver) {
     const float3 magnitude = abs(lightToReceiver);
     if (max(max(magnitude.x, magnitude.y), magnitude.z) == 0.0f) {
-        return ShaderPointShadowFaceInvalid;
+        return ShaderPointShadowFace::Invalid;
     }
     if (magnitude.x >= magnitude.y && magnitude.x >= magnitude.z) {
-        return lightToReceiver.x >= 0.0f ? ShaderPointShadowFacePositiveX : ShaderPointShadowFaceNegativeX;
+        return lightToReceiver.x >= 0.0f ? ShaderPointShadowFace::PositiveX : ShaderPointShadowFace::NegativeX;
     }
     if (magnitude.y >= magnitude.z) {
-        return lightToReceiver.y >= 0.0f ? ShaderPointShadowFacePositiveY : ShaderPointShadowFaceNegativeY;
+        return lightToReceiver.y >= 0.0f ? ShaderPointShadowFace::PositiveY : ShaderPointShadowFace::NegativeY;
     }
-    return lightToReceiver.z >= 0.0f ? ShaderPointShadowFacePositiveZ : ShaderPointShadowFaceNegativeZ;
+    return lightToReceiver.z >= 0.0f ? ShaderPointShadowFace::PositiveZ : ShaderPointShadowFace::NegativeZ;
 }
 
 // CubeMapFaceToViewAxis + reverse-Z 90도 투영 + tile UV 변환과 같은 좌표를 만든다.
@@ -204,22 +204,22 @@ uint SelectPointShadowFace(float3 lightToReceiver) {
 float3 CalcPointShadowFaceCoord(uint faceIndex, float3 lightToReceiver, float normalizedBorder, float2 depthScaleBias) {
     float3 facePosition;
     switch (faceIndex) {
-    case ShaderPointShadowFacePositiveX:
+    case ShaderPointShadowFace::PositiveX:
         facePosition = float3(-lightToReceiver.z, lightToReceiver.y, lightToReceiver.x);
         break;
-    case ShaderPointShadowFaceNegativeX:
+    case ShaderPointShadowFace::NegativeX:
         facePosition = float3(lightToReceiver.z, lightToReceiver.y, -lightToReceiver.x);
         break;
-    case ShaderPointShadowFacePositiveY:
+    case ShaderPointShadowFace::PositiveY:
         facePosition = float3(lightToReceiver.x, -lightToReceiver.z, lightToReceiver.y);
         break;
-    case ShaderPointShadowFaceNegativeY:
+    case ShaderPointShadowFace::NegativeY:
         facePosition = float3(lightToReceiver.x, lightToReceiver.z, -lightToReceiver.y);
         break;
-    case ShaderPointShadowFacePositiveZ:
+    case ShaderPointShadowFace::PositiveZ:
         facePosition = float3(lightToReceiver.x, lightToReceiver.y, lightToReceiver.z);
         break;
-    case ShaderPointShadowFaceNegativeZ:
+    case ShaderPointShadowFace::NegativeZ:
         facePosition = float3(-lightToReceiver.x, lightToReceiver.y, -lightToReceiver.z);
         break;
     default:
@@ -252,7 +252,7 @@ float SamplePointShadowVisibility(uint shadowIndex, inout ShadowSamplingContext 
     // 조명은 현재 광원 위치를 사용하지만, 유지 중인 depth 는 기록 당시의 위치와 투영 계수로 읽는다.
     const float3 lightToReceiver = worldPos - shadow.pointOrigin;
     const uint faceIndex = SelectPointShadowFace(lightToReceiver);
-    if (faceIndex == ShaderPointShadowFaceInvalid) {
+    if (faceIndex == ShaderPointShadowFace::Invalid) {
         return 1.0f;
     }
 
@@ -433,7 +433,7 @@ ShadowVisibility SampleCascadedShadowMap(ShaderCSMData csm, inout ShadowSampling
     if (cascade.index + 1 < csm.cascadeCount && blendAlpha > 0.0f) {
         if (FindShadowMapCascade(csm, worldPos, cascade.index + 1, nextCascade)) {
             [branch]
-            if ((cameraConstants.flags & ShaderCameraFlagUseDitheredCSM) != 0u) {
+            if ((cameraConstants.flags & ShaderCameraFlag::UseDitheredCSM) != 0u) {
                 // cascade transition 영역에서 STBN 값을 blendAlpha 와 비교해 샘플링할 cascade 하나를 확률적으로 선택한다.
                 const float noise = GetCSMTransitionNoise(shadowSampling);
                 [flatten]

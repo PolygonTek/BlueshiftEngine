@@ -101,7 +101,7 @@ bool TryRefineRayHit(float3 rayStart, float3 rayDir, float entryT, float exitT, 
             result.hitUV = hitRayPos.xy;
             result.hitDepth = sceneDepth;
             result.hitDepthDelta = hitDepthDelta;
-            result.status = ScreenSpaceRayTraceStatusHit;
+            result.status = ScreenSpaceRayTraceStatus::Hit;
             return true;
         }
     }
@@ -144,7 +144,7 @@ ScreenSpaceRayTraceResult TraceScreenSpaceRayHiZ(float3 rayStart, float3 rayDir,
     result.hitUV = 0.0f;
     result.hitDepth = clearDepth;
     result.hitDepthDelta = FLT_MAX;
-    result.status = ScreenSpaceRayTraceStatusMiss;
+    result.status = ScreenSpaceRayTraceStatus::Miss;
     result.iterationCount = 0;
 
     // Mip 0 pixel space 에서 순회한다.
@@ -260,7 +260,7 @@ ScreenSpaceRayTraceResult TraceScreenSpaceRayHiZ(float3 rayStart, float3 rayDir,
         }
     }
 
-    result.status = ScreenSpaceRayTraceStatusMaxIterations;
+    result.status = ScreenSpaceRayTraceStatus::MaxIterations;
     return result;
 }
 

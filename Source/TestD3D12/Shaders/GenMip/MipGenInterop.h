@@ -22,8 +22,11 @@ static const uint GenMip2DBlockSizeY = 32;
 static const uint GenMip3DBlockSizeX = 8;
 static const uint GenMip3DBlockSizeY = 8;
 static const uint GenMip3DBlockSizeZ = 8;
-static const uint MipGenOptionBitPreserveCoverage = 1 << 0;
-static const uint MipGenOptionBitSRGB = 1 << 1;
+
+namespace MipGenFlag {
+    static const uint PreserveCoverage = 1 << 0;
+    static const uint SRGB = 1 << 1;
+}
 
 struct MipGenParams {
     uint3 dstSize;

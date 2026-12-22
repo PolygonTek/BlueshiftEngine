@@ -163,7 +163,7 @@ OceanMainPSOutput PSMain(PSInput input, bool isFrontFace : SV_IsFrontFace) {
     reflection = SampleOceanReflection(reflectionDir, specularRoughness);
 #if USE_SSR
     [branch]
-    if ((cameraConstants.flags & ShaderCameraFlagUseTransparentSSR) != 0u) {
+    if ((cameraConstants.flags & ShaderCameraFlag::UseTransparentSSR) != 0u) {
         reflection = CompositeTransparentSSRRadiance(
             (uint2)input.position.xy, input.position.z, reflection,
             cameraConstants.transparentSSRUpsampledReflectionTextureIndex, cameraConstants.transparentSSRDepthTextureIndex);
@@ -218,7 +218,7 @@ OceanMainPSOutput PSMain(PSInput input, bool isFrontFace : SV_IsFrontFace) {
     const float3 waterBodyColor = oceanSurfaceParams.waterColor * waterBodyFactor * waterBodyLighting;
     float3 transmission = waterBodyColor;
     float refractionContribution = 0.0f;
-    if ((oceanSurfaceParams.surfaceOptions & OceanSurfaceOptionBitRefractionEnabled) != 0u) {
+    if ((oceanSurfaceParams.surfaceOptions & OceanSurfaceFlag::RefractionEnabled) != 0u) {
         const float eta = isFrontFace ? oceanSurfaceParams.airToWaterEta : oceanSurfaceParams.waterToAirEta;
         bool totalInternalReflection;
         transmission = SampleOceanRefraction(input.position.xy, input.worldPos, viewDistance, -V, normal, eta, waterBodyColor, totalInternalReflection, refractionContribution);

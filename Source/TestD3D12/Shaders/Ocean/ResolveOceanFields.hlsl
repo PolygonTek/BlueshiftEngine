@@ -52,7 +52,7 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
     displacementAndDerivativeMap[uint3(coord, displacementSlice)] = float4(Dx_Dy, Dz_Dxdy);
     displacementAndDerivativeMap[uint3(coord, displacementSlice + 1u)] = float4(Dzdx_Dzdy, Dxdx_Dydy);
 
-    if ((resolveParams.foamOptions & OceanFoamOptionBitEnabled) != 0u) {
+    if ((resolveParams.foamOptions & OceanFoamFlag::Enabled) != 0u) {
         const float Dxdy = Dz_Dxdy.y * resolveParams.displacementScale;
         const float Dxdx = Dxdx_Dydy.x * resolveParams.displacementScale;
         const float Dydy = Dxdx_Dydy.y * resolveParams.displacementScale;
@@ -62,7 +62,7 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
         // 수평 변위의 Jacobian 이 작아질수록 파면이 압축되므로 foam source 를 생성한다.
         const float foamSourceRate = max(resolveParams.foamThreshold - J, 0.0f) * resolveParams.foamGenerationRate;
         const uint3 foamCoord = uint3(coord, resolveParams.cascadeIndex);
-        const float prevFoam = (resolveParams.foamOptions & OceanFoamOptionBitResetHistory) != 0u ? 0.0f : foamHistoryMap[foamCoord];
+        const float prevFoam = (resolveParams.foamOptions & OceanFoamFlag::ResetHistory) != 0u ? 0.0f : foamHistoryMap[foamCoord];
         const float foamDecay = exp(-resolveParams.foamDecayRate * resolveParams.deltaTime);
         const float foamIntegrationScale = resolveParams.foamDecayRate > 1e-6f ? (1.0f - foamDecay) / resolveParams.foamDecayRate : resolveParams.deltaTime;
 

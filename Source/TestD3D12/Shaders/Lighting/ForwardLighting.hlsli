@@ -70,15 +70,15 @@ float3 EvaluateDirectionalLight(ShaderDirectionalLight directionalLight, float3 
 }
 
 float3 EvaluateShaderLight(uint packedLightRef, inout ShadowSamplingContext shadowSampling, float3 worldPos, in ShadingParams shading) {
-    const uint lightType = packedLightRef & ShaderLightTypeMask;
-    const uint lightTypeIndex = packedLightRef >> ShaderLightTypeBitCount;
+    const uint lightType = packedLightRef & ShaderLightType::Mask;
+    const uint lightTypeIndex = packedLightRef >> ShaderLightType::BitCount;
 
-    if (lightType == ShaderLightTypePoint) {
+    if (lightType == ShaderLightType::Point) {
         const ShaderPointLight pointLight = GetShaderPointLightTable(frameConstants.shaderPointLightTableIndex)[lightTypeIndex];
         return EvaluatePointLight(pointLight, shadowSampling, worldPos, shading);
     }
 
-    if (lightType == ShaderLightTypeSpot) {
+    if (lightType == ShaderLightType::Spot) {
         const ShaderSpotLight spotLight = GetShaderSpotLightTable(frameConstants.shaderSpotLightTableIndex)[lightTypeIndex];
         return EvaluateSpotLight(spotLight, shadowSampling, worldPos, shading);
     }
@@ -114,7 +114,7 @@ float3 EvaluateDirectLighting(inout ShadowSamplingContext shadowSampling, float 
     }
 
 #if SHADER_LIGHT_USE_WAVE_OPS
-    const bool useZBin = (cameraConstants.flags & ShaderCameraFlagUseLightZBin) != 0;
+    const bool useZBin = (cameraConstants.flags & ShaderCameraFlag::UseLightZBin) != 0;
     ShaderLightIterator lightIterator = BeginShaderLightIteration(pixelCoord, depth, useZBin, true);
 
     const bool hasLights = lightIterator.nextWordIndex < lightIterator.endWordIndex;
@@ -149,7 +149,7 @@ float3 EvaluateDirectLighting(inout ShadowSamplingContext shadowSampling, float 
 
     return directLighting;
 #else
-    const bool useZBin = (cameraConstants.flags & ShaderCameraFlagUseLightZBin) != 0;
+    const bool useZBin = (cameraConstants.flags & ShaderCameraFlag::UseLightZBin) != 0;
     ShaderLightIterator lightIterator = BeginShaderLightIteration(pixelCoord, depth, useZBin, false);
     ShaderLightRef shaderLightRef;
 

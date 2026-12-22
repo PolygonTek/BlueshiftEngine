@@ -10,11 +10,15 @@ struct MediumParams {
     float3 baseEmission;            // RGB radiance emitted per meter before spatial weighting.
 };
 
-static const uint ShaderLocalFogVolumeShapeSphere = 0u;
-static const uint ShaderLocalFogVolumeShapeBox = 1u;
+namespace ShaderLocalFogVolumeShape {
+    static const uint Sphere = 0u;
+    static const uint Box = 1u;
+}
 
-static const uint ShaderLocalFogVolumeMaskAddressRepeat = 0u;
-static const uint ShaderLocalFogVolumeMaskAddressClamp = 1u;
+namespace ShaderLocalFogVolumeMaskAddress {
+    static const uint Repeat = 0u;
+    static const uint Clamp = 1u;
+}
 
 struct ShaderLocalFogVolume {
     MediumParams medium;
@@ -48,9 +52,11 @@ struct HeightFogParams {
     float padding1;
 };
 
-static const uint VFogFlagShadows = 2u;
-static const uint VFogFlagSTBNJitter = 4u;
-static const uint VFogFlagLocalVolumeFroxelCulling = 8u;
+namespace VFogFlag {
+    static const uint Shadows = 2u;
+    static const uint STBNJitter = 4u;
+    static const uint LocalVolumeFroxelCulling = 8u;
+}
 
 struct VFogLightingParams {
     float lightDistanceBiasScale;
@@ -69,7 +75,7 @@ struct VFogTemporalParams {
 struct FogCompositeParams {
     uint sourceTextureIndex;
     uint integratedTextureIndex;
-    uint flags;                     // 전체 화면 합성에 사용할 ShaderCameraSurfaceFogMask 비트.
+    uint flags;                     // 전체 화면 합성에 사용할 ShaderCameraFlag::SurfaceFogMask 비트.
 };
 
 struct VFogParams {

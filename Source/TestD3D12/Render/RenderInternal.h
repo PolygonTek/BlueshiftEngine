@@ -355,10 +355,10 @@ struct FrameLocalFogVolume {
     ShaderLocalFogVolumeBounds      froxelBounds = {};
 };
 
-static_assert(static_cast<uint32_t>(LocalFogVolume::Shape::Sphere) == ShaderLocalFogVolumeShapeSphere);
-static_assert(static_cast<uint32_t>(LocalFogVolume::Shape::Box) == ShaderLocalFogVolumeShapeBox);
-static_assert(static_cast<uint32_t>(LocalFogVolume::MaskAddressMode::Repeat) == ShaderLocalFogVolumeMaskAddressRepeat);
-static_assert(static_cast<uint32_t>(LocalFogVolume::MaskAddressMode::Clamp) == ShaderLocalFogVolumeMaskAddressClamp);
+static_assert(static_cast<uint32_t>(LocalFogVolume::Shape::Sphere) == ShaderLocalFogVolumeShape::Sphere);
+static_assert(static_cast<uint32_t>(LocalFogVolume::Shape::Box) == ShaderLocalFogVolumeShape::Box);
+static_assert(static_cast<uint32_t>(LocalFogVolume::MaskAddressMode::Repeat) == ShaderLocalFogVolumeMaskAddress::Repeat);
+static_assert(static_cast<uint32_t>(LocalFogVolume::MaskAddressMode::Clamp) == ShaderLocalFogVolumeMaskAddress::Clamp);
 
 struct FrameVolumetricFog {
     bool                            enabled = false;
@@ -727,5 +727,5 @@ struct FrameLight {
     BE1::Vec2                       CalcPointShadowProjections(FrameLocalShadowView shadowViews[6]) const; // 6면이 공유하는 depth scale/bias 를 반환한다.
 };
 
-static_assert(static_cast<uint32_t>(RenderLight::Flag::CastShadows) == ShaderLightFlagCastShadows, "CPU/HLSL light flags must match");
-static_assert(static_cast<uint32_t>(RenderLight::Flag::CastVolumetricShadows) == ShaderLightFlagCastVolumetricShadows, "CPU/HLSL light flags must match");
+static_assert(static_cast<uint32_t>(RenderLight::Flag::CastShadows) == ShaderLightFlag::CastShadows, "CPU/HLSL light flags must match");
+static_assert(static_cast<uint32_t>(RenderLight::Flag::CastVolumetricShadows) == ShaderLightFlag::CastVolumetricShadows, "CPU/HLSL light flags must match");

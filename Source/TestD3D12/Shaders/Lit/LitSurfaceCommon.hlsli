@@ -193,7 +193,7 @@ PSInput VSMain(VSInput input) {
     #endif
 #endif
 
-    result.worldNormal = TransformSurfaceNormal(vertexNormal, shaderSurface.worldMatrix, (shaderSurface.flags & ShaderSurfaceFlagNonUniformScale) != 0);
+    result.worldNormal = TransformSurfaceNormal(vertexNormal, shaderSurface.worldMatrix, (shaderSurface.flags & ShaderSurfaceFlag::NonUniformScale) != 0);
 #if USE_SURFACE_TANGENT_FRAME
     result.worldTangent = TransformSurfaceTangent(vertexTangent, shaderSurface.worldMatrix);
 #endif
@@ -284,7 +284,7 @@ float4 EvaluateLitBaseColor(PSInput input, ShaderMaterial shaderMaterial, Sample
     ApplyDitherFade(GetSurfaceFadeOpacity(input.surfaceFlags), (uint2)input.position.xy, GetSurfaceDitherPatternSeed(input.surfaceFlags));
 #endif
 
-    if ((shaderMaterial.flags & ShaderMaterialFlagTransparent) != 0u) {
+    if ((shaderMaterial.flags & ShaderMaterialFlag::Transparent) != 0u) {
         baseColor.a *= GetSurfaceFadeOpacity(input.surfaceFlags);
     }
 

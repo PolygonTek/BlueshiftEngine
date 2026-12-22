@@ -158,7 +158,7 @@ struct OceanSurfaceInput {
 
 // Main 과 Prepass 가 같은 displacement derivative, 양면 normal, Specular AA 를 사용한다.
 OceanSurfaceInput PrepareOceanSurfaceInput(PSInput input, bool isFrontFace) {
-    const bool foamEnabled = (oceanSurfaceParams.surfaceOptions & OceanSurfaceOptionBitFoamEnabled) != 0u;
+    const bool foamEnabled = (oceanSurfaceParams.surfaceOptions & OceanSurfaceFlag::FoamEnabled) != 0u;
     const float3 viewVector = cameraConstants.cameraOrigin - input.worldPos;
     const float viewDistance = length(viewVector);
     const float4 cascadeLodWeights = GetOceanCascadeLodWeights(viewDistance);
@@ -203,7 +203,7 @@ OceanSurfaceInput PrepareOceanSurfaceInput(PSInput input, bool isFrontFace) {
     }
 
     float specularRoughness = clamp(oceanSurfaceParams.roughness, MinRoughness, 1.0f);
-    if ((cameraConstants.flags & ShaderCameraFlagUseSpecularAA) != 0u) {
+    if ((cameraConstants.flags & ShaderCameraFlag::UseSpecularAA) != 0u) {
         specularRoughness = ApplySpecularAA(specularRoughness, ComputeSpecularAAKernelRoughness(geometricNormal, frameConstants.specularAAVariance, frameConstants.specularAALimit));
     }
 

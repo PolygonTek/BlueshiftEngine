@@ -307,7 +307,7 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
 #endif
 
     bool skyBackground = false;
-    if ((cameraConstants.flags & ShaderCameraFlagSkyBackground) != 0u) {
+    if ((cameraConstants.flags & ShaderCameraFlag::SkyBackground) != 0u) {
         // 하늘 여부는 이웃의 nearest depth 가 아니라 현재 픽셀의 깊이로 판별한다.
         skyBackground = LoadDepth(int2(pixelCoord), int2(taaResolveParams.outputSize) - 1) == cameraConstants.depthClearValue;
     }

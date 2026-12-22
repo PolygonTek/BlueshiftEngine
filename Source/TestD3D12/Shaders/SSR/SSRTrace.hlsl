@@ -197,7 +197,7 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
     LoadClosestDepth(outputPixelCoord, inputPixelCoord, inputBlockPixelIndex, receiverDepth);
 
     if (receiverDepth == cameraConstants.depthClearValue) {
-        outputTraceTexture[outputPixelCoord] = float4(0.0f, 0.0f, 0.0f, SSRTraceValidityNoSurface);
+        outputTraceTexture[outputPixelCoord] = float4(0.0f, 0.0f, 0.0f, SSRTraceValidity::NoSurface);
         outputReceiverSurfaceTexture[outputPixelCoord] = float4(0.0f, 0.0f, 0.0f, 1.0f);
         return;
     }
@@ -211,7 +211,7 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
     // roughnessFadeEnd 이상인 roughness 를 갖는 표면은 confidence 가 0 이므로 ray march 자체를 생략한다.
     if (roughness >= ssrTraceParams.roughnessFadeEnd) {
         // outputTraceTexture 의 B = 0 (레이 마칭 생략), A = trace 상태 코드 (roughness rejected)
-        outputTraceTexture[outputPixelCoord] = float4(0.0f, 0.0f, 0.0f, SSRTraceValidityRoughnessRejected);
+        outputTraceTexture[outputPixelCoord] = float4(0.0f, 0.0f, 0.0f, SSRTraceValidity::RoughnessRejected);
         return;
     }
 
@@ -221,7 +221,7 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
 
     // 카메라 전방의 유한한 표면에서만 레이를 시작한다.
     if (linearDepth <= 0.0f || !isfinite(linearDepth)) {
-        outputTraceTexture[outputPixelCoord] = float4(0.0f, 0.0f, 0.0f, SSRTraceValidityMiss);
+        outputTraceTexture[outputPixelCoord] = float4(0.0f, 0.0f, 0.0f, SSRTraceValidity::Miss);
         return;
     }
 
@@ -236,7 +236,7 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
     // GGX 미세면 법선으로 반사한 방향은 receiver 접평면 아래로 향할 수 있다.
     // receiver 법선 기준으로 접평면과 평행하거나 표면 아래로 향하는 방향은 ray march 를 생략하고 miss 로 처리한다.
     if (dot(reflectionDir, viewNormal) <= 0.0f) {
-        outputTraceTexture[outputPixelCoord] = float4(0.0f, 0.0f, 0.0f, SSRTraceValidityMiss);
+        outputTraceTexture[outputPixelCoord] = float4(0.0f, 0.0f, 0.0f, SSRTraceValidity::Miss);
         return;
     }
 
@@ -249,24 +249,24 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
         ssrTraceParams.maxIterations, ssrTraceParams.thickness, cameraConstants.depthClearValue, ssrTraceParams.reverseZ != 0, cameraConstants.projectionScaleBiasZ, orthogonal);
 
     float2 prevHitUV = traceResult.hitUV;
-    float traceValidity = SSRTraceValidityMiss;
+    float traceValidity = SSRTraceValidity::Miss;
 
-    if (traceResult.status == ScreenSpaceRayTraceStatusHit) {
+    if (traceResult.status == ScreenSpaceRayTraceStatus::Hit) {
         float confidence = ComputeThicknessConfidence(traceResult.hitDepthDelta) * ComputeRoughnessConfidence(roughness);
 
         // 이전 프레임으로 재투영된 유효한 hitUV 를 계산한다.
         if (ReprojectUV(traceResult.hitUV, traceResult.hitDepth, prevHitUV)) {
             confidence *= min(ComputeScreenEdgeConfidence(traceResult.hitUV), ComputeScreenEdgeConfidence(prevHitUV));
-            traceValidity = confidence <= 0.0f ? SSRTraceValidityConfidenceRejected : confidence;
+            traceValidity = confidence <= 0.0f ? SSRTraceValidity::ConfidenceRejected : confidence;
         } else {
-            traceValidity = SSRTraceValidityHistoryRejected;
+            traceValidity = SSRTraceValidity::HistoryRejected;
         }
-    } else if (traceResult.status == ScreenSpaceRayTraceStatusMaxIterations) {
-        traceValidity = SSRTraceValidityMaxIterations;
+    } else if (traceResult.status == ScreenSpaceRayTraceStatus::MaxIterations) {
+        traceValidity = SSRTraceValidity::MaxIterations;
     }
 
     // 이터레이션 디버그 모드에서만 이터레이션 횟수를 0~1 범위로 인코딩한다.
-    const float iterationRatio = ssrTraceParams.debugMode == SSRDebugModeIterations ? float(traceResult.iterationCount) / float(ssrTraceParams.maxIterations) : 0.0f;
+    const float iterationRatio = ssrTraceParams.debugMode == SSRDebugMode::Iterations ? float(traceResult.iterationCount) / float(ssrTraceParams.maxIterations) : 0.0f;
 
     // RG = history radiance UV, B = normalized iteration count in iteration debug mode (otherwise 0), A = positive confidence or a (non-positive) trace status code.
     // prevHitUV 를 기록하는 이유는 이전 프레임의 color (radiance) 를 샘플링해야 하기 때문이다. (SSRRadianceResolve.hlsl)

@@ -31,26 +31,32 @@ static const uint SSRUpsampleBlockSizeY = 8;
 static const uint SSRSceneColorHistoryBlockSizeX = 8;
 static const uint SSRSceneColorHistoryBlockSizeY = 8;
 
-static const uint ScreenSpaceRayTraceStatusMiss = 0;
-static const uint ScreenSpaceRayTraceStatusHit = 1;
-static const uint ScreenSpaceRayTraceStatusMaxIterations = 2;
+namespace ScreenSpaceRayTraceStatus {
+    static const uint Miss = 0;
+    static const uint Hit = 1;
+    static const uint MaxIterations = 2;
+}
 
 // Positive values are valid trace confidence. Negative values retain invalid-result diagnostics.
-static const float SSRTraceValidityMiss = 0.0f;
-static const float SSRTraceValidityHit = 1.0f;
-static const float SSRTraceValidityConfidenceRejected = -0.25f; // Hit with zero final confidence; retains the traced-surface temporal behavior.
-static const float SSRTraceValidityHistoryRejected = -0.5f; // A traced surface; temporal history may still fill the miss.
-static const float SSRTraceValidityMaxIterations = -1.0f;
-static const float SSRTraceValidityNoSurface = -2.0f;
-static const float SSRTraceValidityRoughnessRejected = -3.0f;
+namespace SSRTraceValidity {
+    static const float Miss = 0.0f;
+    static const float Hit = 1.0f;
+    static const float ConfidenceRejected = -0.25f; // Hit with zero final confidence; retains the traced-surface temporal behavior.
+    static const float HistoryRejected = -0.5f; // A traced surface; temporal history may still fill the miss.
+    static const float MaxIterations = -1.0f;
+    static const float NoSurface = -2.0f;
+    static const float RoughnessRejected = -3.0f;
+}
 
-static const uint SSRDebugModeOff = 0;
-static const uint SSRDebugModeRawReflection = 1;
-static const uint SSRDebugModeUpsampledReflection = 2;
-static const uint SSRDebugModeTraceStatus = 3;
-static const uint SSRDebugModeHitUV = 4;
-static const uint SSRDebugModeConfidence = 5;
-static const uint SSRDebugModeIterations = 6;
+namespace SSRDebugMode {
+    static const uint Off = 0;
+    static const uint RawReflection = 1;
+    static const uint UpsampledReflection = 2;
+    static const uint TraceStatus = 3;
+    static const uint HitUV = 4;
+    static const uint Confidence = 5;
+    static const uint Iterations = 6;
+}
 
 struct SSRHiZMipParams {
     uint2 inputSize;

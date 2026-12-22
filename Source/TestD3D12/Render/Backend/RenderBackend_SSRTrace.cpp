@@ -72,7 +72,7 @@ bool RenderBackend::DispatchSSRTrace(bool transparent) {
     params.inputSize = uint2(receiverDepthTexture->GetWidth(), receiverDepthTexture->GetHeight());
     params.outputSize = uint2(ssrTraceTexture->GetWidth(), ssrTraceTexture->GetHeight());
     params.reverseZ = currentFrameCamera->projectionPolicy.reverseZ ? 1u : 0u;
-    params.debugMode = BE1::Min(frameSettings.ssrDebugMode, SSRDebugModeIterations);
+    params.debugMode = BE1::Min(frameSettings.ssrDebugMode, SSRDebugMode::Iterations);
 
     // UV 공간의 jitter 변화량 (현재 - 이전). 이전 프레임으로 재투영할 때 뺀다.
     params.uvJitterDelta = float2((currentFrameCamera->ndcJitter - currentFrameCamera->prevNdcJitter) * BE1::Vec2(0.5f, -0.5f));
@@ -134,9 +134,9 @@ bool RenderBackend::DispatchSSRRadianceResolve() {
     PROFILER_CPU_SCOPED_EVENT("RenderBackend::DispatchSSRRadianceResolve");
 
     const RenderFrameSettings &frameSettings = frame->GetRenderFrameSettings();
-    const uint32_t debugMode = BE1::Min(frameSettings.ssrDebugMode, SSRDebugModeIterations);
+    const uint32_t debugMode = BE1::Min(frameSettings.ssrDebugMode, SSRDebugMode::Iterations);
     RHI::Texture *radianceTexture = currentFrameCamera->ssrSceneColorHistory.radianceTexture;
-    const bool useRadiancePyramid = debugMode == SSRDebugModeOff || debugMode == SSRDebugModeUpsampledReflection;
+    const bool useRadiancePyramid = debugMode == SSRDebugMode::Off || debugMode == SSRDebugMode::UpsampledReflection;
     RHI::Texture *radiancePyramidTexture = currentFrameCamera->ssrSceneColorHistory.radiancePyramidTexture;
     RHI::Texture *inputRadiancePyramidTexture = useRadiancePyramid ? radiancePyramidTexture : radianceTexture;
     RHI::Texture *ssrTraceTexture = currentFrameCamera->ssrTraceTexture;
@@ -274,7 +274,7 @@ bool RenderBackend::DispatchSSRUpsample(bool transparent) {
 
     SSRUpsampleParams params = {};
     params.outputSize = uint2(outputReflectionTexture->GetWidth(), outputReflectionTexture->GetHeight());
-    params.debugMode = BE1::Min(frame->GetRenderFrameSettings().ssrDebugMode, SSRDebugModeIterations);
+    params.debugMode = BE1::Min(frame->GetRenderFrameSettings().ssrDebugMode, SSRDebugMode::Iterations);
 
     GpuTiming::ScopedTimer gpuScope(gpuTiming, mainCommandList, GpuTiming::Tag::SSRUpsample);
 

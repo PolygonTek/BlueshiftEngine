@@ -129,7 +129,7 @@ bool ShaderLocalFogVolumeTable::Upload(RHI::FrameThreadData *frameThreadData, RH
     if (frame->GetRenderFrameSettings().vfogLocalVolumeFroxelCulling) {
         const FrameCamera *cameras = frame->GetFrameCameras();
         for (uint32_t i = 0; i < frame->NumFrameCameras(); ++i) {
-            if (cameras[i].numFrameLocalFogVolumes > 0 && cameras[i].fog.volumetric.enabled && (cameras[i].fog.volumetric.vfogLightingParams.flags & VFogFlagLocalVolumeFroxelCulling) != 0) {
+            if (cameras[i].numFrameLocalFogVolumes > 0 && cameras[i].fog.volumetric.enabled && (cameras[i].fog.volumetric.vfogLightingParams.flags & VFogFlag::LocalVolumeFroxelCulling) != 0) {
                 needsBounds = true;
                 break;
             }

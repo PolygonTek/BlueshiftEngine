@@ -1610,7 +1610,7 @@ void RenderCamera::CreateLuminanceBuffer() {
     DestroyLuminanceBuffer();
 
     // Luminance buffer : exposure (float) + luminance (float) + histogram (uint32_t * 1024)
-    static constexpr uint32_t luminanceBufferSize = LuminanceBufferOffsetHistogram + LuminanceHistogramBinCount * sizeof(uint32_t);
+    static constexpr uint32_t luminanceBufferSize = LuminanceBufferOffset::Histogram + LuminanceHistogramBinCount * sizeof(uint32_t);
     static constexpr uint32_t luminanceBufferDwordCount = luminanceBufferSize / sizeof(uint32_t);
     const uint32_t initialLuminanceBufferData[luminanceBufferDwordCount] = {};
 

@@ -370,9 +370,9 @@ bool GpuOceanSurface::PrepareDraw(RHI::FrameThreadData *frameThreadData, const S
     UpdateShaderParams(settings, settingsRevision, fieldTextureArray->GetWidth());
 
     // 카메라별로 달라지는 값은 업로드 전에 모두 덮어쓴다.
-    shaderParams.surfaceOptions = gpuOcean->IsFoamEnabled() ? OceanSurfaceOptionBitFoamEnabled : 0u;
+    shaderParams.surfaceOptions = gpuOcean->IsFoamEnabled() ? OceanSurfaceFlag::FoamEnabled : 0u;
     if (refractionEnabled) {
-        shaderParams.surfaceOptions |= OceanSurfaceOptionBitRefractionEnabled;
+        shaderParams.surfaceOptions |= OceanSurfaceFlag::RefractionEnabled;
     }
 
     // Raster pixel 좌표를 normalized UV 로 바꾸는 render 크기와 snapshot texel 크기를 분리한다.

@@ -36,7 +36,7 @@ float4 FogSampleScene(float2 rasterUV, float depth, uint fogFlags, uint integrat
     const float2 volumeUV = rasterUV - cameraConstants.uvJitter;
 
     // 프록셀 볼륨을 사용한다면, 볼륨 범위 내에서 depth 까지의 누적 산란광/발광과 투과율을 계산한다.
-    if ((fogFlags & ShaderCameraFlagUseVFog) != 0) {
+    if ((fogFlags & ShaderCameraFlag::UseVFog) != 0) {
         const VFogParams vfogParams = cameraConstants.vfogParams;
         const Texture3D<float4> integratedTexture = GetTexture3D(integratedTextureIndex);
         scatteringTransmittance = VFogSample(integratedTexture, linearClampSampler, volumeUV, depth, cameraConstants);
@@ -44,7 +44,7 @@ float4 FogSampleScene(float2 rasterUV, float depth, uint fogFlags, uint integrat
     }
 
     // 프록셀 볼륨을 통한 계산과 관계없이 Analytic HeightFog 를 사용한다면, 볼륨 이후 구간을 적분한다. 볼륨이 없으면 nearDepth 부터 적분한다.
-    if ((fogFlags & ShaderCameraFlagUseHeightFog) != 0 && depth > startDepth) {
+    if ((fogFlags & ShaderCameraFlag::UseHeightFog) != 0 && depth > startDepth) {
         const HeightFogParams hfogParams = cameraConstants.heightFogParams;
         const HeightFogRay ray = HeightFogGetRay(rasterUV, cameraConstants);
         const float maxFogDepth = hfogParams.maxDistance / ray.lengthPerViewDepth;
@@ -70,7 +70,7 @@ float4 FogSampleScene(float2 rasterUV, float depth, uint fogFlags, uint integrat
 
     // 카메라별로 준비된 AP 경로에서 표면까지의 대기 산란광과 투과율을 구한다.
     [branch]
-    if ((fogFlags & ShaderCameraFlagUseAerialPerspective) != 0) {
+    if ((fogFlags & ShaderCameraFlag::UseAerialPerspective) != 0) {
         const AerialPerspectiveSamplingParams params = cameraConstants.aerialPerspective;
         const float3 viewRay = ReconstructPerspectiveViewPosition(rasterUV, 1.0f, cameraConstants.uvToViewScaleBiasXY);
 
@@ -113,7 +113,7 @@ float4 FogSampleSurface(float3 screenPosition) {
 // 수면처럼 전체 화면 합성 후에 그리는 불투명 표면에는 fog 와 AP 를 직접 적용한다.
 float3 FogApplyToOpaqueSurface(float3 surfaceColor, float3 screenPosition) {
     [branch]
-    if ((cameraConstants.flags & ShaderCameraSurfaceFogMask) == 0u) {
+    if ((cameraConstants.flags & ShaderCameraFlag::SurfaceFogMask) == 0u) {
         return surfaceColor;
     }
     const float4 scatteringTransmittance = FogSampleSurface(screenPosition);
@@ -123,9 +123,9 @@ float3 FogApplyToOpaqueSurface(float3 surfaceColor, float3 screenPosition) {
 // 투명 표면에 fog 와 AP 를 적용할 때는 블렌딩 방식에 맞춰 산란광의 기여도를 조절한다.
 float4 FogApplyToTransparentSurface(float4 surfaceColor, float3 screenPosition, uint materialFlags) {
     // 불투명 표면은 전체 화면 합성에서 처리하며, 지원하는 투명 블렌딩에만 표면 깊이까지의 fog 와 AP 를 적용한다.
-    const uint blendMode = materialFlags & ShaderMaterialVFogBlendMask;
+    const uint blendMode = materialFlags & ShaderMaterialVFogBlend::Mask;
     [branch]
-    if (blendMode == 0u || (cameraConstants.flags & ShaderCameraSurfaceFogMask) == 0u) {
+    if (blendMode == 0u || (cameraConstants.flags & ShaderCameraFlag::SurfaceFogMask) == 0u) {
         return surfaceColor;
     }
     const float4 scatteringTransmittance = FogSampleSurface(screenPosition);
@@ -133,7 +133,7 @@ float4 FogApplyToTransparentSurface(float4 surfaceColor, float3 screenPosition, 
     // 이 함수의 반환값은 최종 화면 색이 아니라, 이후 하드웨어 블렌딩에 들어갈 source 색이다.
     // 따라서 블렌딩 이후 산란광/발광이 올바르게 남도록 scatteringWeight 를 조정한다.
     // 블렌딩 대상에는 이미 fog 와 AP 가 적용되어 있다.
-    const float scatteringWeight = blendMode == ShaderMaterialVFogBlendAlpha ? 1.0f : (blendMode == ShaderMaterialVFogBlendPremultiplied ? surfaceColor.a : 0.0f);
+    const float scatteringWeight = blendMode == ShaderMaterialVFogBlend::Alpha ? 1.0f : (blendMode == ShaderMaterialVFogBlend::Premultiplied ? surfaceColor.a : 0.0f);
     surfaceColor.rgb = surfaceColor.rgb * scatteringTransmittance.a + scatteringTransmittance.rgb * scatteringWeight;
     return surfaceColor;
 }

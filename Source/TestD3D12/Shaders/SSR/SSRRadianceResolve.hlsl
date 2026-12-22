@@ -22,19 +22,19 @@ Texture2D<float4> inputReceiverSurfaceTexture : register(t3); // RG: FP16 screen
 RWTexture2D<float4> outputReflectionTexture : register(u0); // Trace 해상도. 일반 출력: RGB = Compress(radiance * confidence), A = confidence.
 
 float4 GetTraceStatusDebugColor(float validity) {
-    if (validity > SSRTraceValidityMiss) {
+    if (validity > SSRTraceValidity::Miss) {
         return float4(0.0f, 1.0f, 0.0f, 1.0f);
     }
-    if (validity <= SSRTraceValidityNoSurface) {
+    if (validity <= SSRTraceValidity::NoSurface) {
         return 0.0f;
     }
-    if (validity == SSRTraceValidityHistoryRejected) {
+    if (validity == SSRTraceValidity::HistoryRejected) {
         return float4(1.0f, 1.0f, 0.0f, 1.0f);
     }
-    if (validity == SSRTraceValidityConfidenceRejected) {
+    if (validity == SSRTraceValidity::ConfidenceRejected) {
         return float4(1.0f, 0.0f, 1.0f, 1.0f);
     }
-    if (validity <= SSRTraceValidityMaxIterations) {
+    if (validity <= SSRTraceValidity::MaxIterations) {
         return float4(0.0f, 0.0f, 1.0f, 1.0f);
     }
     return float4(1.0f, 0.0f, 0.0f, 1.0f);
@@ -60,24 +60,24 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
     }
 
     const float4 traceRecord = inputTraceTexture.Load(int3(pixelCoord, 0));
-    if (ssrRadianceResolveParams.debugMode == SSRDebugModeTraceStatus) {
+    if (ssrRadianceResolveParams.debugMode == SSRDebugMode::TraceStatus) {
         outputReflectionTexture[pixelCoord] = GetTraceStatusDebugColor(traceRecord.a);
         return;
     }
     
-    if (ssrRadianceResolveParams.debugMode == SSRDebugModeIterations) {
-        const bool tracedSurface = traceRecord.a > SSRTraceValidityNoSurface && traceRecord.b > 0.0f;
+    if (ssrRadianceResolveParams.debugMode == SSRDebugMode::Iterations) {
+        const bool tracedSurface = traceRecord.a > SSRTraceValidity::NoSurface && traceRecord.b > 0.0f;
         outputReflectionTexture[pixelCoord] = tracedSurface ? float4(GetIterationDebugColor(traceRecord.b), 1.0f) : 0.0f;
         return;
     }
 
     const bool validHit = traceRecord.a > 0.0f;
-    if (ssrRadianceResolveParams.debugMode == SSRDebugModeHitUV) {
+    if (ssrRadianceResolveParams.debugMode == SSRDebugMode::HitUV) {
         outputReflectionTexture[pixelCoord] = validHit ? float4(traceRecord.xy, 0.0f, 1.0f) : 0.0f;
         return;
     }
     
-    if (ssrRadianceResolveParams.debugMode == SSRDebugModeConfidence) {
+    if (ssrRadianceResolveParams.debugMode == SSRDebugMode::Confidence) {
         const float confidence = max(traceRecord.a, 0.0f);
         outputReflectionTexture[pixelCoord] = float4(confidence.xxx, 1.0f);
         return;
@@ -88,7 +88,7 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
         return;
     }
 
-    if (ssrRadianceResolveParams.debugMode == SSRDebugModeRawReflection) {
+    if (ssrRadianceResolveParams.debugMode == SSRDebugMode::RawReflection) {
         const float3 reflectedRadiance = inputRadianceTexture.SampleLevel(linearClampSampler, traceRecord.xy, 0.0f).rgb;
         outputReflectionTexture[pixelCoord] = float4(reflectedRadiance, traceRecord.a);
         return;

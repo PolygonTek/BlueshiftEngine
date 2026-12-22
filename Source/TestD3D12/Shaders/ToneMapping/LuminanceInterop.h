@@ -23,9 +23,12 @@
 
 static const uint LuminanceBlockSize = 32;
 static const uint LuminanceHistogramBinCount = LuminanceBlockSize * LuminanceBlockSize;
-static const uint LuminanceBufferOffsetExposure = 0;
-static const uint LuminanceBufferOffsetLuminance = LuminanceBufferOffsetExposure + 4;
-static const uint LuminanceBufferOffsetHistogram = LuminanceBufferOffsetLuminance + 4;
+
+namespace LuminanceBufferOffset {
+    static const uint Exposure = 0;
+    static const uint Luminance = Exposure + 4;
+    static const uint Histogram = Luminance + 4;
+}
 
 struct LuminancePass1Params {
     uint2 sampleSize;

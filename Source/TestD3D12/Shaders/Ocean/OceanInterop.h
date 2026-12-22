@@ -32,11 +32,20 @@ static const uint OceanSurfaceQueryFixedPointIterationCount = 3;
 
 static const uint OceanSpectrumComplexPlaneCount = 4;
 static const uint OceanMaxCascadeCount = 4;
-static const uint OceanTimeSpectrumOptionBitCrossDerivative = 1u << 0;
-static const uint OceanFoamOptionBitEnabled = 1u << 0;
-static const uint OceanFoamOptionBitResetHistory = 1u << 1;
-static const uint OceanSurfaceOptionBitFoamEnabled = 1u << 0;
-static const uint OceanSurfaceOptionBitRefractionEnabled = 1u << 1;
+
+namespace OceanTimeSpectrumFlag {
+    static const uint CrossDerivative = 1u << 0;
+}
+
+namespace OceanFoamFlag {
+    static const uint Enabled = 1u << 0;
+    static const uint ResetHistory = 1u << 1;
+}
+
+namespace OceanSurfaceFlag {
+    static const uint FoamEnabled = 1u << 0;
+    static const uint RefractionEnabled = 1u << 1;
+}
 
 #ifdef __cplusplus
 static_assert(OceanMaxCascadeCount == 4, "Ocean cascade parameters use float4 packing");

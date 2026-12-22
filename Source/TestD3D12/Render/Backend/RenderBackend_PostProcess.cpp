@@ -325,19 +325,19 @@ bool RenderBackend::DispatchFinalPostProcess(bool useToneMapping, bool useBloom)
     FinalPostProcessParams finalPostProcessParams = {};
     finalPostProcessParams.outputSize = uint2(outputW, outputH);
     finalPostProcessParams.outputTexelSize = float2(1.0f / outputW, 1.0f / outputH);
-    finalPostProcessParams.flags = useToneMapping ? FinalPostProcessFlagToneMapping : 0u;
+    finalPostProcessParams.flags = useToneMapping ? FinalPostProcessFlag::ToneMapping : 0u;
     finalPostProcessParams.toneMappingOperator = useToneMapping && hdrOutput ? displayOutputSettings.hdrToneMappingOperator : frameSettings.toneMappingOperator;
     finalPostProcessParams.paperWhiteNits = displayOutputSettings.paperWhiteNits;
     finalPostProcessParams.maxDisplayLinearValue = displayOutputSettings.maxDisplayLinearValue;
 
-    if (useToneMapping && finalPostProcessParams.toneMappingOperator == ToneMappingOperatorGT7) {
+    if (useToneMapping && finalPostProcessParams.toneMappingOperator == ToneMappingOperator::GT7) {
         finalPostProcessParams.gt7 = displayOutputSettings.gt7;
     }
 
     finalPostProcessParams.bloomIntensity = bloomIntensity;
 
     if (usePyramidBloom) {
-        finalPostProcessParams.flags |= FinalPostProcessFlagPyramidBloom;
+        finalPostProcessParams.flags |= FinalPostProcessFlag::PyramidBloom;
         finalPostProcessParams.bloomThreshold = frameSettings.bloomThreshold;
         finalPostProcessParams.bloomSoftThreshold = frameSettings.bloomSoftThreshold;
     }
@@ -372,15 +372,15 @@ bool RenderBackend::DispatchFinalPostProcess(bool useToneMapping, bool useBloom)
         referenceWhite.b / BE1::Max(sourceWhite.b, referenceWhite.b * 0.01f));
 
     if (hdrOutput) {
-        finalPostProcessParams.flags |= FinalPostProcessFlagHDROutput;
+        finalPostProcessParams.flags |= FinalPostProcessFlag::HDROutput;
     }
 
     if (frameSettings.dithering && !hdrOutput) {
-        finalPostProcessParams.flags |= FinalPostProcessFlagDithering;
+        finalPostProcessParams.flags |= FinalPostProcessFlag::Dithering;
     }
 
     if (useColorGrading) {
-        finalPostProcessParams.flags |= FinalPostProcessFlagColorGrading;
+        finalPostProcessParams.flags |= FinalPostProcessFlag::ColorGrading;
     }
 
     RHI::ConstantBuffer *finalPostProcessConstantBuffer = frame->GetThreadData(0)->AllocConstant(sizeof(FinalPostProcessParams), &finalPostProcessParams);
