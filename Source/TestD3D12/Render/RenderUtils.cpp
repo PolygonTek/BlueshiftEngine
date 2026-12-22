@@ -171,60 +171,51 @@ uint32_t CalcShadowMapBorderTexels(uint32_t resolution, float filterRadiusScale)
     return BE1::Max(fixedKernelBorderTexels, static_cast<uint32_t>(BE1::Math::Ceil(border)));
 }
 
-bool CullShadowCaster(const BE1::Plane viewPlanes[6], const BE1::OBB &shadowMapBounds, const BE1::AABB &casterBounds) {
-    if (casterBounds.IsCleared()) {
+bool CullShadowCaster(const BE1::Plane viewPlanes[6], const BE1::Vec3 &shadowMapCenter, const BE1::Vec3 &shadowMapExtents, const BE1::Vec3 &casterCenter, const BE1::Vec3 &casterExtents) {
+    // caster 와 shadow map 의 x 축 범위가 겹치는지 검사
+    const float casterLeftRadius = casterExtents[EngineAxis::Left];
+    const float casterLeftDistance = casterCenter[EngineAxis::Left];
+    const float shadowLeftDistance = shadowMapCenter[EngineAxis::Left];
+    if (BE1::Math::Abs(casterLeftDistance - shadowLeftDistance) > shadowMapExtents[EngineAxis::Left] + casterLeftRadius) {
         return true;
     }
 
-    const BE1::Vec3 casterBoundsCenter = casterBounds.Center();
-    const BE1::Vec3 casterBoundsExtents = casterBounds[1] - casterBoundsCenter;
-    const BE1::Vec3 &shadowBoundsCenter = shadowMapBounds.Center();
-    const BE1::Vec3 &shadowBoundsExtents = shadowMapBounds.Extents();
-    const BE1::Mat3 &shadowBoundsAxis = shadowMapBounds.Axis();
-
-    // casterBounds 가 shadowMapBounds 의 x 축 범위에 포함되는지 검사
-    const BE1::Vec3 &left = shadowBoundsAxis[EngineAxis::Left];
-    const float casterLeftRadius = casterBoundsExtents.AbsDot(left);
-    const float casterLeftDistance = left.Dot(casterBoundsCenter);
-    const float shadowLeftDistance = left.Dot(shadowBoundsCenter);
-    if (BE1::Math::Abs(casterLeftDistance - shadowLeftDistance) > shadowBoundsExtents[EngineAxis::Left] + casterLeftRadius) {
-        return true;
-    }
-
-    // casterBounds 가 shadowMapBounds 의 y 축 범위에 포함되는지 검사
-    const BE1::Vec3 &up = shadowBoundsAxis[EngineAxis::Up];
-    const float casterUpRadius = casterBoundsExtents.AbsDot(up);
-    const float casterUpDistance = up.Dot(casterBoundsCenter);
-    const float shadowUpDistance = up.Dot(shadowBoundsCenter);
-    if (BE1::Math::Abs(casterUpDistance - shadowUpDistance) > shadowBoundsExtents[EngineAxis::Up] + casterUpRadius) {
+    // caster 와 shadow map 의 y 축 범위가 겹치는지 검사
+    const float casterUpRadius = casterExtents[EngineAxis::Up];
+    const float casterUpDistance = casterCenter[EngineAxis::Up];
+    const float shadowUpDistance = shadowMapCenter[EngineAxis::Up];
+    if (BE1::Math::Abs(casterUpDistance - shadowUpDistance) > shadowMapExtents[EngineAxis::Up] + casterUpRadius) {
         return true;
     }
 
     // 모든 receiver 보다 먼 caster 만 제거한다. 광원 near 밖의 caster 는 pancaking 을 위해 유지한다.
-    const BE1::Vec3 &forward = shadowBoundsAxis[EngineAxis::Forward];
-    const float casterForwardRadius = casterBoundsExtents.AbsDot(forward);
-    const float casterForwardDistance = forward.Dot(casterBoundsCenter);
-    const float shadowForwardDistance = forward.Dot(shadowBoundsCenter);
+    const float casterForwardRadius = casterExtents[EngineAxis::Forward];
+    const float casterForwardDistance = casterCenter[EngineAxis::Forward];
+    const float shadowForwardDistance = shadowMapCenter[EngineAxis::Forward];
     const float casterDepthMin = casterForwardDistance - shadowForwardDistance - casterForwardRadius;
-    if (casterDepthMin > shadowBoundsExtents[EngineAxis::Forward]) {
+    if (casterDepthMin > shadowMapExtents[EngineAxis::Forward]) {
         return true;
     }
 
     // caster 에서 far 까지 뻗는 shadow volume 을 receiver 영역으로 잘라 shadow axis 좌표계 AABB 를 만든다.
     // near 밖 caster 자체를 제거하는 검사가 아니므로 광원 쪽 외부 caster 의 그림자도 남는다.
-    BE1::AABB lightSpaceCasterShadowBounds;
-    lightSpaceCasterShadowBounds[0][EngineAxis::Left] = BE1::Max(casterLeftDistance - casterLeftRadius, shadowLeftDistance - shadowBoundsExtents[EngineAxis::Left]);
-    lightSpaceCasterShadowBounds[1][EngineAxis::Left] = BE1::Min(casterLeftDistance + casterLeftRadius, shadowLeftDistance + shadowBoundsExtents[EngineAxis::Left]);
-    lightSpaceCasterShadowBounds[0][EngineAxis::Up] = BE1::Max(casterUpDistance - casterUpRadius, shadowUpDistance - shadowBoundsExtents[EngineAxis::Up]);
-    lightSpaceCasterShadowBounds[1][EngineAxis::Up] = BE1::Min(casterUpDistance + casterUpRadius, shadowUpDistance + shadowBoundsExtents[EngineAxis::Up]);
-    lightSpaceCasterShadowBounds[0][EngineAxis::Forward] = BE1::Max(casterForwardDistance - casterForwardRadius, shadowForwardDistance - shadowBoundsExtents[EngineAxis::Forward]);
-    lightSpaceCasterShadowBounds[1][EngineAxis::Forward] = shadowForwardDistance + shadowBoundsExtents[EngineAxis::Forward];
+    BE1::AABB casterShadowBounds;
+    casterShadowBounds[0][EngineAxis::Left] = BE1::Max(casterLeftDistance - casterLeftRadius, shadowLeftDistance - shadowMapExtents[EngineAxis::Left]);
+    casterShadowBounds[1][EngineAxis::Left] = BE1::Min(casterLeftDistance + casterLeftRadius, shadowLeftDistance + shadowMapExtents[EngineAxis::Left]);
+    casterShadowBounds[0][EngineAxis::Up] = BE1::Max(casterUpDistance - casterUpRadius, shadowUpDistance - shadowMapExtents[EngineAxis::Up]);
+    casterShadowBounds[1][EngineAxis::Up] = BE1::Min(casterUpDistance + casterUpRadius, shadowUpDistance + shadowMapExtents[EngineAxis::Up]);
+    casterShadowBounds[0][EngineAxis::Forward] = BE1::Max(casterForwardDistance - casterForwardRadius, shadowForwardDistance - shadowMapExtents[EngineAxis::Forward]);
+    casterShadowBounds[1][EngineAxis::Forward] = shadowForwardDistance + shadowMapExtents[EngineAxis::Forward];
 
-    const BE1::OBB worldSpaceCasterShadowBounds(lightSpaceCasterShadowBounds, BE1::Vec3::origin, shadowBoundsAxis);
+    const BE1::Vec3 casterShadowCenter = casterShadowBounds.Center();
+    const BE1::Vec3 casterShadowExtents = casterShadowBounds[1] - casterShadowCenter;
 
-    // World-space caster shadow bounds 가 view volume 바깥에 있으면 컬링한다.
+    // caster 의 shadow volume 전체가 카메라 view plane 바깥에 있는지 검사한다.
     for (int planeIndex = 0; planeIndex < 6; planeIndex++) {
-        if (worldSpaceCasterShadowBounds.PlaneSide(viewPlanes[planeIndex]) == BE1::Plane::Side::Front) {
+        const BE1::Plane &plane = viewPlanes[planeIndex];
+        const float d = plane.Distance(casterShadowCenter);
+        const float r = casterShadowExtents.AbsDot(plane.normal);
+        if (d - r > ON_EPSILON) {
             return true;
         }
     }

@@ -138,35 +138,117 @@ static RHI::DepthStencilStateType GetDepthState(const RHI::ProjectionPolicy &pro
     return write ? RHI::DepthStencilStateType::LEqualWrite : RHI::DepthStencilStateType::LEqualNoWrite;
 }
 
-void RenderPassBuilder::BuildShadowCascadePass(RenderFrame *frame, FrameCascadedShadow *cascadedShadow, uint32_t cascadeIndex, const FrameSurf *const *frameSurfs, uint32_t numFrameSurfs, bool allowAsyncPSOBuild) {
-    PROFILER_CPU_SCOPED_EVENT("RenderPassBuilder::BuildShadowCascadePass");
+// Shadow 패스를 설정하고 caster 가 있을 때만 DrawSurf 메모리를 할당한다.
+static bool PrepareShadowPass(RenderFrame *frame, RenderPass *shadowPass) {
+    assert(shadowPass);
+    assert(!shadowPass->drawSurfs && !shadowPass->drawSurfStorage);
+    assert(shadowPass->graphicsPipelineDesc.renderDest.renderTargetCount == 0);
+    assert(shadowPass->graphicsPipelineDesc.renderDest.depthStencilFormat != RHI::Format::Unknown);
 
+    shadowPass->type = RenderPassType::Shadow;
+    shadowPass->baseInputLayoutId = VertexInputLayoutId::XyzStColor;
+    shadowPass->graphicsPipelineDesc.inputLayout = &VertexInputLayoutFactory::Get(shadowPass->baseInputLayoutId);
+
+    // Caster 가 없는 패스도 depth clear 에 사용할 수 있도록 설정은 유지하고 draw 메모리만 생략한다.
+    const uint32_t numShadowDrawSurfs = shadowPass->maxDrawSurfs;
+    if (numShadowDrawSurfs == 0) {
+        return false;
+    }
+
+    shadowPass->drawSurfs = (const DrawSurf2 **)frame->MemAlloc(numShadowDrawSurfs * sizeof(DrawSurf2 *));
+    shadowPass->drawSurfStorage = (DrawSurf2 *)frame->MemAlloc(numShadowDrawSurfs * sizeof(DrawSurf2));
+    return true;
+}
+
+// Surface 의 alpha test 와 GPU skinning 조건에 맞는 입력 레이아웃을 선택하고 Shadow PSO 를 요청한다.
+bool RenderPassBuilder::ResolveShadowPSO(const RenderPass *shadowPass, const FrameSurf *frameSurf, bool allowAsyncPSOBuild, RenderPassPSOResolver::ResolveResult &result) {
+    const SharedPtr<ShaderTemplate> &shaderTemplate = frameSurf->material->GetShaderTemplate();
+    if (!shaderTemplate || !shaderTemplate->HasProgram(ShaderProgram::Shadow)) {
+        return false;
+    }
+
+    // 그림자 렌더링에 필요한 alpha test 와 GPU skinning feature 만 남긴다.
+    ShaderFeatureSet featureSet = frameSurf->baseFeatureSet | shadowPass->featureSet;
+    featureSet.flags &= ShaderFeatureSet::AlphaTestMask | ShaderFeatureSet::GpuSkinningWeightMask;
+    featureSet = shaderTemplate->MaskSupportedFeatures(ShaderProgram::Shadow, featureSet);
+
+    // alpha 가 필요한 경우만 UV/color 를 사용한다.
+    const VertexInputLayoutId inputLayoutId = (featureSet.flags & (ShaderFeatureSet::Perforated | ShaderFeatureSet::Dithered)) ? shadowPass->baseInputLayoutId : VertexInputLayoutId::Xyz;
+
+    // Shadow 패스에서는 alpha test 나 object fade 가 필요할 때만 fragment shader 를 사용한다.
+    result = shadowPSOResolver.Resolve(frameSurf, featureSet, inputLayoutId, allowAsyncPSOBuild);
+    return true;
+}
+
+void RenderPassBuilder::BuildShadowCascadePasses(RenderFrame *frame, const FrameCamera *frameCamera, bool allowAsyncPSOBuild) {
+    PROFILER_CPU_SCOPED_EVENT("RenderPassBuilder::BuildShadowCascadePasses");
+
+    FrameCascadedShadow *cascadedShadow = frameCamera->frameCascadedShadow;
     assert(cascadedShadow);
     assert(cascadedShadow->depthTexture);
-    assert(cascadeIndex < cascadedShadow->cascadeCount);
+    assert(cascadedShadow->cascadeCount > 0 && cascadedShadow->cascadeCount <= RenderFrameSettings::CSMCascadeMaxCount);
+    assert(frameCamera->frameSurfs || frameCamera->numFrameSurfs == 0);
 
-    CSMCascade &cascade = cascadedShadow->cascades[cascadeIndex];
-    assert(cascade.depthDSV.IsValid());
-
-    RenderPass *shadowPass = &cascade.renderPass;
-    assert(!shadowPass->drawSurfs && !shadowPass->drawSurfStorage);
-
-    GraphicsPipelineDesc &pipelineDesc = shadowPass->graphicsPipelineDesc;
-    pipelineDesc = {};
+    // 각 cascade 는 독립된 view/DSV/draw 목록을 사용하고 PSO 설정과 프레임에 캡처한 slope bias 배율을 공유한다.
+    GraphicsPipelineDesc pipelineDesc = {};
     pipelineDesc.depthStencilStateType = RHI::DepthStencilStateType::GEqualWrite;
     pipelineDesc.renderDest.renderTargetCount = 0;
     pipelineDesc.renderDest.depthStencilFormat = RenderContext::activeContext->GetCSMDepthFormat();
     pipelineDesc.renderDest.sampleCount = cascadedShadow->depthTexture->GetSampleCount();
-
-    // CSM 패스에서만 depth clipping 을 꺼 near 밖 caster 를 reverse-Z 의 depth 1 에 clamp 한다 (shadow pancaking).
-    pipelineDesc.depthClipEnabled = false;
-
-    // 각 cascade 는 독립된 view/DSV/draw 목록을 사용하고 프레임에 캡처한 slope bias 배율을 공유한다.
-    const RenderFrameSettings &frameSettings = frame->GetRenderFrameSettings();
+    pipelineDesc.depthClipEnabled = false; // depth clipping 을 꺼서 near 밖 caster 를 reverse-Z 의 depth 1 에 clamp 한다 (shadow pancaking).
     pipelineDesc.depthBiasOverride = true;
-    pipelineDesc.slopeScaledDepthBias = -frameSettings.csmSlopeScaledDepthBias;
+    pipelineDesc.slopeScaledDepthBias = -frame->GetRenderFrameSettings().csmSlopeScaledDepthBias;
 
-    BuildShadowPass(frame, shadowPass, static_cast<uint8_t>(1u << cascadeIndex), frameSurfs, numFrameSurfs, allowAsyncPSOBuild);
+    RenderPass *cascadePasses[RenderFrameSettings::CSMCascadeMaxCount];
+    uint32_t casterMask = 0;
+
+    for (uint32_t i = 0; i < cascadedShadow->cascadeCount; ++i) {
+        CSMCascade &cascade = cascadedShadow->cascades[i];
+        assert(cascade.depthDSV.IsValid());
+
+        RenderPass *shadowPass = &cascade.renderPass;
+        shadowPass->graphicsPipelineDesc = pipelineDesc;
+        cascadePasses[i] = shadowPass;
+
+        if (PrepareShadowPass(frame, shadowPass)) {
+            casterMask |= 1u << i;
+        }
+    }
+
+    if (!casterMask) {
+        return;
+    }
+
+    // 모든 cascade 의 입력 레이아웃과 shader feature 가 같으므로 CSM 전체에 하나의 PSO 캐시를 사용한다.
+    const RenderPass *sharedPass = cascadePasses[0];
+    shadowPSOResolver.Prepare(sharedPass, ShaderProgram::Shadow, BE1::Min(frameCamera->numFrameSurfs, 24u));
+
+    for (uint32_t i = 0; i < frameCamera->numFrameSurfs; ++i) {
+        const FrameSurf *frameSurf = frameCamera->frameSurfs[i];
+        uint32_t mask = frameSurf->shadowCascadeMask & casterMask;
+        if (!mask) {
+            continue;
+        }
+
+        RenderPassPSOResolver::ResolveResult rr;
+        if (!ResolveShadowPSO(sharedPass, frameSurf, allowAsyncPSOBuild, rr)) {
+            continue;
+        }
+
+        // Surface 당 한 번 구한 PSO 와 정렬 키를 mask 에 포함된 모든 cascade 에 사용한다.
+        const uint64_t sortKey = BuildOpaqueSortKey(frameSurf, rr.pso);
+        do {
+            const uint32_t cascadeIndex = CountTrailingZeros(mask);
+            AddDrawSurf(cascadePasses[cascadeIndex], frameSurf, sortKey, rr.inputLayoutId, rr.pso);
+            mask &= mask - 1u;
+        } while (mask);
+    }
+
+    for (uint32_t i = 0; i < cascadedShadow->cascadeCount; ++i) {
+        if (cascadePasses[i]->numDrawSurfs > 1) {
+            SortDrawSurfs(frame, cascadePasses[i]);
+        }
+    }
 }
 
 void RenderPassBuilder::BuildLocalShadowPass(RenderFrame *frame, FrameShadowAtlas *shadowAtlas, uint32_t shadowViewIndex, bool allowAsyncPSOBuild) {
@@ -183,7 +265,6 @@ void RenderPassBuilder::BuildLocalShadowPass(RenderFrame *frame, FrameShadowAtla
     assert(shadowLight);
 
     RenderPass *shadowPass = &shadowView.renderPass;
-    assert(!shadowPass->drawSurfs && !shadowPass->drawSurfStorage);
 
     GraphicsPipelineDesc &pipelineDesc = shadowPass->graphicsPipelineDesc;
     pipelineDesc = {};
@@ -201,68 +282,21 @@ void RenderPassBuilder::BuildLocalShadowPass(RenderFrame *frame, FrameShadowAtla
     pipelineDesc.slopeScaledDepthBias = -shadowLight->shadowOffsetFactor;
 
     // View 별 caster/submesh 컬링을 마친 목록은 CSM mask 와 무관하게 그대로 사용한다.
-    BuildShadowPass(frame, shadowPass, 0, shadowView.shadowSurfs, shadowView.numShadowSurfs, allowAsyncPSOBuild);
-}
-
-void RenderPassBuilder::BuildShadowPass(RenderFrame *frame, RenderPass *shadowPass, uint8_t shadowCascadeMask, const FrameSurf *const *frameSurfs, uint32_t numFrameSurfs, bool allowAsyncPSOBuild) {
-    PROFILER_CPU_SCOPED_EVENT("RenderPassBuilder::BuildShadowPass");
-
-    assert(shadowPass);
-    assert(!shadowPass->drawSurfs && !shadowPass->drawSurfStorage);
-    assert(frameSurfs || numFrameSurfs == 0);
-    assert(shadowPass->graphicsPipelineDesc.renderDest.renderTargetCount == 0);
-    assert(shadowPass->graphicsPipelineDesc.renderDest.depthStencilFormat != RHI::Format::Unknown);
-
-    shadowPass->type = RenderPassType::Shadow;
-    shadowPass->baseInputLayoutId = VertexInputLayoutId::XyzStColor;
-    // Depth 대상과 bias 등 호출자가 준비한 설정은 유지한다.
-    shadowPass->graphicsPipelineDesc.inputLayout = &VertexInputLayoutFactory::Get(shadowPass->baseInputLayoutId);
-
-    // Local shadow 는 이미 선별된 목록의 크기를 사용하여 별도의 count 순회를 생략한다.
-    uint32_t numShadowDrawSurfs = numFrameSurfs;
-    if (shadowCascadeMask != 0) {
-        numShadowDrawSurfs = 0;
-        for (uint32_t i = 0; i < numFrameSurfs; ++i) {
-            if ((frameSurfs[i]->shadowCascadeMask & shadowCascadeMask) != 0) {
-                numShadowDrawSurfs++;
-            }
-        }
-    }
-
-    // Caster 가 없는 패스도 depth clear 에 사용할 수 있도록 설정은 유지하고 draw 메모리만 생략한다.
-    if (numShadowDrawSurfs == 0) {
+    assert(shadowView.shadowSurfs || shadowView.numShadowSurfs == 0);
+    shadowPass->maxDrawSurfs = shadowView.numShadowSurfs;
+    if (!PrepareShadowPass(frame, shadowPass)) {
         return;
     }
 
-    shadowPass->maxDrawSurfs = numShadowDrawSurfs;
-    shadowPass->drawSurfs = (const DrawSurf2 **)frame->MemAlloc(numShadowDrawSurfs * sizeof(DrawSurf2 *));
-    shadowPass->drawSurfStorage = (DrawSurf2 *)frame->MemAlloc(numShadowDrawSurfs * sizeof(DrawSurf2));
+    shadowPSOResolver.Prepare(shadowPass, ShaderProgram::Shadow, BE1::Min(shadowView.numShadowSurfs, 24u));
 
-    // ShadowViewCB 에 광원 행렬과 surface table 을 전달하는 재질의 Shadow 프로그램을 사용한다.
-    shadowPSOResolver.Prepare(shadowPass, ShaderProgram::Shadow, BE1::Min(numShadowDrawSurfs, 24u));
+    for (uint32_t i = 0; i < shadowView.numShadowSurfs; ++i) {
+        const FrameSurf *frameSurf = shadowView.shadowSurfs[i];
+        RenderPassPSOResolver::ResolveResult rr;
 
-    for (uint32_t i = 0; i < numFrameSurfs; ++i) {
-        const FrameSurf *frameSurf = frameSurfs[i];
-        if (shadowCascadeMask != 0 && (frameSurf->shadowCascadeMask & shadowCascadeMask) == 0) {
+        if (!ResolveShadowPSO(shadowPass, frameSurf, allowAsyncPSOBuild, rr)) {
             continue;
         }
-
-        const SharedPtr<ShaderTemplate> &shaderTemplate = frameSurf->material->GetShaderTemplate();
-        if (!shaderTemplate || !shaderTemplate->HasProgram(ShaderProgram::Shadow)) {
-            continue;
-        }
-
-        // 그림자 렌더링에 필요한 alpha test 와 GPU skinning feature 만 남긴다.
-        ShaderFeatureSet featureSet = frameSurf->baseFeatureSet | shadowPass->featureSet;
-        featureSet.flags &= ShaderFeatureSet::AlphaTestMask | ShaderFeatureSet::GpuSkinningWeightMask;
-        featureSet = shaderTemplate->MaskSupportedFeatures(ShaderProgram::Shadow, featureSet);
-
-        // Material alpha 가 필요한 경우만 UV/color 를 사용한다. Object fade 만 검사할 때는 위치 입력이면 충분하다.
-        const VertexInputLayoutId inputLayoutId = (featureSet.flags & (ShaderFeatureSet::Perforated | ShaderFeatureSet::Dithered)) ? shadowPass->baseInputLayoutId : VertexInputLayoutId::Xyz;
-
-        // Shadow 프로그램의 stage 조건으로 opaque 는 fragment shader 를 생략하고 alpha test 에만 사용한다.
-        // Material 이 property define 과 cull mode 를 적용하여 양면 alpha-tested surface 도 양쪽에서 depth 를 기록한다.
-        const RenderPassPSOResolver::ResolveResult rr = shadowPSOResolver.Resolve(frameSurf, featureSet, inputLayoutId, allowAsyncPSOBuild);
         AddDrawSurf(shadowPass, frameSurf, BuildOpaqueSortKey(frameSurf, rr.pso), rr.inputLayoutId, rr.pso);
     }
 

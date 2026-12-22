@@ -123,26 +123,42 @@ struct RenderPass {
 // XY 범위는 border 를 포함하고, XY 중심은 texel grid 에 snap 된다.
 // Z 범위는 receiver sphere 와 깊이 여유분으로 정한다.
 struct CSMCascade {
-    BE1::OBB                        shadowMapBounds;                ///< shadow-map 투영 영역의 world space OBB.
+    BE1::Vec3                       lightSpaceCenter;               ///< 광원 공간에서 caster 컬링에 사용할 shadow map 투영 영역의 중심.
+    BE1::Vec3                       lightSpaceExtents;              ///< 광원 축별 shadow map 투영 영역의 반경 (Forward, Left, Up).
     float                           worldUnitsPerTexel = 0.0f;      ///< shadow-map texel 하나가 차지하는 world-space 길이.
-    ALIGN_AS32 BE1::Mat4            viewProjMatrix;                 ///< shadow-map view-projection matrix.
     RHI::ViewID                     depthDSV = RHI::ViewID::InvalidID;
+    ALIGN_AS32 BE1::Mat4            viewProjMatrix;                 ///< shadow-map view-projection matrix.
     RenderPass                      renderPass {};
 
     CSMCascade() { renderPass.type = RenderPassType::Shadow; }
 };
 
 struct FrameCascadedShadow {
+    // cascade i 가 단독으로 처리할 수 있는 i+1 의 caster 범위. 광원 축 기준이며 전환 영역은 제외한다.
+    struct CascadeOverlap {
+        float                       halfWidth;                      ///< border, blend 영역과 샘플링 여유를 제외한 XY 반폭.
+        float                       planeOffsets[6];                ///< cascade 의 깊이 범위 밖에 receiver 가 있는지 검사할 때 쓰는 뷰 평면별 오프셋.
+    };
+
     uint32_t                        cascadeCount = 0;
-    float                           splitDistances[RenderFrameSettings::CSMCascadeMaxCount + 1] = {};
-    BE1::Plane                      viewPlanes[6];                  ///< 전체 CSM 카메라 view volume. 모든 cascade caster 컬링에 공유한다.
     CSMCascade                      cascades[RenderFrameSettings::CSMCascadeMaxCount];
+    CascadeOverlap                  overlaps[RenderFrameSettings::CSMCascadeMaxCount - 1];
+    float                           splitDistances[RenderFrameSettings::CSMCascadeMaxCount + 1] = {};
+    
+    BE1::Mat3                       lightAxis;
+    BE1::Plane                      lightSpaceViewPlanes[6];        ///< 광원 공간의 카메라 view planes
 
     ShaderCSMData                   shaderData {};                  ///< 메인 조명 패스에서 사용할 샘플링 데이터.
     RHI::Texture *                  depthTexture = nullptr;         ///< RenderContext 소유 shadow texture 에 대한 비소유 참조.
 
-                                    // 입력 mask 에 포함된 cascade 만 검사하고 남은 mask 를 반환한다.
-    uint8_t                         CullCascades(const BE1::AABB &worldBounds, uint8_t cascadeMask) const;
+    void                            PrepareCasterCulling(const RenderFrameSettings &settings, const float *filterRadii, float constantDepthBiasInWorld, float viewMargin);
+
+                                    // 이 caster 를 그릴 cascade 의 비트 마스크를 반환한다.
+    uint8_t                         FilterCasterCascadeMask(const BE1::AABB &casterWorldBounds, uint8_t cascadeMask) const;
+
+private:
+    bool                            IsShadowFullyCovered(uint32_t cascadeIndex, const BE1::Vec3 &casterCenter, const BE1::Vec3 &casterExtents) const;
+    bool                            CullCasterForCascade(uint32_t cascadeIndex, const BE1::Vec3 &casterCenter, const BE1::Vec3 &casterExtents) const;
 };
 
 static_assert(ShaderCSMCascadeMaxCount == RenderFrameSettings::CSMCascadeMaxCount, "CPU and shader cascade counts must match");

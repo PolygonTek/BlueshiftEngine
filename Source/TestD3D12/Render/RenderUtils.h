@@ -18,9 +18,6 @@
 #include "Math/Matrix4.h"
 #include "Math/Vector2.h"
 #include "Math/Vector3.h"
-#include "Math/AABB.h"
-#include "Math/Frustum.h"
-#include "Math/OBB.h"
 #include "Math/Plane.h"
 #include "RHI/RHI.h"
 
@@ -52,9 +49,15 @@ float CalcLocalLODErrorLimitSqr(const BE1::Mat3x4 &worldMatrix, float pixelsPerW
 // filterRadiusScale 은 border texel 을 제외한 유효 영역 너비에 대한 필터 반경의 비율이다.
 uint32_t CalcShadowMapBorderTexels(uint32_t resolution, float filterRadiusScale);
 
-// view volume 과 광원 방향 shadow cull bounds 에 의한 caster bounds 의 컬링 검사.
-// Shadow bounds 의 XY/far 만 검사하며, near 밖 caster 는 depth clamp 를 위해 유지한다.
-bool CullShadowCaster(const BE1::Plane viewPlanes[6], const BE1::OBB &shadowMapBounds, const BE1::AABB &casterBounds);
+/// Caster 에서 광원 진행 방향으로 뻗는 shadow volume 을 shadow map 영역으로 잘라 카메라 view volume 과 교차 여부를 검사한다.
+/// Shadow bounds 의 XY/far 만 검사하며, near 밖 caster 는 depth clamp 를 위해 유지한다.
+/// 모든 입력은 월드 원점을 유지한 광원 축 좌표계 기준이다.
+/// @param viewPlanes 카메라 view planes
+/// @param shadowMapCenter shadow map 영역의 중심 위치
+/// @param shadowMapExtents shadow map 영역의 축별 반경
+/// @param casterCenter caster bounds 의 중심 위치
+/// @param casterExtents caster bounds 의 축별 반경
+bool CullShadowCaster(const BE1::Plane viewPlanes[6], const BE1::Vec3 &shadowMapCenter, const BE1::Vec3 &shadowMapExtents, const BE1::Vec3 &casterCenter, const BE1::Vec3 &casterExtents);
 
 // EngineAxis cubemap face 를 렌더링할 view axis 를 만든다.
 // Point shadow 도 광원 회전을 곱하지 않고 이 월드 축을 사용한다. Atlas 에는 cubemap 캡처의 최종 Y 반전을 적용하지 않는다.

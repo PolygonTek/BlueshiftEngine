@@ -1162,9 +1162,7 @@ void RenderWorld::BuildCameraPasses(RenderFrame *frame, FrameCamera *frameCamera
 
     // CSM 렌더 패스를 구성한다.
     if (frameCamera->frameCascadedShadow) {
-        for (uint32_t cascadeIndex = 0; cascadeIndex < frameCamera->frameCascadedShadow->cascadeCount; cascadeIndex++) {
-            renderPassBuilder.BuildShadowCascadePass(frame, frameCamera->frameCascadedShadow, cascadeIndex, frameCamera->frameSurfs, frameCamera->numFrameSurfs, allowAsyncPSOBuild);
-        }
+        renderPassBuilder.BuildShadowCascadePasses(frame, frameCamera, allowAsyncPSOBuild);
     }
 
     // 갱신할 local shadow 의 view 들만 렌더 패스를 구성한다.
@@ -1212,9 +1210,6 @@ static bool CalcCSMCascadeProjection(CSMCascade &cascade, const BE1::Mat3 &light
     const float distUp = BE1::Math::Snap(lightAxis[EngineAxis::Up].Dot(sphereCenter), cascade.worldUnitsPerTexel);
     const float distForward = lightAxis[EngineAxis::Forward].Dot(sphereCenter);
 
-    // snap 된 light-space 좌표를 다시 world-space 좌표로 변환한다.
-    const BE1::Vec3 shadowCenter = lightAxis[EngineAxis::Forward] * distForward + lightAxis[EngineAxis::Left] * distLeft + lightAxis[EngineAxis::Up] * distUp;
-
     // sphere 경계가 부동소수점 오차로 잘리지 않도록 depth 범위에 여유를 둔다.
     // caster 출입이나 sphere 중심 이동이 depthRange 를 바꾸지 않도록 반경에서 직접 계산한다.
     const float depthPadding = BE1::Max(0.001f, 2.0f * radius * 0.0001f);
@@ -1222,8 +1217,9 @@ static bool CalcCSMCascadeProjection(CSMCascade &cascade, const BE1::Mat3 &light
     const float depthMax = distForward + depthExtent;
     invDepthRange = 0.5f / depthExtent;
 
-    // world-space sphere center 로 OBB 를 만든다. 광원 near 밖의 caster 는 depth clamp 로 보존한다.
-    cascade.shadowMapBounds = BE1::OBB(shadowCenter, BE1::Vec3(depthExtent, shadowMapExtent, shadowMapExtent), lightAxis);
+    // caster 컬링에도 투영 행렬과 같은 snap 된 중심을 사용한다. 광원 near 밖의 caster 는 depth clamp 로 보존한다.
+    cascade.lightSpaceCenter = BE1::Vec3(distForward, distLeft, distUp);
+    cascade.lightSpaceExtents = BE1::Vec3(depthExtent, shadowMapExtent, shadowMapExtent);
 
     // receiver sphere 만으로 reverse-Z (near 1, far 0) view-projection matrix 를 완성한다.
     const float invExtent = 1.0f / shadowMapExtent;
@@ -1282,6 +1278,7 @@ void RenderWorld::SetupFrameCascadedShadow(RenderFrame *frame, const RenderCamer
 
     FrameCascadedShadow *frameCascadedShadow = new (frame->MemAlloc(sizeof(FrameCascadedShadow))) FrameCascadedShadow();
     frameCascadedShadow->cascadeCount = frameSettings.csmCascadeCount;
+    frameCascadedShadow->lightAxis = directionalLight->axis;
 
     // cascade 별 distance 를 계산한다.
     ComputeCSMSplitDistances(cameraDesc.zNear, csmMaxDistance, frameSettings.csmDistributionExponent, frameCascadedShadow->cascadeCount, frameCascadedShadow->splitDistances);
@@ -1294,9 +1291,10 @@ void RenderWorld::SetupFrameCascadedShadow(RenderFrame *frame, const RenderCamer
     }
 
     // 모든 cascade 의 caster 검사에 사용할 전체 CSM view planes 를 구한다. 단일 cascade 는 아래에서 구와 함께 계산한다.
+    // 월드 공간 평면을 이 배열에 직접 쓰고 PrepareCasterCulling 에서 광원 공간으로 한 번 변환한다.
     const bool singleCascade = frameCascadedShadow->cascadeCount == 1;
     if (!singleCascade) {
-        renderCamera->CalcSlicedViewVolume(frameCascadedShadow->splitDistances[0], csmMaxDistance, nullptr, frameCascadedShadow->viewPlanes);
+        renderCamera->CalcSlicedViewVolume(frameCascadedShadow->splitDistances[0], csmMaxDistance, nullptr, frameCascadedShadow->lightSpaceViewPlanes);
     }
 
     // 각 cascade 의 receiver 범위로 projection 과 caster 컬링 경계를 함께 정한다.
@@ -1308,11 +1306,11 @@ void RenderWorld::SetupFrameCascadedShadow(RenderFrame *frame, const RenderCamer
         const float cascadeFar = frameCascadedShadow->splitDistances[cascadeIndex + 1];
 
         BE1::Sphere cascadeSphere;
-        renderCamera->CalcSlicedViewVolume(cascadeNear, cascadeFar, &cascadeSphere, singleCascade ? frameCascadedShadow->viewPlanes : nullptr);
+        renderCamera->CalcSlicedViewVolume(cascadeNear, cascadeFar, &cascadeSphere, singleCascade ? frameCascadedShadow->lightSpaceViewPlanes : nullptr);
 
         CSMCascade &cascade = frameCascadedShadow->cascades[cascadeIndex];
         float invDepthRange;
-        if (!CalcCSMCascadeProjection(cascade, directionalLight->axis, cascadeSphere, shadowMapResolution, shadowMapBorderTexels, invDepthRange)) {
+        if (!CalcCSMCascadeProjection(cascade, frameCascadedShadow->lightAxis, cascadeSphere, shadowMapResolution, shadowMapBorderTexels, invDepthRange)) {
             return;
         }
 
@@ -1325,7 +1323,7 @@ void RenderWorld::SetupFrameCascadedShadow(RenderFrame *frame, const RenderCamer
                 constantDepthBiasFraction *= BE1::Max(1.0f, frameSettings.csmFilterRadius);
             }
 
-            const float depthRange = 2.0f * cascade.shadowMapBounds.Extents()[EngineAxis::Forward];
+            const float depthRange = 2.0f * cascade.lightSpaceExtents[EngineAxis::Forward];
             constantDepthBiasInWorld = constantDepthBiasFraction * depthRange;
         } else {
             constantDepthBiasFraction = constantDepthBiasInWorld * invDepthRange;
@@ -1351,9 +1349,6 @@ void RenderWorld::SetupFrameCascadedShadow(RenderFrame *frame, const RenderCamer
         cascadeFilterRadii[cascadeIndex] = cascade0FilterRadiusInWorld / worldUnitsPerTexel;
     }
 
-    // RenderObject 를 한 번 순회하여 caster 와 cascade mask 를 수집한다.
-    FindDirectionalShadowCasters(frame, renderCamera, frameCascadedShadow);
-
     frameCascadedShadow->depthTexture = depthTexture;
 
     frameCascadedShadow->shaderData.textureIndex = depthTexture->GetBindlessIndex(RHI::ViewType::SRV, renderContext->GetCSMDepthSRV());
@@ -1366,6 +1361,18 @@ void RenderWorld::SetupFrameCascadedShadow(RenderFrame *frame, const RenderCamer
     const float usableMapWidth = 1.0f - 2.0f * frameCascadedShadow->shaderData.normalizedBorder;
     const float cascadeBlendWidth = usableMapWidth * frameSettings.csmBlendFraction;
     frameCascadedShadow->shaderData.invBlendWidth = cascadeBlendWidth > 0.0f ? 1.0f / cascadeBlendWidth : 0.0f;
+
+    float receiverViewMargin = 0.0f;
+    if (!singleCascade) {
+        // 중복 제거 시 jitter 가 없는 VFog 와 jitter 가 적용된 표면의 receiver 를 모두 포함한다.
+        const float jitterX = BE1::Math::Abs(frameCamera->ndcJitter.x / frameCamera->projectionScaleBiasXY.x);
+        const float jitterY = BE1::Math::Abs(frameCamera->ndcJitter.y / frameCamera->projectionScaleBiasXY.y);
+        receiverViewMargin = (jitterX + jitterY) * (cameraDesc.orthogonal ? 1.0f : csmMaxDistance);
+    }
+    frameCascadedShadow->PrepareCasterCulling(frameSettings, cascadeFilterRadii, constantDepthBiasInWorld, receiverViewMargin);
+
+    // RenderObject 를 한 번 순회하여 caster 와 cascade mask 를 수집한다.
+    FindDirectionalShadowCasters(frame, renderCamera, frameCascadedShadow);
 
     const float farFadeRange = (csmMaxDistance - cameraDesc.zNear) * frameSettings.csmFadeFraction;
     frameCascadedShadow->shaderData.farFadeStart = csmMaxDistance - farFadeRange;
@@ -1404,6 +1411,7 @@ void RenderWorld::FindDirectionalShadowCasters(RenderFrame *frame, const RenderC
     const RenderCamera::Desc &cameraDesc = renderCamera->GetDesc();
     const bool renderStaticOnly = BE1::HasFlag(cameraDesc.flags, RenderCamera::Flag::StaticOnly);
     const float meshLODPixelError = frame->GetRenderFrameSettings().meshLODPixelError;
+    const uint8_t allCascades = static_cast<uint8_t>(BIT(cascadedShadow->cascadeCount) - 1);
 
     for (RenderObject *renderObject : renderObjects) {
         if (!renderObject || !renderObject->desc.meshInstance || !BE1::HasFlag(renderObject->desc.flags, RenderObject::Flag::CastShadows)) {
@@ -1418,14 +1426,7 @@ void RenderWorld::FindDirectionalShadowCasters(RenderFrame *frame, const RenderC
             continue;
         }
 
-        uint8_t shadowCascadeMask = 0;
-        for (uint32_t cascadeIndex = 0; cascadeIndex < cascadedShadow->cascadeCount; cascadeIndex++) {
-            const CSMCascade &cascade = cascadedShadow->cascades[cascadeIndex];
-
-            if (!CullShadowCaster(cascadedShadow->viewPlanes, cascade.shadowMapBounds, renderObject->worldAABB)) {
-                shadowCascadeMask |= (uint8_t)BIT(cascadeIndex);
-            }
-        }
+        const uint8_t shadowCascadeMask = cascadedShadow->FilterCasterCascadeMask(renderObject->worldAABB, allCascades);
 
         // 오브젝트가 모든 캐스캐이드에서 컬링되면 shadow-map 에 그릴 필요가 없다.
         if (shadowCascadeMask == 0) {
@@ -1446,7 +1447,7 @@ void RenderWorld::FindDirectionalShadowCasters(RenderFrame *frame, const RenderC
             if (frameObject->meshLOD < 0 && meshLODPixelError > 0.0f) {
                 const Mesh *mesh = frameObject->meshInstance->GetSourceMesh().get();
                 if (mesh && mesh->HasLODs()) {
-                    // 카메라 픽셀과 같은 허용 오차를 가장 정밀한 관련 cascade 의 shadow-map texel 단위로 적용한다.
+                    // 오브젝트를 그릴 cascade 중 가장 정밀한 shadow map 의 texel 단위로 카메라와 같은 허용 오차를 적용한다.
                     frameObject->squaredLODErrorLimit = CalcDirectionalShadowSquaredLODErrorLimit(cascadedShadow, shadowCascadeMask, frameObject->worldMatrix, meshLODPixelError);
                 }
             }
@@ -1919,8 +1920,9 @@ void RenderWorld::AddMeshes(RenderFrame *frame, const RenderCamera *renderCamera
 
     const bool skipViewCulling = frame->GetRenderFrameSettings().skipViewCulling;
     const BE1::Plane *viewPlanes = frameCamera->fog.volumetric.HasLightScattering() ? frameCamera->fog.volumetric.lightReceiverViewPlanes : renderCamera->GetViewPlanes();
-    const FrameCascadedShadow *frameCascadedShadow = frameCamera->frameCascadedShadow;
+    FrameCascadedShadow *frameCascadedShadow = frameCamera->frameCascadedShadow;
     FrameShadowAtlas *frameShadowAtlas = frameCamera->frameShadowAtlas;
+    uint32_t cascadeSurfCounts[RenderFrameSettings::CSMCascadeMaxCount] = {};
 
     for (FrameObject &frameObject : frame->GetFrameObjects(frameCamera->firstFrameObjectIndex)) {
         const bool objectCameraVisible = frameObject.IsVisible();
@@ -1992,7 +1994,7 @@ void RenderWorld::AddMeshes(RenderFrame *frame, const RenderCamera *renderCamera
                         }
 
                         if (surfaceShadowCascadeMask != 0) {
-                            surfaceShadowCascadeMask = frameCascadedShadow->CullCascades(surfaceWorldAABB, surfaceShadowCascadeMask);
+                            surfaceShadowCascadeMask = frameCascadedShadow->FilterCasterCascadeMask(surfaceWorldAABB, surfaceShadowCascadeMask);
                         }
                     }
                 }
@@ -2057,11 +2059,24 @@ void RenderWorld::AddMeshes(RenderFrame *frame, const RenderCamera *renderCamera
                 continue;
             }
 
+            // 등록에 성공한 surface 의 최종 mask 만 집계한다. 패스 할당을 위해 surface 목록을 다시 읽지 않는다.
+            if (frameCascadedShadow) {
+                for (uint32_t i = 0; i < RenderFrameSettings::CSMCascadeMaxCount; ++i) {
+                    cascadeSurfCounts[i] += (surfaceShadowCascadeMask >> i) & 1u;
+                }
+            }
+
             for (int surfRefIndex = firstSurfaceRef; surfRefIndex < localShadowSurfRefs.Count(); ++surfRefIndex) {
                 LocalShadowSurfRef &surfRef = localShadowSurfRefs[surfRefIndex];
                 surfRef.surface = frameSurf;
                 frameShadowAtlas->shadowViews[surfRef.shadowViewIndex].numShadowSurfs++;
             }
+        }
+    }
+
+    if (frameCascadedShadow) {
+        for (uint32_t i = 0; i < frameCascadedShadow->cascadeCount; ++i) {
+            frameCascadedShadow->cascades[i].renderPass.maxDrawSurfs = cascadeSurfCounts[i];
         }
     }
 

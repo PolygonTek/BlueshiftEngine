@@ -1414,7 +1414,8 @@ void App::BuildImGuiOverlay() {
 
                         ImGui::SetNextItemWidth(fontSize * 12.0f);
                         float distributionExponent = r_csmDistributionExponent.Get();
-                        if (ImGui::SliderFloat("Distribution exponent##Shadows", &distributionExponent, 1.0f, 4.0f, "%.2f")) {
+                        if (ImGui::SliderFloat("Distribution exponent##Shadows", &distributionExponent,
+                            r_csmDistributionExponent.GetMinValue(), r_csmDistributionExponent.GetMaxValue(), "%.2f", ImGuiSliderFlags_AlwaysClamp)) {
                             r_csmDistributionExponent.Set(distributionExponent);
                         }
                         ImGui::SetItemTooltip("Ratio of successive cascade lengths. 1 gives uniform splits, 3 gives 1:3:9:27 for four cascades.");

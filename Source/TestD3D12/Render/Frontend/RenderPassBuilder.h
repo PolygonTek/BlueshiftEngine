@@ -19,7 +19,6 @@
 #include "Render/ShaderPipeline/VertexInputLayoutFactory.h"
 
 class RenderFrame;
-struct FrameCascadedShadow;
 struct FrameShadowAtlas;
 struct RenderPass;
 struct DrawSurf2;
@@ -29,12 +28,8 @@ enum class RenderPassType : uint8_t;
 
 class RenderPassBuilder {
 public:
-                                    // 대상 포맷/depth state/bias 는 호출자가 graphicsPipelineDesc 에 준비한다.
-                                    // mask 가 0 이면 이미 선별된 전체 목록을, 아니면 해당 cascade bit 가 설정된 surface 를 사용한다.
-    void                            BuildShadowPass(RenderFrame *frame, RenderPass *shadowPass, uint8_t shadowCascadeMask, const FrameSurf *const *frameSurfs, uint32_t numFrameSurfs, bool allowAsyncPSOBuild);
-
-                                    // 해당 cascade 의 DSV, bias, surface mask 로 cascade shadow pass 를 구성한다.
-    void                            BuildShadowCascadePass(RenderFrame *frame, FrameCascadedShadow *cascadedShadow, uint32_t cascadeIndex, const FrameSurf *const *frameSurfs, uint32_t numFrameSurfs, bool allowAsyncPSOBuild);
+                                    // AddMeshes 에서 집계한 크기로 각 cascade 의 목록을 할당하고 surface 를 한 번 순회해 채운다.
+    void                            BuildShadowCascadePasses(RenderFrame *frame, const FrameCamera *frameCamera, bool allowAsyncPSOBuild);
 
                                     // 해당 local shadow view 의 surface 목록과 광원 bias 로 local shadow pass 를 구성한다.
     void                            BuildLocalShadowPass(RenderFrame *frame, FrameShadowAtlas *shadowAtlas, uint32_t shadowViewIndex, bool allowAsyncPSOBuild);
@@ -44,6 +39,8 @@ public:
 private:
     struct ScenePassCounts;
     struct ScenePasses;
+
+    bool                            ResolveShadowPSO(const RenderPass *shadowPass, const FrameSurf *frameSurf, bool allowAsyncPSOBuild, RenderPassPSOResolver::ResolveResult &result);
 
     static ScenePassCounts          CountSceneDrawSurfs(const FrameCamera *frameCamera);
     ScenePasses                     CreateScenePasses(FrameCamera *frameCamera, const ScenePassCounts &counts);

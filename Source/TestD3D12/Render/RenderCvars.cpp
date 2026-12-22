@@ -91,8 +91,8 @@ CVAR_MINMAX(float, r_shadowMapFilterRadius, 2.25f, 0, "Point/Spot Q3 Poisson max
 CVAR_MINMAX(int, r_csmResolution, 2048, BE1::CVar::Flag::Archive, "cascade shadow map resolution", 128, 8192);
 CVAR_MINMAX(float, r_csmFilterRadius, 1.75f, 0, "CSM Q3 Poisson maximum sample radius in texels at 1024 resolution; adjusted for resolution and cascade scale (Q0/Q1/Q2 use fixed kernels)", RenderFrameSettings::ShadowMapReferenceMinRadius, RenderFrameSettings::ShadowMapReferenceMaxRadius);
 CVAR_MINMAX(int, r_csmCount, 4, BE1::CVar::Flag::Archive, "active CSM cascade count", 1, RenderFrameSettings::CSMCascadeMaxCount);
-CVAR_MINMAX(float, r_csmDistributionExponent, 4.0f, BE1::CVar::Flag::Archive, "CSM cascade length ratio (1 = uniform, larger values favor near detail)", 0.1f, 10.0f);
-CVAR_MINMAX(float, r_csmMaxDistance, 800.0f, 0, "maximum CSM distance in world units (0 = disabled)", 0.0f, 10000.0f);
+CVAR_MINMAX(float, r_csmDistributionExponent, 3.1f, BE1::CVar::Flag::Archive, "CSM cascade length ratio (1 = uniform, larger values favor near detail)", 1.0f, 10.0f);
+CVAR_MINMAX(float, r_csmMaxDistance, 400.0f, 0, "maximum CSM distance in world units (0 = disabled)", 0.0f, 10000.0f);
 CVAR_MINMAX(float, r_csmBlendFraction, 0.05f, 0, "fraction of each CSM map's normalized safe coverage used for cascade blending", 0.0f, 0.16f);
 CVAR(bool, r_csmDitheredTransition, true, 0, "use blue noise to sample one cascade per surface pixel or fog froxel in CSM transitions");
 CVAR_MINMAX(float, r_csmFadeFraction, 0.1f, 0, "fraction of CSM receiver range used for distance fading", 0.01f, 1.0f);
