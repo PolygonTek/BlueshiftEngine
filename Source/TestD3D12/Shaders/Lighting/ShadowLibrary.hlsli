@@ -24,6 +24,9 @@ struct ShadowSamplingContext {
     uint2 pixelCoord;
     uint3 csmNoiseCoord; // 표면은 (pixelCoord, 0), 안개는 프록셀 XYZ
     uint csmNoiseFrameIndex;
+#ifdef CSM_RECEIVER_NORMAL_BIAS
+    float3 csmReceiverNormal; // geometric world normal.
+#endif
 #if SHADOW_MAP_QUALITY == 3
     float2 rotationCosSin;
     bool hasRotation;
@@ -354,6 +357,7 @@ bool FindShadowMapCascade(ShaderCSMData csm, float3 worldPos, uint firstCascadeI
             continue;
         }
 
+        // Cascade 선택, 블렌딩, 깊이 비교에 모두 CPU 에서 constant bias 를 반영한 Z 를 사용한다.
         const float3 candidateCoord = mul(csm.worldToShadowCoordMatrices[candidateIndex], float4(worldPos, 1.0f));
         const float coverageMargin = CalcShadowMapCoverageMargin(csm.normalizedBorder, candidateCoord);
         if (coverageMargin < 0.0f) {
@@ -394,9 +398,9 @@ float GetCSMTransitionNoise(ShadowSamplingContext context) {
 ShadowVisibility SampleSingleCascade(Texture2DArray<float> shadowMapArray, ShaderCSMData csm, inout ShadowSamplingContext shadowSampling, ShadowMapCascade cascade) {
 #if SHADOW_MAP_QUALITY == 3
     const float4 rotMat = GetShadowRotationMatrix(shadowSampling);
-    const float shadowFactor = SampleShadowMapArray(shadowMapArray, cascade.coord, cascade.index, csm.texelSize, csm.cascadeFilterRadii[cascade.index], rotMat);
+    const float shadowFactor = SampleShadowMapArray(shadowMapArray, cascade.coord, cascade.index, csm.texelSize.xx, csm.cascadeFilterRadii[cascade.index], rotMat);
 #else
-    const float shadowFactor = SampleShadowMapArray(shadowMapArray, cascade.coord, cascade.index, csm.texelSize);
+    const float shadowFactor = SampleShadowMapArray(shadowMapArray, cascade.coord, cascade.index, csm.texelSize.xx);
 #endif
 
 #if DEBUG_CASCADED_SHADOW_MAP == 2
@@ -445,6 +449,23 @@ ShadowVisibility SampleCascadedShadowMap(ShaderCSMData csm, inout ShadowSampling
             }
         }
     }
+
+#ifdef CSM_RECEIVER_NORMAL_BIAS
+    [branch]
+    if (csm.cascade0NormalBiasWS > 0.0f) {
+        const float3 normal = shadowSampling.csmReceiverNormal;
+        const float3 lightDir = cameraConstants.directionalLights[cameraConstants.shadowedDirectionalLightIndex].direction;
+        const float facing = 1.0f - saturate(dot(normal, lightDir)); // 광원을 등진 면에서만 오프셋을 줄인다.
+
+        // 모든 cascade 의 광원 축과 해상도가 같아 texel 단위 이동은 같은 UV 오프셋이 된다.
+        const float3x4 matrix0 = csm.worldToShadowCoordMatrices[0];
+        const float2 offsetUV = float2(dot(matrix0[0].xyz, normal), dot(matrix0[1].xyz, normal)) * (csm.cascade0NormalBiasWS * facing);
+        cascade.coord.xy = clamp(cascade.coord.xy + offsetUV, csm.normalizedBorder, 1.0f - csm.normalizedBorder);
+        if (blendCascades) {
+            nextCascade.coord.xy = clamp(nextCascade.coord.xy + offsetUV, csm.normalizedBorder, 1.0f - csm.normalizedBorder);
+        }
+    }
+#endif
 
     Texture2DArray<float> shadowMapArray = GetTexture2DArrayFloat(csm.textureIndex);
     ShadowVisibility shadowVisibility = SampleSingleCascade(shadowMapArray, csm, shadowSampling, cascade);

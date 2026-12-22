@@ -1376,7 +1376,7 @@ void App::BuildImGuiOverlay() {
                         ImGui::BeginDisabled(shadowQuality != 3);
                         ImGui::SetNextItemWidth(fontSize * 12.0f);
                         float filterRadius = r_csmFilterRadius.Get();
-                        if (ImGui::SliderFloat("CSM Poisson filter radius", &filterRadius,
+                        if (ImGui::SliderFloat("Poisson filter radius", &filterRadius,
                             r_csmFilterRadius.GetMinValue(), r_csmFilterRadius.GetMaxValue(), "%.4f", ImGuiSliderFlags_AlwaysClamp)) {
                             r_csmFilterRadius.Set(filterRadius);
                         }
@@ -1384,7 +1384,7 @@ void App::BuildImGuiOverlay() {
                         ImGui::EndDisabled();
 
                         ImGui::SetNextItemWidth(fontSize * 12.0f);
-                        if (ImGui::BeginCombo("CSM resolution##Shadows", r_csmResolution.GetString())) {
+                        if (ImGui::BeginCombo("Resolution##Shadows", r_csmResolution.GetString())) {
                             static constexpr int resolutions[] = { 256, 512, 1024, 2048, 4096 };
                             const int currentResolution = r_csmResolution.Get();
                             for (int resolution : resolutions) {
@@ -1401,27 +1401,27 @@ void App::BuildImGuiOverlay() {
 
                         ImGui::SetNextItemWidth(fontSize * 12.0f);
                         int cascadeCount = r_csmCount.Get();
-                        if (ImGui::SliderInt("CSM cascade count##Shadows", &cascadeCount,
+                        if (ImGui::SliderInt("Cascade count##Shadows", &cascadeCount,
                             r_csmCount.GetMinValue(), r_csmCount.GetMaxValue(), "%d", ImGuiSliderFlags_AlwaysClamp)) {
                             r_csmCount.Set(cascadeCount);
                         }
 
                         ImGui::SetNextItemWidth(fontSize * 12.0f);
                         float distance = r_csmMaxDistance.Get();
-                        if (ImGui::DragFloat("CSM max distance##Shadows", &distance, 1.0f, 0.0f, 1000000.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp)) {
+                        if (ImGui::DragFloat("Max distance##Shadows", &distance, 1.0f, 0.0f, 1000000.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp)) {
                             r_csmMaxDistance.Set(distance);
                         }
 
                         ImGui::SetNextItemWidth(fontSize * 12.0f);
                         float distributionExponent = r_csmDistributionExponent.Get();
-                        if (ImGui::SliderFloat("CSM distribution exponent##Shadows", &distributionExponent, 1.0f, 4.0f, "%.2f")) {
+                        if (ImGui::SliderFloat("Distribution exponent##Shadows", &distributionExponent, 1.0f, 4.0f, "%.2f")) {
                             r_csmDistributionExponent.Set(distributionExponent);
                         }
                         ImGui::SetItemTooltip("Ratio of successive cascade lengths. 1 gives uniform splits, 3 gives 1:3:9:27 for four cascades.");
 
                         ImGui::SetNextItemWidth(fontSize * 12.0f);
                         float blendFraction = r_csmBlendFraction.Get();
-                        if (ImGui::SliderFloat("CSM blend fraction##Shadows", &blendFraction,
+                        if (ImGui::SliderFloat("Blend fraction##Shadows", &blendFraction,
                             r_csmBlendFraction.GetMinValue(), r_csmBlendFraction.GetMaxValue(), "%.2f", ImGuiSliderFlags_AlwaysClamp)) {
                             r_csmBlendFraction.Set(blendFraction);
                         }
@@ -1429,7 +1429,7 @@ void App::BuildImGuiOverlay() {
                         const bool canDitherCSM = shadows && distance > 0.0f && cascadeCount > 1 && blendFraction > 0.0f;
                         ImGui::BeginDisabled(!canDitherCSM);
                         bool ditheredTransition = r_csmDitheredTransition.Get();
-                        if (ImGui::Checkbox("Dithered CSM transition##Shadows", &ditheredTransition)) {
+                        if (ImGui::Checkbox("Dithered transition##Shadows", &ditheredTransition)) {
                             r_csmDitheredTransition.Set(ditheredTransition);
                         }
                         ImGui::SetItemTooltip("Use blue noise to sample one cascade per pixel or froxel in the blend region.\n"
@@ -1439,60 +1439,31 @@ void App::BuildImGuiOverlay() {
 
                         ImGui::SetNextItemWidth(fontSize * 12.0f);
                         float fadeFraction = r_csmFadeFraction.Get();
-                        if (ImGui::SliderFloat("CSM distance fade fraction", &fadeFraction, 0.01f, 1.0f, "%.2f")) {
+                        if (ImGui::SliderFloat("Distance fade fraction", &fadeFraction, 0.01f, 1.0f, "%.2f")) {
                             r_csmFadeFraction.Set(fadeFraction);
                         }
 
-                        if (ImGui::TreeNode("CSM depth bias")) {
-                            static constexpr BE1::TCVar<float> *constantBiasCvars[RenderFrameSettings::CSMCascadeMaxCount] = {
-                                &r_csmConstantDepthBias0,
-                                &r_csmConstantDepthBias1,
-                                &r_csmConstantDepthBias2,
-                                &r_csmConstantDepthBias3
-                            };
-                            static constexpr BE1::TCVar<float> *slopeBiasCvars[RenderFrameSettings::CSMCascadeMaxCount] = {
-                                &r_csmSlopeScaledDepthBias0,
-                                &r_csmSlopeScaledDepthBias1,
-                                &r_csmSlopeScaledDepthBias2,
-                                &r_csmSlopeScaledDepthBias3
-                            };
-
-                            const ImGuiTableFlags tableFlags = ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerV;
-                            if (ImGui::BeginTable("CSMDepthBiasTable", 3, tableFlags)) {
-                                ImGui::TableSetupColumn("Cascade", ImGuiTableColumnFlags_WidthFixed, fontSize * 5.0f);
-                                ImGui::TableSetupColumn("Constant", ImGuiTableColumnFlags_WidthFixed, fontSize * 8.0f);
-                                ImGui::TableSetupColumn("Slope-scaled", ImGuiTableColumnFlags_WidthFixed, fontSize * 9.0f);
-                                ImGui::TableHeadersRow();
-
-                                for (int cascadeIndex = 0; cascadeIndex < static_cast<int>(RenderFrameSettings::CSMCascadeMaxCount); ++cascadeIndex) {
-                                    ImGui::PushID(cascadeIndex);
-                                    ImGui::TableNextRow();
-                                    ImGui::TableSetColumnIndex(0);
-                                    ImGui::AlignTextToFramePadding();
-                                    ImGui::Text("%d", cascadeIndex);
-
-                                    ImGui::TableSetColumnIndex(1);
-                                    ImGui::SetNextItemWidth(fontSize * 8.0f);
-                                    float constantBias = constantBiasCvars[cascadeIndex]->Get();
-                                    if (ImGui::DragFloat("##ConstantDepthBias", &constantBias, 1.0f, 0.0f, 0.0f, "%.0f")) {
-                                        constantBiasCvars[cascadeIndex]->Set(constantBias);
-                                    }
-                                    ImGui::SetItemTooltip("r_csmConstantDepthBias%d\nCtrl+click to enter a value. D16 depth units, rounded to an integer.", cascadeIndex);
-
-                                    ImGui::TableSetColumnIndex(2);
-                                    ImGui::SetNextItemWidth(fontSize * 9.0f);
-                                    float slopeBias = slopeBiasCvars[cascadeIndex]->Get();
-                                    if (ImGui::DragFloat("##SlopeScaledDepthBias", &slopeBias, 0.05f, 0.0f, 0.0f, "%.2f")) {
-                                        slopeBiasCvars[cascadeIndex]->Set(slopeBias);
-                                    }
-                                    ImGui::SetItemTooltip("r_csmSlopeScaledDepthBias%d\nCtrl+click to enter a value.", cascadeIndex);
-
-                                    ImGui::PopID();
-                                }
-                                ImGui::EndTable();
-                            }
-                            ImGui::TreePop();
+                        ImGui::SetNextItemWidth(fontSize * 12.0f);
+                        float normalBias = r_csmReceiverNormalBias.Get();
+                        if (ImGui::SliderFloat("Receiver normal bias##Shadows", &normalBias,
+                            r_csmReceiverNormalBias.GetMinValue(), r_csmReceiverNormalBias.GetMaxValue(), "%.3f texels", ImGuiSliderFlags_AlwaysClamp)) {
+                            r_csmReceiverNormalBias.Set(normalBias);
                         }
+                        ImGui::SetItemTooltip("r_csmReceiverNormalBias\nMaximum CSM normal offset in shadow texels.");
+
+                        ImGui::SetNextItemWidth(fontSize * 12.0f);
+                        float constantBiasFraction = r_csmConstantDepthBiasFraction.Get();
+                        if (ImGui::DragFloat("Constant bias (fraction)##Shadows", &constantBiasFraction, 0.000005f, 0.0f, 0.0f, "%.8f")) {
+                            r_csmConstantDepthBiasFraction.Set(constantBiasFraction);
+                        }
+                        ImGui::SetItemTooltip("r_csmConstantDepthBiasFraction\nCSM depth bias relative to cascade 0's depth range.");
+
+                        ImGui::SetNextItemWidth(fontSize * 12.0f);
+                        float slopeBias = r_csmSlopeScaledDepthBias.Get();
+                        if (ImGui::DragFloat("Slope-scaled depth bias##Shadows", &slopeBias, 0.05f, 0.0f, 0.0f, "%.2f")) {
+                            r_csmSlopeScaledDepthBias.Set(slopeBias);
+                        }
+                        ImGui::SetItemTooltip("r_csmSlopeScaledDepthBias\nDepth slope multiplier for CSM bias.");
 
                         ImGui::SetNextItemWidth(fontSize * 12.0f);
                         int debugMode = r_shadowDebug.Get();

@@ -1186,7 +1186,7 @@ void RenderWorld::BuildCameraPasses(RenderFrame *frame, FrameCamera *frameCamera
 }
 
 // Receiver sphere 로 cascade 투영 영역을 계산한다. near 밖 caster 는 depth clamp 로 처리한다.
-static bool CalcCSMCascadeProjection(CSMCascade &cascade, const BE1::Mat3 &lightAxis, const BE1::Sphere &receiverSphere, uint32_t resolution, uint32_t borderTexels) {
+static bool CalcCSMCascadeProjection(CSMCascade &cascade, const BE1::Mat3 &lightAxis, const BE1::Sphere &receiverSphere, uint32_t resolution, uint32_t borderTexels, float &invDepthRange) {
     const float radius = receiverSphere.Radius();
     if (radius <= 0.0f) {
         return false;
@@ -1220,7 +1220,7 @@ static bool CalcCSMCascadeProjection(CSMCascade &cascade, const BE1::Mat3 &light
     const float depthPadding = BE1::Max(0.001f, 2.0f * radius * 0.0001f);
     const float depthExtent = radius + depthPadding;
     const float depthMax = distForward + depthExtent;
-    const float invDepthRange = 0.5f / depthExtent;
+    invDepthRange = 0.5f / depthExtent;
 
     // world-space sphere center 로 OBB 를 만든다. 광원 near 밖의 caster 는 depth clamp 로 보존한다.
     cascade.shadowMapBounds = BE1::OBB(shadowCenter, BE1::Vec3(depthExtent, shadowMapExtent, shadowMapExtent), lightAxis);
@@ -1235,7 +1235,7 @@ static bool CalcCSMCascadeProjection(CSMCascade &cascade, const BE1::Mat3 &light
     return true;
 }
 
-static float3x4 BuildWorldToShadowCoordMatrix(const BE1::Mat4 &viewProjMatrix) {
+static float3x4 BuildWorldToShadowCoordMatrix(const BE1::Mat4 &viewProjMatrix, float constantDepthBiasFraction) {
     float3x4 matrix;
     for (int column = 0; column < 4; column++) {
         // D3D texture UV: clip XY [-1, 1] -> [0, 1], Y 는 반전. Depth 는 이미 [0, 1] 이다.
@@ -1243,6 +1243,7 @@ static float3x4 BuildWorldToShadowCoordMatrix(const BE1::Mat4 &viewProjMatrix) {
         matrix.m[1][column] = 0.5f * (-viewProjMatrix[1][column] + viewProjMatrix[3][column]);
         matrix.m[2][column] = viewProjMatrix[2][column];
     }
+    matrix.m[2][3] += constantDepthBiasFraction;
     return matrix;
 }
 
@@ -1299,6 +1300,7 @@ void RenderWorld::SetupFrameCascadedShadow(RenderFrame *frame, const RenderCamer
     }
 
     // 각 cascade 의 receiver 범위로 projection 과 caster 컬링 경계를 함께 정한다.
+    float constantDepthBiasInWorld = 0.0f;
     for (uint32_t cascadeIndex = 0; cascadeIndex < frameCascadedShadow->cascadeCount; cascadeIndex++) {
         // blending 중인 cascade 는 이전 receiver 구간까지 포함하여 map coverage overlap 을 보장한다.
         const uint32_t nearSplitIndex = cascadeIndex > 0 && frameSettings.csmBlendFraction > 0.0f ? cascadeIndex - 1 : cascadeIndex;
@@ -1309,15 +1311,29 @@ void RenderWorld::SetupFrameCascadedShadow(RenderFrame *frame, const RenderCamer
         renderCamera->CalcSlicedViewVolume(cascadeNear, cascadeFar, &cascadeSphere, singleCascade ? frameCascadedShadow->viewPlanes : nullptr);
 
         CSMCascade &cascade = frameCascadedShadow->cascades[cascadeIndex];
-        if (!CalcCSMCascadeProjection(cascade, directionalLight->axis, cascadeSphere, shadowMapResolution, shadowMapBorderTexels)) {
+        float invDepthRange;
+        if (!CalcCSMCascadeProjection(cascade, directionalLight->axis, cascadeSphere, shadowMapResolution, shadowMapBorderTexels, invDepthRange)) {
             return;
         }
 
         cascade.depthDSV = renderContext->GetCSMDepthSliceDSV(cascadeIndex);
 
+        float constantDepthBiasFraction;
+        if (cascadeIndex == 0) {
+            constantDepthBiasFraction = frameSettings.csmConstantDepthBiasFraction;
+            if (frameSettings.shadowMapQuality == 3) {
+                constantDepthBiasFraction *= BE1::Max(1.0f, frameSettings.csmFilterRadius);
+            }
+
+            const float depthRange = 2.0f * cascade.shadowMapBounds.Extents()[EngineAxis::Forward];
+            constantDepthBiasInWorld = constantDepthBiasFraction * depthRange;
+        } else {
+            constantDepthBiasFraction = constantDepthBiasInWorld * invDepthRange;
+        }
+
         // worldToShadowCoordMatrix * worldPos = shadowCoord (UV.xy, depth.z).
         // near 밖 caster 는 depth clamp 로 처리하므로 caster 수집 후 projection 을 바꾸지 않는다.
-        frameCascadedShadow->shaderData.worldToShadowCoordMatrices[cascadeIndex] = BuildWorldToShadowCoordMatrix(cascade.viewProjMatrix);
+        frameCascadedShadow->shaderData.worldToShadowCoordMatrices[cascadeIndex] = BuildWorldToShadowCoordMatrix(cascade.viewProjMatrix, constantDepthBiasFraction);
     }
 
     // csmFilterRadius 는 reference resolution 기준으로 되어 있으므로 shadow map resolution 에 맞추기 위해 scale 값을 계산한다.
@@ -1344,7 +1360,8 @@ void RenderWorld::SetupFrameCascadedShadow(RenderFrame *frame, const RenderCamer
     frameCascadedShadow->shaderData.cascadeFilterRadii = float4(cascadeFilterRadii);
 
     const float texelSize = 1.0f / shadowMapResolution;
-    frameCascadedShadow->shaderData.texelSize = float2(texelSize, texelSize);
+    frameCascadedShadow->shaderData.texelSize = texelSize;
+    frameCascadedShadow->shaderData.cascade0NormalBiasWS = frameSettings.csmReceiverNormalBias * frameCascadedShadow->cascades[0].worldUnitsPerTexel;
     frameCascadedShadow->shaderData.normalizedBorder = shadowMapBorderTexels * texelSize;
     const float usableMapWidth = 1.0f - 2.0f * frameCascadedShadow->shaderData.normalizedBorder;
     const float cascadeBlendWidth = usableMapWidth * frameSettings.csmBlendFraction;

@@ -161,12 +161,10 @@ void RenderPassBuilder::BuildShadowCascadePass(RenderFrame *frame, FrameCascaded
     // CSM 패스에서만 depth clipping 을 꺼 near 밖 caster 를 reverse-Z 의 depth 1 에 clamp 한다 (shadow pancaking).
     pipelineDesc.depthClipEnabled = false;
 
-    // 각 cascade 는 독립된 view/DSV/draw 목록과 해당 프레임에 캡처한 bias 를 사용한다.
+    // 각 cascade 는 독립된 view/DSV/draw 목록을 사용하고 프레임에 캡처한 slope bias 배율을 공유한다.
     const RenderFrameSettings &frameSettings = frame->GetRenderFrameSettings();
     pipelineDesc.depthBiasOverride = true;
-    // 양수 설정은 caster 를 광원에서 멀리 민다. reverse-Z 에서는 depth 를 줄여 같은 방향을 유지한다.
-    pipelineDesc.constantDepthBias = -frameSettings.csmConstantDepthBias[cascadeIndex];
-    pipelineDesc.slopeScaledDepthBias = -frameSettings.csmSlopeScaledDepthBias[cascadeIndex];
+    pipelineDesc.slopeScaledDepthBias = -frameSettings.csmSlopeScaledDepthBias;
 
     BuildShadowPass(frame, shadowPass, static_cast<uint8_t>(1u << cascadeIndex), frameSurfs, numFrameSurfs, allowAsyncPSOBuild);
 }

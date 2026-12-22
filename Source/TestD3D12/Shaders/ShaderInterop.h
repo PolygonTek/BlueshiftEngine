@@ -295,7 +295,7 @@ static_assert(offsetof(ShaderShadowAtlasData, shadowViewTableOffset) == 8, "Shad
 // CSM 을 샘플링하는 데 필요한 데이터.
 struct ShaderCSMData {
     // world position -> shadow texture coordinate.
-    // XY 는 UV, Z 는 비교할 depth [0, 1].
+    // XY 는 UV, Z 는 receiver constant bias 를 포함한 비교 깊이.
     // orthogonal projection 이므로 perspective divide 없이 float3x4 로 표현할 수 있다.
     row_major float3x4 worldToShadowCoordMatrices[ShaderCSMCascadeMaxCount];
 
@@ -303,7 +303,8 @@ struct ShaderCSMData {
 
     uint textureIndex;          // Texture2DArray<float> 의 bindless SRV index.
     uint cascadeCount;          // Depth 기록 후에만 활성화한다. 0 이면 나머지 CSM 필드와 shadow texture 를 참조하지 않는다.
-    float2 texelSize;
+    float texelSize;            // 정사각형 cascade 의 한 변에 대한 해상도 역수.
+    float cascade0NormalBiasWS; // 모든 cascade 에 공통인 UV 오프셋을 계산할 때 쓰는 cascade 0 기준 월드 거리.
 
     float normalizedBorder;     // normalized border width in [0, 1] range.
     float invBlendWidth;        // normalized inverse blend width.
@@ -316,6 +317,7 @@ static_assert(sizeof(ShaderCSMData) == 240, "CSM data must match the HLSL consta
 static_assert(offsetof(ShaderCSMData, cascadeFilterRadii) == 192, "CSM filter radii must remain register-aligned");
 static_assert(offsetof(ShaderCSMData, textureIndex) == 208, "CSM texture index must match the HLSL offset");
 static_assert(offsetof(ShaderCSMData, texelSize) == 216, "CSM texel size must share a register with the texture index and cascade count");
+static_assert(offsetof(ShaderCSMData, cascade0NormalBiasWS) == 220, "CSM normal bias must follow texel size");
 static_assert(offsetof(ShaderCSMData, normalizedBorder) == 224, "CSM blend and fade parameters must occupy one register");
 #endif
 

@@ -96,14 +96,9 @@ CVAR_MINMAX(float, r_csmMaxDistance, 800.0f, 0, "maximum CSM distance in world u
 CVAR_MINMAX(float, r_csmBlendFraction, 0.05f, 0, "fraction of each CSM map's normalized safe coverage used for cascade blending", 0.0f, 0.16f);
 CVAR(bool, r_csmDitheredTransition, true, 0, "use blue noise to sample one cascade per surface pixel or fog froxel in CSM transitions");
 CVAR_MINMAX(float, r_csmFadeFraction, 0.1f, 0, "fraction of CSM receiver range used for distance fading", 0.01f, 1.0f);
-CVAR(float, r_csmConstantDepthBias0, 234.0f, 0, "constant depth bias in D16 units for CSM cascade 0");
-CVAR(float, r_csmConstantDepthBias1, 88.0f, 0, "constant depth bias in D16 units for CSM cascade 1");
-CVAR(float, r_csmConstantDepthBias2, 30.0f, 0, "constant depth bias in D16 units for CSM cascade 2");
-CVAR(float, r_csmConstantDepthBias3, 8.0f, 0, "constant depth bias in D16 units for CSM cascade 3");
-CVAR(float, r_csmSlopeScaledDepthBias0, 1.0f, 0, "slope-scaled depth bias for CSM cascade 0");
-CVAR(float, r_csmSlopeScaledDepthBias1, 1.0f, 0, "slope-scaled depth bias for CSM cascade 1");
-CVAR(float, r_csmSlopeScaledDepthBias2, 1.0f, 0, "slope-scaled depth bias for CSM cascade 2");
-CVAR(float, r_csmSlopeScaledDepthBias3, 1.0f, 0, "slope-scaled depth bias for CSM cascade 3");
+CVAR_MINMAX(float, r_csmReceiverNormalBias, 2.0f, 0, "Maximum CSM normal offset in shadow texels", 0.0f, 2.0f);
+CVAR(float, r_csmConstantDepthBiasFraction, 0.001f, 0, "CSM depth bias relative to cascade 0's depth range");
+CVAR(float, r_csmSlopeScaledDepthBias, 1.0f, 0, "Depth slope multiplier for CSM bias");
 
 // Fog (Common)
 CVAR_MINMAX(float, r_fogNearDepth, 0.0f, 0, "start depth for analytic height fog and volumetric fog (-view Z, meters)", 0.0f, 10000.0f);
@@ -308,14 +303,9 @@ RenderFrameSettings CaptureRenderFrameSettings() {
     settings.csmBlendFraction = r_csmBlendFraction.Get();
     settings.csmDitheredTransition = r_csmDitheredTransition.Get();
     settings.csmFadeFraction = r_csmFadeFraction.Get();
-    settings.csmConstantDepthBias[0] = r_csmConstantDepthBias0.Get();
-    settings.csmConstantDepthBias[1] = r_csmConstantDepthBias1.Get();
-    settings.csmConstantDepthBias[2] = r_csmConstantDepthBias2.Get();
-    settings.csmConstantDepthBias[3] = r_csmConstantDepthBias3.Get();
-    settings.csmSlopeScaledDepthBias[0] = r_csmSlopeScaledDepthBias0.Get();
-    settings.csmSlopeScaledDepthBias[1] = r_csmSlopeScaledDepthBias1.Get();
-    settings.csmSlopeScaledDepthBias[2] = r_csmSlopeScaledDepthBias2.Get();
-    settings.csmSlopeScaledDepthBias[3] = r_csmSlopeScaledDepthBias3.Get();
+    settings.csmReceiverNormalBias = r_csmReceiverNormalBias.Get();
+    settings.csmConstantDepthBiasFraction = r_csmConstantDepthBiasFraction.Get();
+    settings.csmSlopeScaledDepthBias = r_csmSlopeScaledDepthBias.Get();
 
     settings.taaJitterSampleCount = static_cast<uint32_t>(r_taaJitterSampleCount.Get());
     settings.hiZDebugPreviewMipLevel = static_cast<uint32_t>(r_hiZDebugPreviewMipLevel.Get());

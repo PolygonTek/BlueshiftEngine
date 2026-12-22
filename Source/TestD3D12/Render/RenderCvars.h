@@ -88,14 +88,9 @@ extern BE1::TRangedCVar<float>      r_csmMaxDistance;
 extern BE1::TRangedCVar<float>      r_csmBlendFraction;
 extern BE1::TCVar<bool>             r_csmDitheredTransition;
 extern BE1::TRangedCVar<float>      r_csmFadeFraction;
-extern BE1::TCVar<float>            r_csmConstantDepthBias0;
-extern BE1::TCVar<float>            r_csmConstantDepthBias1;
-extern BE1::TCVar<float>            r_csmConstantDepthBias2;
-extern BE1::TCVar<float>            r_csmConstantDepthBias3;
-extern BE1::TCVar<float>            r_csmSlopeScaledDepthBias0;
-extern BE1::TCVar<float>            r_csmSlopeScaledDepthBias1;
-extern BE1::TCVar<float>            r_csmSlopeScaledDepthBias2;
-extern BE1::TCVar<float>            r_csmSlopeScaledDepthBias3;
+extern BE1::TRangedCVar<float>      r_csmReceiverNormalBias;
+extern BE1::TCVar<float>            r_csmConstantDepthBiasFraction;
+extern BE1::TCVar<float>            r_csmSlopeScaledDepthBias;
 
 extern BE1::TRangedCVar<int>        r_msaa;
 

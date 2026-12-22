@@ -120,8 +120,9 @@ struct RenderFrameSettings {
     float                       csmMaxDistance;
     float                       csmBlendFraction;
     float                       csmFadeFraction;
-    float                       csmConstantDepthBias[CSMCascadeMaxCount];
-    float                       csmSlopeScaledDepthBias[CSMCascadeMaxCount];
+    float                       csmReceiverNormalBias;                  // 수신 표면 법선을 따라 CSM 샘플 위치를 옮길 최대 거리 (texel).
+    float                       csmConstantDepthBiasFraction;           // cascade 0 의 깊이 범위에 대한 receiver bias 비율.
+    float                       csmSlopeScaledDepthBias;                // 모든 cascade 에 공통으로 적용하는 깊이 기울기 배율.
     
     uint32_t                    lightCullingDebugMode;
 
