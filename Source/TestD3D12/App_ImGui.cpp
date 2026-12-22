@@ -419,7 +419,7 @@ static void EndImGuiAtmospherePreview(const ImDrawList *, const ImDrawCmd *) {
     // 이미지 뒤의 UI 명령과 병합되지 않도록 콜백 경계를 유지한다.
 }
 
-static void DrawImGuiAtmospherePreview(const FrameAtmosphereSky &sky, const AtmosphereLUTSettings &settings, ImGuiAtmosphereLUT type, uint32_t lightIndex = AtmosphereSunIndex) {
+static void DrawImGuiAtmospherePreview(const FrameAtmosphereSky &sky, const AtmosphereLUTSettings &settings, ImGuiAtmosphereLUT type, uint32_t lightIndex = AtmosphereLightIndex::Sun) {
     uint32_t width, height;
     const char *label;
     switch (type) {
@@ -436,7 +436,7 @@ static void DrawImGuiAtmospherePreview(const FrameAtmosphereSky &sky, const Atmo
     default:
         width = settings.skyView.width;
         height = settings.skyView.height;
-        label = lightIndex == AtmosphereSunIndex ? "SkyView (unit sunlight)" : "SkyView (unit moonlight)";
+        label = lightIndex == AtmosphereLightIndex::Sun ? "SkyView (unit sunlight)" : "SkyView (unit moonlight)";
         break;
     }
     ImGui::Text("%s: %u x %u", label, width, height);

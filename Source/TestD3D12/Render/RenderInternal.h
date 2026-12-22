@@ -388,12 +388,12 @@ struct FrameFog {
 };
 
 struct FrameAtmosphereLight {
-    BE1::Vec3                       direction = BE1::Vec3::zero; // 천체를 향하는 월드 공간 단위 방향.
-    BE1::Color3                     illuminance = BE1::Color3::black;
-    float                           zenithCosine = 1.0f; // 관측 위치의 up 과 광원 방향의 내적.
-    float                           chordRadius = 0.0f; // 단위 구에서 원반 각반경에 대응하는 현 길이.
-    float                           illuminanceToLuminanceScale = 0.0f;
-    float                           sinAngularRadius = 0.0f; // surface/fog 직사광에 적용할 원반 각반경의 사인값.
+    BE1::Color3                     illuminance = BE1::Color3::black; // 광원을 정면으로 향하는 수광면의 RGB 조도 (lux).
+    float                           illuminanceToLuminanceScale = 0.0f; // 조도 (lux) 를 노출 보정된 휘도 (cd/m^2) 로 변환하는 계수
+    BE1::Vec3                       direction = BE1::Vec3::zero; // 방향광의 입사 방향
+    float                           zenithCosine = 1.0f; // 관측 위치의 up 벡터와 광원 방향의 내적.
+    float                           chordRadius = 0.0f; // 단위 구에서 원반 각반경에 대응하는 현 길이 = 2 * sin(angularRadius/2).
+    float                           sinAngularRadius = 0.0f; // 단위 구에서 원반 각반경의 사인값 = sin(angularRadius).
     SharedPtr<AtmosphereSkyViewLUT> skyViewLUT;
 };
 
@@ -405,24 +405,30 @@ enum class AerialPerspectivePath : uint8_t {
 
 struct FrameAtmosphereSky {
     RHI::PipelineState *            pso = nullptr;
+    float                           maxSceneLuminance = 65504.0f;
+
     AtmosphereSettings              atmosphereSettings;
-    uint64_t                        transmittanceRevision = 0;
+
     BE1::Vec3                       planetCenter = BE1::Vec3::zero; // 행성의 중심 위치.
     float3                          planetUp = float3(0.0f, 0.0f, 0.0f); // 관측 위치의 행성 바깥쪽 월드 공간 단위 방향.
     float                           viewRadius = 0.0f; // 관측 위치에서 행성 중심까지의 거리 (km).
-    FrameAtmosphereLight            atmosphereLights[AtmosphereMaxLights];
-    uint32_t                        atmosphereLightMask = 0;
-    float                           apStartDistance = 0.0f; // 카메라 기준 AP 시작 거리 (월드 단위).
-    float                           apOpticalDepthScale = 1.0f;
+
+    uint64_t                        transmittanceRevision = 0;
     SharedPtr<AtmosphereTransmittanceLUT> transmittanceLUT;
     SharedPtr<AtmosphereMultipleScatteringLUT> multipleScatteringLUT;
+
+    FrameAtmosphereLight            atmosphereLights[AtmosphereMaxLights];
+    uint32_t                        atmosphereLightMask = 0; // atmosphereLights[] 에서 활성화된 슬롯을 나타내는 비트마스크.
+    bool                            applyToDirectionalLight = false;
+
+    AerialPerspectivePath           apPath = AerialPerspectivePath::None;
+    float                           apStartDistance = 0.0f; // 카메라 기준 AP 시작 거리.
+    float                           apOpticalDepthScale = 1.0f;
     SharedPtr<AtmosphereAerialPerspectiveLUT> aerialPerspectiveLUT;
+
     RHI::Texture *                  nightSkyTexture = nullptr; // RenderFrame 이 소유 텍스처를 유지한다.
     BE1::Mat3                       nightSkyWorldToLocalMatrix; // nightSkyTexture 가 있을 때만 유효하다.
     float                           nightSkyLuminanceScale = 0.0f;
-    float                           maxSceneLuminance = 65504.0f;
-    bool                            applyToDirectionalLight = false;
-    AerialPerspectivePath           apPath = AerialPerspectivePath::None;
 };
 
 // 한 프레임 렌더링에서만 유효한 렌더링 카메라
@@ -475,7 +481,7 @@ struct FrameCamera {
 
     uint32_t                        numFrameDirectionalLights = 0;
     const FrameLight *              frameDirectionalLights[ShaderMaxDirectionalLightsPerView]; // Sun, Moon, then ordinary lights in descending lux.
-    uint32_t                        csmDirectionalLightIndex = ShaderMaxDirectionalLightsPerView; // CSM 광원의 카메라 슬롯. CSM 이 없으면 배열 범위 밖의 값을 사용한다.
+    uint32_t                        shadowedDirectionalLightIndex = ShaderMaxDirectionalLightsPerView; // frameDirectionalLights 배열에서 그림자를 적용할 방향광의 인덱스. 해당 방향광이 없으면 ShaderMaxDirectionalLightsPerView.
 
     uint32_t                        numFrameLocalLights = 0;
     const FrameLight **             frameLocalLights = nullptr; // 카메라에 보이는 local light 포인터 배열

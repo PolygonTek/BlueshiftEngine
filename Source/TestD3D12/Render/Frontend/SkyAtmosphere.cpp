@@ -40,11 +40,11 @@ bool SkyAtmosphere::Desc::operator==(const Desc &rhs) const {
 
 bool SkyAtmosphere::Desc::HasSameScatteringSettings(const Desc &rhs) const {
     // 하늘과 환경광에 영향을 주지 않는 직사광 보정과 표면의 AP 설정은 제외한다.
-    return enabled == rhs.enabled && atmosphere == rhs.atmosphere && sunMultipleScattering == rhs.sunMultipleScattering && planetCenter == rhs.planetCenter;
+    return enabled == rhs.enabled && atmosphere == rhs.atmosphere && sunMSEnabled == rhs.sunMSEnabled && planetCenter == rhs.planetCenter;
 }
 
 bool SkyAtmosphere::Desc::HasSameAerialPerspectiveSettings(const Desc &rhs) const {
-    return aerialPerspective == rhs.aerialPerspective && apStartDistance == rhs.apStartDistance && apOpticalDepthScale == rhs.apOpticalDepthScale;
+    return apEnabled == rhs.apEnabled && apStartDistance == rhs.apStartDistance && apOpticalDepthScale == rhs.apOpticalDepthScale;
 }
 
 bool SkyAtmosphere::Desc::HasSameSunDiskSettings(const Desc &rhs) const {
@@ -124,11 +124,11 @@ bool SkyAtmosphere::Update(const Desc &src) {
     }
 
     if (sunDiskChanged) {
-        ComputeDiskParams(src.sunDiskAngularRadius, src.sunDiskExposureEV, src.drawSunDisk, diskParams[AtmosphereSunIndex]);
+        ComputeDiskParams(src.sunDiskAngularRadius, src.sunDiskExposureEV, src.drawSunDisk, diskParams[AtmosphereLightIndex::Sun]);
     }
 
     if (moonDiskChanged) {
-        ComputeDiskParams(src.moonDiskAngularRadius, src.moonDiskExposureEV, src.drawMoonDisk, diskParams[AtmosphereMoonIndex]);
+        ComputeDiskParams(src.moonDiskAngularRadius, src.moonDiskExposureEV, src.drawMoonDisk, diskParams[AtmosphereLightIndex::Moon]);
     }
 
     if (nightSkyAxisChanged) {

@@ -210,7 +210,7 @@ public:
     const HiZResources &            GetHiZResources() const { return hiZResources; }
 
     const SharedPtr<AtmosphereSkyViewLUT> &EnsureAtmosphereSkyViewLUT(uint32_t atmosphereLightIndex);
-    const SharedPtr<AtmosphereSkyViewLUT> &GetAtmosphereSkyViewLUT(uint32_t atmosphereLightIndex = AtmosphereSunIndex) const { assert(atmosphereLightIndex < AtmosphereMaxLights); return atmosphereSkyViewLUT[atmosphereLightIndex]; }
+    const SharedPtr<AtmosphereSkyViewLUT> &GetAtmosphereSkyViewLUT(uint32_t atmosphereLightIndex = AtmosphereLightIndex::Sun) const { assert(atmosphereLightIndex < AtmosphereMaxLights); return atmosphereSkyViewLUT[atmosphereLightIndex]; }
     const SharedPtr<AtmosphereAerialPerspectiveLUT> &EnsureAtmosphereAerialPerspectiveLUT();
     const SharedPtr<AtmosphereAerialPerspectiveLUT> &GetAtmosphereAerialPerspectiveLUT() const { return atmosphereAerialPerspectiveLUT; }
 

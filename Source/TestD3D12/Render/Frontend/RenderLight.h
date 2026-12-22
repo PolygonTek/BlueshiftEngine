@@ -45,7 +45,7 @@ public:
         Static                      = BIT(0),
         CastShadows                 = BIT(1),
         StaticShadows               = BIT(2), ///< Point/Spot: cache shadows from static casters, independently of camera visibility
-        CastVolumetricShadows       = BIT(3)  ///< Apply shadows to volumetric lighting; only effective when CastShadows is enabled
+        CastVolumetricShadows       = BIT(3)  ///< Apply shadows to volumetric fog when CastShadows is enabled
     };
 
     friend constexpr std::true_type EnableBitmaskEnum(Flag) noexcept { return {}; }

@@ -16,8 +16,8 @@
 #include "AtmosphereAerialPerspective.h"
 #include "Render/RenderInternal.h"
 
-void BuildAerialPerspectiveCommonParams(const FrameAtmosphereSky &frameSky, bool updateOpticalCoefficients , AerialPerspectiveCommonParams &params) {
-    if (updateOpticalCoefficients ) {
+void BuildAerialPerspectiveCommonParams(const FrameAtmosphereSky &frameSky, bool updateOpticalCoefficients, AerialPerspectiveCommonParams &params) {
+    if (updateOpticalCoefficients) {
         const AtmosphereTransmittanceLUT *transmittanceLUT = frameSky.transmittanceLUT.get();
         const TransmittanceParams &transmittanceShaderParams = *transmittanceLUT->GetShaderParams();
 
@@ -50,17 +50,17 @@ void BuildAerialPerspectiveCommonParams(const FrameAtmosphereSky &frameSky, bool
     const BE1::Vec3 planetUp(frameSky.planetUp.x, frameSky.planetUp.y, frameSky.planetUp.z);
 
     for (uint32_t lightIndex = 0; lightIndex < AtmosphereMaxLights; ++lightIndex) {
-        AerialPerspectiveLight &light = params.lights[lightIndex];
-        if (!(frameSky.atmosphereLightMask & (1u << lightIndex))) {
-            light = {};
+        AerialPerspectiveLight &apLight = params.lights[lightIndex];
+        if (!(frameSky.atmosphereLightMask & BIT(lightIndex))) {
+            apLight = {};
             continue;
         }
 
         const FrameAtmosphereLight &src = frameSky.atmosphereLights[lightIndex];
-        light.direction = float3(src.direction);
-        light.rMuS = frameSky.viewRadius * BE1::Clamp(planetUp.Dot(src.direction), -1.0f, 1.0f);
-        light.illuminance = float3(src.illuminance);
-        light.msEnabled = lightIndex == AtmosphereSunIndex && msLUT ? 1u : 0u;
+        apLight.direction = float3(src.direction);
+        apLight.rMuS = frameSky.viewRadius * BE1::Clamp(planetUp.Dot(src.direction), -1.0f, 1.0f);
+        apLight.illuminance = float3(src.illuminance);
+        apLight.msEnabled = lightIndex == AtmosphereLightIndex::Sun && msLUT ? 1u : 0u;
     }
 }
 

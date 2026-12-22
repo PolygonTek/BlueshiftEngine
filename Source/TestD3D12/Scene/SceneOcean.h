@@ -35,6 +35,7 @@ public:
     void                        Shutdown() override;
 
     void                        Update(uint64_t elapsedUsec) override;
+    float                       GetMinCameraFarDistance(const BE1::Vec3 &) const override { return BE1::KmToUnit(60.0f); }
 
 #ifdef ENABLE_IMGUI
     void                        BuildImGui() override;

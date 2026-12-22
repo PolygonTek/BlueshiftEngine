@@ -334,7 +334,7 @@ void AccumulateVFogSceneLighting(uint3 id, VFogFroxelSample sample, float2 cente
             const float3 directionalRadiance = GetDirectionalLightIlluminance(light, sample.worldPos);
             [branch]
             if (any(directionalRadiance > 0.0f)) {
-                const bool shadowed = useShadows && i == cameraConstants.csmDirectionalLightIndex && (light.flags & ShaderLightFlagCastVolumetricShadows) != 0;
+                const bool shadowed = useShadows && i == cameraConstants.shadowedDirectionalLightIndex && (light.flags & ShaderLightFlagCastVolumetricShadows) != 0;
                 const float shadow = shadowed ? SampleDirectionalShadowVisibility(shadowSampling, sample.worldPos) : 1.0f;
                 VFogAccumulateScatteringSource(directionalRadiance, shadow, dot(light.direction, wo), media);
             }

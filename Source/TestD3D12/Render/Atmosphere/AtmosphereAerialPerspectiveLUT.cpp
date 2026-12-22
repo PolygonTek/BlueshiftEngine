@@ -52,18 +52,19 @@ bool AtmosphereAerialPerspectiveLUT::SetSettings(const LUTSettings &newSettings,
 bool AtmosphereAerialPerspectiveLUT::MatchesView(const FrameCamera &camera) const {
     const FrameAtmosphereSky &frameSky = camera.atmosphereSky;
 
-    const AerialPerspectiveCommonParams &common = shaderParams.common;
-    if (common.viewRadius != frameSky.viewRadius || !ShaderTypes::Equal(common.planetUp, frameSky.planetUp) ||
+    const AerialPerspectiveCommonParams &cachedParams = shaderParams.common;
+    if (cachedParams.viewRadius != frameSky.viewRadius || !ShaderTypes::Equal(cachedParams.planetUp, frameSky.planetUp) ||
         shaderParams.lightMask != frameSky.atmosphereLightMask || viewAxis != camera.axis || projectionScaleBiasXY != camera.projectionScaleBiasXY) {
         return false;
     }
 
     for (uint32_t lightIndex = 0; lightIndex < AtmosphereMaxLights; ++lightIndex) {
-        if (frameSky.atmosphereLightMask & (1u << lightIndex)) {
+        if (frameSky.atmosphereLightMask & BIT(lightIndex)) {
+            const AerialPerspectiveLight &cachedLight = cachedParams.lights[lightIndex];
             const FrameAtmosphereLight &light = frameSky.atmosphereLights[lightIndex];
 
-            if (!ShaderTypes::Equal(common.lights[lightIndex].direction, float3(light.direction)) ||
-                !ShaderTypes::Equal(common.lights[lightIndex].illuminance, float3(light.illuminance))) {
+            if (!ShaderTypes::Equal(cachedLight.direction, float3(light.direction)) ||
+                !ShaderTypes::Equal(cachedLight.illuminance, float3(light.illuminance))) {
                 return false;
             }
         }

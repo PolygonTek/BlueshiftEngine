@@ -181,7 +181,7 @@ OceanMainPSOutput PSMain(PSInput input, bool isFrontFace : SV_IsFrontFace) {
         const ShaderDirectionalLight light = cameraConstants.directionalLights[i];
         const float3 L = -light.direction;
         const float NdotL = saturate(dot(normal, L));
-        const ShadowVisibility shadow = i == cameraConstants.csmDirectionalLightIndex ? SampleDirectionalShadowVisibility((uint2)input.position.xy, input.worldPos) : 1.0f;
+        const ShadowVisibility shadow = i == cameraConstants.shadowedDirectionalLightIndex ? SampleDirectionalShadowVisibility((uint2)input.position.xy, input.worldPos) : 1.0f;
         const float3 lightIntensityRGB = GetDirectionalLightIlluminance(light, input.worldPos) * shadow;
         const float3 diffuse = lightIntensityRGB * Fd_Lambert();
 

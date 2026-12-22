@@ -197,7 +197,7 @@ RenderWorld::SkyState RenderWorld::GetSkyAtmosphereState() const {
 
         hasAtmosphereLights = true;
         if (light->GetAtmosphereRole() == RenderLight::AtmosphereRole::Sun) {
-            needsMultipleScattering = desc.sunMultipleScattering;
+            needsMultipleScattering = desc.sunMSEnabled;
             break;
         }
     }
@@ -1287,21 +1287,26 @@ void RenderWorld::SetupFrameCascadedShadow(RenderFrame *frame, const RenderCamer
 
     // 카메라 near plane 앞의 fog 도 그림자를 받도록 CSM 투영 영역과 caster 수집 범위를 확장한다.
     // fog 설정이 다른 cascade 의 경계에 영향을 주지 않도록 카메라 zNear 로 분할한 뒤 첫 구간의 시작 깊이만 조정한다.
-    if (frameCamera->fog.volumetric.HasLightScattering() && (frameCamera->fog.volumetric.vfogLightingParams.flags & VFogFlagShadows) != 0) {
+    if (frameCamera->fog.volumetric.HasLightScattering() && (frameCamera->fog.volumetric.vfogLightingParams.flags & VFogFlagShadows) != 0 &&
+        BE1::HasFlag(directionalLight->flags, RenderLight::Flag::CastVolumetricShadows)) {
         frameCascadedShadow->splitDistances[0] = BE1::Min(cameraDesc.zNear, frameCamera->fog.volumetric.vfogParams.nearDepth);
     }
 
-    // 모든 cascade 의 caster shadow volume 검사에 사용할 전체 CSM 카메라 view planes 를 구한다.
-    renderCamera->CalcSlicedViewVolume(frameCascadedShadow->splitDistances[0], csmMaxDistance, nullptr, frameCascadedShadow->viewPlanes);
+    // 모든 cascade 의 caster 검사에 사용할 전체 CSM view planes 를 구한다. 단일 cascade 는 아래에서 구와 함께 계산한다.
+    const bool singleCascade = frameCascadedShadow->cascadeCount == 1;
+    if (!singleCascade) {
+        renderCamera->CalcSlicedViewVolume(frameCascadedShadow->splitDistances[0], csmMaxDistance, nullptr, frameCascadedShadow->viewPlanes);
+    }
 
     // 각 cascade 의 receiver 범위로 projection 과 caster 컬링 경계를 함께 정한다.
     for (uint32_t cascadeIndex = 0; cascadeIndex < frameCascadedShadow->cascadeCount; cascadeIndex++) {
         // blending 중인 cascade 는 이전 receiver 구간까지 포함하여 map coverage overlap 을 보장한다.
-        const float cascadeNear = (cascadeIndex == 0 || frameSettings.csmBlendFraction <= 0.0f) ? frameCascadedShadow->splitDistances[cascadeIndex] : frameCascadedShadow->splitDistances[cascadeIndex - 1];
+        const uint32_t nearSplitIndex = cascadeIndex > 0 && frameSettings.csmBlendFraction > 0.0f ? cascadeIndex - 1 : cascadeIndex;
+        const float cascadeNear = frameCascadedShadow->splitDistances[nearSplitIndex];
         const float cascadeFar = frameCascadedShadow->splitDistances[cascadeIndex + 1];
 
         BE1::Sphere cascadeSphere;
-        renderCamera->CalcSlicedViewVolume(cascadeNear, cascadeFar, &cascadeSphere);
+        renderCamera->CalcSlicedViewVolume(cascadeNear, cascadeFar, &cascadeSphere, singleCascade ? frameCascadedShadow->viewPlanes : nullptr);
 
         CSMCascade &cascade = frameCascadedShadow->cascades[cascadeIndex];
         if (!CalcCSMCascadeProjection(cascade, directionalLight->axis, cascadeSphere, shadowMapResolution, shadowMapBorderTexels)) {
@@ -1350,7 +1355,7 @@ void RenderWorld::SetupFrameCascadedShadow(RenderFrame *frame, const RenderCamer
     frameCascadedShadow->shaderData.invFarFadeRange = 1.0f / farFadeRange;
 
     frameCamera->frameCascadedShadow = frameCascadedShadow;
-    frameCamera->csmDirectionalLightIndex = lightIndex;
+    frameCamera->shadowedDirectionalLightIndex = lightIndex;
 }
 
 static float CalcDirectionalShadowSquaredLODErrorLimit(const FrameCascadedShadow *cascadedShadow, uint8_t shadowCascadeMask, const BE1::Mat3x4 &worldMatrix, float shadowTexelErrorLimit) {
@@ -2161,27 +2166,45 @@ static AerialPerspectivePath SelectAerialPerspectivePath(const RenderFrameSettin
     return AerialPerspectivePath::LUT;
 }
 
+static void SetupFrameAtmosphereTransmittance(const SkyAtmosphere &skyAtmosphere, FrameAtmosphereSky &frameSky) {
+    const SkyAtmosphere::Desc &desc = skyAtmosphere.GetDesc();
+    frameSky.atmosphereSettings = desc.atmosphere;
+    frameSky.transmittanceRevision = skyAtmosphere.GetTransmittanceRevision();
+    frameSky.planetCenter = desc.planetCenter;
+    frameSky.transmittanceLUT = skyAtmosphere.GetTransmittanceLUT();
+}
+
 void RenderWorld::SetupFrameAtmosphereSky(RenderFrame *frame, RenderCamera *renderCamera, FrameCamera *frameCamera) {
+    const RenderFrameSettings &frameSettings = frame->GetRenderFrameSettings();
     const SkyAtmosphere::Desc &desc = skyAtmosphere.GetDesc();
     FrameAtmosphereSky &frameSky = frameCamera->atmosphereSky;
+
+    // 배경을 하늘로 채우는지 확인한다. ClearMode 가 Sky 이고 perspective projection 이면 하늘 배경을 그릴 수 있다.
+    const bool isPerspective = IsSkyAtmosphereEnabled() && !frameCamera->projectionOrthogonal;
+    const bool skyEnabled = isPerspective && frameCamera->clearMethod == RenderCamera::ClearMethod::Sky;
+
     const uint32_t atmosphereLightMask = frameSky.atmosphereLightMask;
     const bool hasAtmosphereLights = atmosphereLightMask != 0;
 
-    // 하늘 배경을 그릴 수 있는 카메라인지 확인한다. ClearMode 가 Sky 이고 투영 방식이 원근법이면 하늘 배경을 그릴 수 있다.
-    const bool isPerspective = IsSkyAtmosphereEnabled() && !frameCamera->projectionOrthogonal;
-    const bool isSkyCamera = isPerspective && frameCamera->clearMethod == RenderCamera::ClearMethod::Sky;
-
-    RHI::Texture *nightSkyTexture = isSkyCamera && desc.nightSkyTexture ? desc.nightSkyTexture->GetReadyRHITexture() : nullptr;
+    RHI::Texture *nightSkyTexture = skyEnabled && desc.nightSkyTexture ? desc.nightSkyTexture->GetReadyRHITexture() : nullptr;
     const bool nightSkyReady = nightSkyTexture && nightSkyTexture->type == RHI::TextureType::Texture2D;
-    const bool needsSky = isSkyCamera && (hasAtmosphereLights || nightSkyReady);
+    const bool needsSky = skyEnabled && (hasAtmosphereLights || nightSkyReady);
 
-    // 하늘만 캡처하는 카메라에는 Aerial Perspective 가 필요 없다. 표면의 대기 효과는 배경과 직사광 보정 설정에 독립적이다.
-    const RenderFrameSettings &frameSettings = frame->GetRenderFrameSettings();
     bool hasOpaque = false;
-    const bool hasAPReceivers = isPerspective && desc.aerialPerspective && desc.apOpticalDepthScale > 0.0f && IsFogAllowed(frameSettings) && HasAerialPerspectiveReceivers(*frameCamera, hasOpaque);
-    const bool hasView = (needsSky || hasAPReceivers) && skyAtmosphere.GetView(frameCamera->origin, frameSky.viewRadius, frameSky.planetUp);
+    const bool needsAP = isPerspective && desc.apEnabled && desc.apOpticalDepthScale > 0.0f &&
+        IsFogAllowed(frameSettings) && HasAerialPerspectiveReceivers(*frameCamera, hasOpaque);
 
-    if (hasView && hasAPReceivers) {
+    if ((!needsSky && !needsAP) ||
+        !skyAtmosphere.GetView(frameCamera->origin, frameSky.viewRadius, frameSky.planetUp)) {
+        // surface/fog 직사광의 투과율은 하늘 배경의 clear mode, 투영 방식, PSO 준비 여부와 무관하다.
+        if (frameSky.applyToDirectionalLight) {
+            SetupFrameAtmosphereTransmittance(skyAtmosphere, frameSky);
+        }
+        return;
+    }
+
+    bool useAP = false;
+    if (needsAP) {
         frameSky.apStartDistance = BE1::MeterToUnit(desc.apStartDistance);
         frameSky.apOpticalDepthScale = desc.apOpticalDepthScale;
         frameSky.apPath = SelectAerialPerspectivePath(frameSettings, frameSky.viewRadius, desc.atmosphere.topRadius, frameSky.apStartDistance);
@@ -2191,12 +2214,12 @@ void RenderWorld::SetupFrameAtmosphereSky(RenderFrame *frame, RenderCamera *rend
         } else if (frameSky.apPath == AerialPerspectivePath::RayMarching) {
             frame->RequestAPRayMarchingParamsTable();
         }
+
+        useAP = frameSky.apPath != AerialPerspectivePath::None;
+        frameCamera->fog.apCompositeEnabled = useAP && hasOpaque;
     }
 
-    const bool needsAerialPerspective = frameSky.apPath != AerialPerspectivePath::None;
-    frameCamera->fog.apCompositeEnabled = needsAerialPerspective && hasOpaque;
-
-    if (hasView && nightSkyReady) {
+    if (nightSkyReady) {
         frame->RetainTexture(desc.nightSkyTexture);
 
         frameSky.nightSkyTexture = nightSkyTexture;
@@ -2204,10 +2227,10 @@ void RenderWorld::SetupFrameAtmosphereSky(RenderFrame *frame, RenderCamera *rend
         frameSky.nightSkyLuminanceScale = skyAtmosphere.nightSkyParams.luminanceScale;
     }
 
-    const bool needsMultipleScattering = (atmosphereLightMask & (1u << AtmosphereSunIndex)) && desc.sunMultipleScattering;
+    const bool needsMS = (atmosphereLightMask & BIT(AtmosphereLightIndex::Sun)) && desc.sunMSEnabled;
     bool drawSky = false;
 
-    if (hasView && needsSky) {
+    if (needsSky) {
         RHI::RenderDest renderDest;
         RenderContext::activeContext->GetMainRenderDest(renderDest, false);
 
@@ -2216,22 +2239,18 @@ void RenderWorld::SetupFrameAtmosphereSky(RenderFrame *frame, RenderCamera *rend
         frameSky.maxSceneLuminance = renderDest.renderTargetFormats[0] == RHI::Format::R32G32B32A32_FLOAT ? FLT_MAX : 65504.0f;
 
         // LUT 생성과 하늘 그리기에 필요한 PSO 가 모두 준비될 때까지 하늘 그리기를 보류한다.
-        drawSky = frameSky.pso && AreAtmosphereLUTPipelinesReady(hasAtmosphereLights, needsMultipleScattering);
+        drawSky = frameSky.pso && AreAtmosphereLUTPipelinesReady(hasAtmosphereLights, needsMS);
         if (!drawSky) {
             frameSky.pso = nullptr;
         }
     }
 
     // 밤하늘만 있는 경우에도 대기 투과율이 필요하다.
-    // surface/fog 직사광의 투과율은 하늘 배경의 clear mode, 투영 방식, PSO 준비 여부와 무관하다.
-    if (drawSky || needsAerialPerspective || frameSky.applyToDirectionalLight) {
-        frameSky.atmosphereSettings = desc.atmosphere;
-        frameSky.transmittanceRevision = skyAtmosphere.GetTransmittanceRevision();
-        frameSky.planetCenter = desc.planetCenter;
-        frameSky.transmittanceLUT = skyAtmosphere.GetTransmittanceLUT();
+    if (drawSky || useAP || frameSky.applyToDirectionalLight) {
+        SetupFrameAtmosphereTransmittance(skyAtmosphere, frameSky);
     }
 
-    if ((drawSky || needsAerialPerspective) && needsMultipleScattering) {
+    if ((drawSky || useAP) && needsMS) {
         frameSky.multipleScatteringLUT = skyAtmosphere.GetMultipleScatteringLUT();
     }
 
@@ -2361,14 +2380,14 @@ void RenderWorld::FindFrameLights(RenderFrame *frame, RenderCamera *renderCamera
 
         if (renderLight->desc.type == RenderLight::Type::Directional) {
             if (renderLight->GetAtmosphereRole() != RenderLight::AtmosphereRole::None) {
-                const uint32_t index = renderLight->GetAtmosphereRole() == RenderLight::AtmosphereRole::Sun ? AtmosphereSunIndex : AtmosphereMoonIndex;
+                const uint32_t index = renderLight->GetAtmosphereRole() == RenderLight::AtmosphereRole::Sun ? AtmosphereLightIndex::Sun : AtmosphereLightIndex::Moon;
 
                 // Atmosphere Sky 는 레이어 마스크와 관계없이 천체를 사용한다. surface/fog 의 직사광은 카메라 가시성을 따른다.
                 if (atmosphereEnabled) {
                     FrameAtmosphereLight &skyLight = frameSky.atmosphereLights[index];
                     skyLight.direction = -renderLight->desc.axis[0].Normalized();
                     skyLight.illuminance = renderLight->intensityRGB;
-                    frameSky.atmosphereLightMask |= 1u << index;
+                    frameSky.atmosphereLightMask |= BIT(index);
                 }
 
                 if (visible) {

@@ -31,7 +31,7 @@
 #include "imgui/imgui.h"
 #endif
 
-static SharedPtr<Material> CreateBuoyantMaterial(const char *name, const BE1::Color3 &color) {
+static SharedPtr<Material> CreateOceanLitMaterial(const char *name, const BE1::Color3 &color, float roughness) {
     // A previous render frame may still retain these materials when the scene is reopened.
     SharedPtr<Material> material = materialManager.FindMaterial(name);
     if (material) {
@@ -42,9 +42,9 @@ static SharedPtr<Material> CreateBuoyantMaterial(const char *name, const BE1::Co
     BE1::Str::snPrintf(text, sizeof(text),
         "{ shaderTemplate \"Source/TestD3D12/Shaders/Lit/Lit\" properties { "
         "_BASECOLOR \"0\" baseColorFactor \"%f %f %f 1\" "
-        "_ROUGHNESS \"0\" roughnessFactor \"0.1\" "
+        "_ROUGHNESS \"0\" roughnessFactor \"%f\" "
         "_METALLIC \"0\" metallicFactor \"0\" _NORMAL \"0\" } }",
-        color.r, color.g, color.b);
+        color.r, color.g, color.b, roughness);
     material = materialManager.AllocMaterial(name);
     if (!material->Create(text, nullptr)) {
         BE_WARNLOG("SceneOcean::Init: failed to create material '%s'", name);
@@ -62,7 +62,8 @@ void SceneOcean::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsWorld)
     renderWorld->SetSkyboxLighting(envLightDesc.linearColor, envLightDesc.intensity);
     renderWorld->SetSkyboxRotation(envLightDesc.axis);
 
-    app.SetCameraPitchYaw(15, 160);
+    constexpr float initialCameraYaw = 0.0f;
+    app.SetCameraPitchYaw(9.0f, initialCameraYaw);
     app.SetCameraDistance(80.0f);
 
     sunLight.type = RenderLight::Type::Directional;
@@ -138,7 +139,7 @@ void SceneOcean::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsWorld)
         const SharedPtr<Mesh> &mesh = buoyantMeshes[static_cast<uint32_t>(initDesc.shape)];
         char materialName[64];
         BE1::Str::snPrintf(materialName, sizeof(materialName), "_oceanBuoyantMaterial%u", objectIndex);
-        buoyantMaterials[objectIndex] = CreateBuoyantMaterial(materialName, colors[objectIndex]);
+        buoyantMaterials[objectIndex] = CreateOceanLitMaterial(materialName, colors[objectIndex], 0.1f);
 
         BuoyantObject &object = buoyantObjects[objectIndex];
         object.scale = initDesc.scale;
@@ -205,6 +206,32 @@ void SceneOcean::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsWorld)
 
         object.rigidBody = static_cast<BE1::PhysRigidBody *>(BE1::physicsSystem.CreateCollidable(rigidBodyDesc));
         object.rigidBody->AddToWorld(physicsWorld);
+    }
+
+    // Keep the initial camera view open between two parallel rows of equal-sized cylinders.
+    const SharedPtr<Mesh> &cylinderMesh = buoyantMeshes[static_cast<uint32_t>(BuoyantShape::Cylinder)];
+    RenderObject::Desc cylinderDesc;
+    cylinderDesc.flags = RenderObject::Flag::Static | RenderObject::Flag::CastShadows;
+    cylinderDesc.meshInstance = cylinderMesh->GetStaticInstance();
+    cylinderDesc.aabb = cylinderMesh->GetAABB();
+    cylinderDesc.worldMatrix = BE1::Mat3x4::FromScale(50.0f, 50.0f, 200.0f);
+    cylinderDesc.materials.SetCount(1);
+    cylinderDesc.materials[0] = CreateOceanLitMaterial("_oceanDistantCylinderMaterial", BE1::Color3(0.95f, 0.95f, 0.95f), 1.0f);
+
+    const auto addDistantCylinder = [&](const BE1::Vec3 &center) {
+        cylinderDesc.worldMatrix.SetTranslation(center);
+        renderWorld->AddRenderObject(cylinderDesc);
+    };
+
+    BE1::Vec3 forward, left;
+    BE1::Angles(0.0f, 0.0f, initialCameraYaw).ToVectors(&forward, &left, nullptr);
+    const BE1::Vec3 rowStep = forward * BE1::MeterToUnit(400.0f);
+    const BE1::Vec3 sideOffset = left * BE1::MeterToUnit(200.0f);
+    for (int i = 1; i <= 16; ++i) {
+        BE1::Vec3 center = rowStep * static_cast<float>(i);
+        center.z = oceanDesc.surface.height;
+        addDistantCylinder(center + sideOffset);
+        addDistantCylinder(center - sideOffset);
     }
 
     oceanAdded = renderWorld->AddOceanSurface(oceanDesc);
@@ -366,16 +393,16 @@ void SceneOcean::BuildImGuiSkyAtmosphere() {
     };
 
     bool changed = ImGui::Checkbox("Enabled", &settings.enabled);
-    changed |= ImGui::Checkbox("Sun multiple scattering", &settings.sunMultipleScattering);
+    changed |= ImGui::Checkbox("Sun multiple scattering", &settings.sunMSEnabled);
     ImGui::SetItemTooltip("Includes light scattered more than once. Turn off to compare with single scattering.");
     ImGui::SetNextItemWidth(fontSize * 12.0f);
     changed |= ImGui::ColorEdit3("Ground albedo", atmosphere.groundAlbedo.Ptr(), ImGuiColorEditFlags_Float);
     ImGui::SetItemTooltip("Linear RGB reflectance of the planet's Lambertian ground, from 0 to 1. Adds reflected sunlight to atmospheric multiple scattering.");
     changed |= ImGui::Checkbox("Apply to directional light", &settings.applyToDirectionalLight);
     ImGui::SetItemTooltip("Applies atmospheric attenuation to sunlight and moonlight on ocean and mesh surfaces, height fog, and local fog volumes.");
-    changed |= ImGui::Checkbox("Aerial Perspective", &settings.aerialPerspective);
+    changed |= ImGui::Checkbox("Aerial Perspective", &settings.apEnabled);
     ImGui::SetItemTooltip("Applies atmospheric scattering and extinction between the camera and ocean or mesh surfaces.");
-    ImGui::BeginDisabled(!settings.enabled || !settings.aerialPerspective);
+    ImGui::BeginDisabled(!settings.enabled || !settings.apEnabled);
     ImGui::SetNextItemWidth(fontSize * 12.0f);
     changed |= ImGui::SliderFloat("AP Start Distance", &settings.apStartDistance, 0.0f, 10000.0f, "%.1f m", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
     ImGui::SetItemTooltip("Distance from the camera where atmospheric scattering and extinction start. 0 m starts at the camera.");
@@ -491,13 +518,15 @@ void SceneOcean::BuildImGuiDirectionalLight(const char *label, GameLight &light)
         renderWorld->UpdateRenderLightLighting(light.renderLightHandle, light.linearColor, light.intensity);
     }
 
-    bool shadows = BE1::HasFlag(light.flags, RenderLight::Flag::CastShadows);
-    if (ImGui::Checkbox("Cast shadows", &shadows)) {
-        if (shadows) {
-            light.flags |= RenderLight::Flag::CastShadows;
-        } else {
-            light.flags &= ~RenderLight::Flag::CastShadows;
-        }
+    constexpr uint32_t castShadows = static_cast<uint32_t>(RenderLight::Flag::CastShadows);
+    uint32_t flags = static_cast<uint32_t>(light.flags);
+    bool flagsChanged = ImGui::CheckboxFlags("Cast shadows", &flags, castShadows);
+    ImGui::BeginDisabled((flags & castShadows) == 0);
+    flagsChanged |= ImGui::CheckboxFlags("Cast shadows on volumetric fog", &flags, static_cast<uint32_t>(RenderLight::Flag::CastVolumetricShadows));
+    ImGui::EndDisabled();
+
+    if (flagsChanged) {
+        light.flags = static_cast<RenderLight::Flag>(flags);
         renderWorld->UpdateRenderLightFlags(light.renderLightHandle, light.flags);
     }
     ImGui::EndDisabled();

@@ -367,7 +367,7 @@ void RenderBackend::UploadCameraConstants(const ShaderCSMData *csmData, const Sh
     constants->lightCullingTileCountY = currentFrameCamera->lightCulling.tileCountY;
     constants->lightCullingWordsPerTile = currentFrameCamera->lightCulling.wordsPerTile;
     constants->lightCullingDebugMode = frameSettings.lightCullingDebugMode;
-    constants->csmDirectionalLightIndex = csmData ? currentFrameCamera->csmDirectionalLightIndex : ShaderMaxDirectionalLightsPerView;
+    constants->shadowedDirectionalLightIndex = csmData ? currentFrameCamera->shadowedDirectionalLightIndex : ShaderMaxDirectionalLightsPerView;
 
     constants->ssrUpsampledReflectionTextureIndex = currentFrameCamera->ssrUpsampledReflectionTexture ? currentFrameCamera->ssrUpsampledReflectionTexture->GetBindlessIndex(RHI::ViewType::SRV) : 0;
     constants->transparentSSRUpsampledReflectionTextureIndex = currentFrameCamera->transparentSSRUpsampledReflectionTexture ? currentFrameCamera->transparentSSRUpsampledReflectionTexture->GetBindlessIndex(RHI::ViewType::SRV) : 0;
@@ -419,7 +419,7 @@ void RenderBackend::UploadCameraConstants(const ShaderCSMData *csmData, const Sh
 
         float horizonHalfWidth = 0.0f;
         if (frameLight->atmosphereRole != RenderLight::AtmosphereRole::None) {
-            const uint32_t atmosphereLightIndex = frameLight->atmosphereRole == RenderLight::AtmosphereRole::Sun ? AtmosphereSunIndex : AtmosphereMoonIndex;
+            const uint32_t atmosphereLightIndex = frameLight->atmosphereRole == RenderLight::AtmosphereRole::Sun ? AtmosphereLightIndex::Sun : AtmosphereLightIndex::Moon;
 
             // 단위 구에서 원반의 위아래 끝을 잇는 현의 길이의 절반을 halfWidth 로 간주한다. (but, shader 코드에서 나눗셈을 줄이기 위해 여기에 groundRadius 를 곱한다)
             const float sinAngularRadius = currentFrameCamera->atmosphereSky.atmosphereLights[atmosphereLightIndex].sinAngularRadius;
@@ -1058,7 +1058,7 @@ bool RenderBackend::PrepareAtmosphere() {
         }
 
         // sky view LUT 를 생성한다.
-        if (!renderSystem->GetAtmosphereSkyViewLUTGenerator().Generate(*this, frameSky, lightIndex == AtmosphereSunIndex ? msLUT : nullptr, *light.skyViewLUT)) {
+        if (!renderSystem->GetAtmosphereSkyViewLUTGenerator().Generate(*this, frameSky, lightIndex == AtmosphereLightIndex::Sun ? msLUT : nullptr, *light.skyViewLUT)) {
             return false;
         }
     }

@@ -19,10 +19,10 @@
 
 // 행성의 크기와 대기 매질의 광학 특성 설정.
 struct AtmosphereCommonParams {
-    float groundRadius;                 // 지표면 반지름
+    float groundRadius;                 // 행성 반지름
     float topRadius;                    // 대기를 포함한 반지름
     float atmosphereHeightRcp;          // 대기 높이 (두께) 의 역수
-    float topHorizonDistance;           // 대기 경계끝에서 지평선 접점까지의 거리.
+    float topHorizonDistance;           // 대기 최상단에서 지표면의 접점까지의 거리.
 
     float rayleighScaleHeightRcp;       // 1 / Rayleigh scale height.
     float3 rayleighBaseExtinctionCoeff; // 대표 파장별 지표면 (h = 0) 에서의 Rayleigh 기준 소멸 계수
@@ -119,8 +119,11 @@ struct SkyViewParams {
     float outwardAngleScale;            // 카메라 고도에 따른 천정각 0..pi/2 구간의 배율. 대기 바깥에서는 0.
 };
 
-static const uint AtmosphereSunIndex = 0;
-static const uint AtmosphereMoonIndex = 1;
+namespace AtmosphereLightIndex {
+    static const uint Sun = 0;
+    static const uint Moon = 1;
+}
+
 static const uint AtmosphereMaxLights = 2;
 
 // 카메라별 AP 시작 거리와 LUT 조회 정보.
@@ -131,7 +134,7 @@ struct AerialPerspectiveSamplingParams {
     float startDistance;                // 카메라 기준 AP 시작 거리 (월드 단위). 직접 적분 시 가장 가까운 대기 경계까지의 거리 이상.
 };
 
-// AP 적분에 사용하는 광원별 방향과 조도.
+// AP 적분에 사용하는 광원별 방향, 조도 및 산란 설정.
 struct AerialPerspectiveLight {
     float3 direction;                   // 관측점에서 광원을 향하는 월드 공간 단위 방향.
     float rMuS;                         // viewRadius * dot(planetUp, direction).

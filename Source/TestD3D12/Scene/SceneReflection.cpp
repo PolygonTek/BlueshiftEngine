@@ -76,7 +76,7 @@ void SceneReflection::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsW
     planeMaterial = CreateReflectionMaterial("_reflectionPlaneMaterial", BE1::Color3(0.5f), 0.25f, 1.0f);
     const BE1::Vec3 planeSize = planeMesh->GetAABB()[1] - planeMesh->GetAABB()[0];
     RenderObject::Desc planeDesc;
-    planeDesc.flags = RenderObject::Flag::Static | RenderObject::Flag::ReceiveShadows;
+    planeDesc.flags = RenderObject::Flag::Static;
     planeDesc.worldMatrix.SetTRS(BE1::Vec3::origin, BE1::Mat3::identity, BE1::Vec3(30.0f / planeSize.x, 30.0f / planeSize.y, 1.0f));
     planeDesc.meshInstance = planeMesh->GetStaticInstance();
     planeDesc.aabb = planeMesh->GetAABB();
@@ -97,7 +97,7 @@ void SceneReflection::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsW
         objectMaterials[objectIndex] = CreateReflectionMaterial(materialName, colors[objectIndex], 1.0f, 0.0f, twoSided);
 
         RenderObject::Desc desc;
-        desc.flags = RenderObject::Flag::CastShadows | RenderObject::Flag::ReceiveShadows;
+        desc.flags = RenderObject::Flag::CastShadows;
         const float originZ = HoverHeight - mesh->GetAABB()[0].z * ObjectScales[objectIndex].z;
         desc.worldMatrix.SetTRS(BE1::Vec3(0.0f, (objectIndex - (ObjectCount - 1) * 0.5f) * 3.2f, originZ), BE1::Mat3::identity, ObjectScales[objectIndex]);
         desc.meshInstance = mesh->GetStaticInstance();

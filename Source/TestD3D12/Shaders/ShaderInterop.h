@@ -344,7 +344,7 @@ struct CameraConstants {
     uint lightCullingTileCountY;
     uint lightCullingWordsPerTile;
     uint lightCullingDebugMode;
-    uint csmDirectionalLightIndex; // Camera-local slot, or ShaderMaxDirectionalLightsPerView when no CSM is available.
+    uint shadowedDirectionalLightIndex; // Index of the shadowed light in directionalLights, or ShaderMaxDirectionalLightsPerView if none.
 
     uint ssrUpsampledReflectionTextureIndex;
     uint transparentSSRUpsampledReflectionTextureIndex;

@@ -160,7 +160,7 @@ void RenderWorld::UpdateAtmosphereLUTSettings(const AtmosphereLUTSettings &newSe
         skyChanged = (transmittanceChanged && skyAtmosphere.GetDesc().nightSkyTexture) || HasAtmosphereLight(renderLights);
     } else {
         // 다중 산란 LUT 설정만 바뀐 경우에는 이 LUT 를 사용하는 태양이 있을 때만 하늘과 환경광을 갱신한다.
-        skyChanged = skyAtmosphere.GetDesc().sunMultipleScattering && HasAtmosphereLight(renderLights, false);
+        skyChanged = skyAtmosphere.GetDesc().sunMSEnabled && HasAtmosphereLight(renderLights, false);
     }
 
     if (skyChanged) {

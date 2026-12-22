@@ -69,7 +69,8 @@ bool AtmosphereAerialPerspectiveLUTGenerator::Generate(RenderBackend &backend, c
     const float opticalDepthScale = frameSky.apOpticalDepthScale;
     const bool opticalDepthScaleChanged = apLUT.opticalDepthScale != opticalDepthScale;
 
-    if (apLUT.IsReady() && !opticalDepthScaleChanged && apLUT.transmittanceGeneration == transmittanceGeneration && apLUT.msGeneration == msGeneration &&
+    if (apLUT.IsReady() && !opticalDepthScaleChanged &&
+        apLUT.transmittanceGeneration == transmittanceGeneration && apLUT.msGeneration == msGeneration &&
         apLUT.shaderParams.common.miePhaseG == frameSky.atmosphereSettings.miePhaseG && apLUT.MatchesView(frameCamera)) {
         return true;
     }

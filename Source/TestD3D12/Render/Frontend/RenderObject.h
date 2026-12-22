@@ -31,7 +31,6 @@ public:
     enum class Flag : uint8_t {
         None                        = 0,
         CastShadows                 = BIT(0),
-        ReceiveShadows              = BIT(1),
         Static                      = BIT(2),
     };
 

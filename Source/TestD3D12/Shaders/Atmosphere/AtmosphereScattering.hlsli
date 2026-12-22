@@ -39,7 +39,7 @@ float3 ComputeAtmosphereScatteringSource(Texture2D<float4> transmittanceLUT, Tex
     const float sampleLightCosine = clamp((light.rMuS + s * light.nu) / sampleRadius, -1.0f, 1.0f);
     const float3 transmittanceToLight = SampleTransmittanceToTop(transmittanceLUT, linearClamp, params.atmosphere, params.transmittanceLUT, sampleRadius, sampleLightCosine);
 
-    // 입사광의 투과율을 적용한 후 산란을 통해 카메라 방향으로 기여하는 단일 산란 광원 항을 구한다.
+    // 입사광의 투과율을 적용하고 산란을 통해 카메라 방향으로 기여하는 단일 산란 광원 항을 구한다.
     float3 source = transmittanceToLight * (medium.rayleighScattering * light.phaseR + medium.mieScattering * light.phaseM);
     [branch]
     if (light.msEnabled) {

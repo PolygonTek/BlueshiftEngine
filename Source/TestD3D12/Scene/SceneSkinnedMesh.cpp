@@ -336,7 +336,6 @@ void SceneSkinnedMesh::InitGround() {
     }
 
     RenderObject::Desc desc;
-    desc.flags = RenderObject::Flag::ReceiveShadows;
     desc.worldMatrix.SetTRS(BE1::Vec3(characterOffset.x, characterOffset.y, groundHeight), BE1::Angles(0.0f, -90.0f, 0.0f).ToMat3(), BE1::Vec3(1.0f, sizeY / quadSize.y, sizeX / quadSize.z));
     desc.meshInstance = groundMeshInstance;
     desc.aabb = quadAABB;
@@ -581,16 +580,16 @@ void SceneSkinnedMesh::BuildImGuiSkyAtmosphere() {
     };
 
     bool changed = ImGui::Checkbox("Enabled", &settings.enabled);
-    changed |= ImGui::Checkbox("Sun multiple scattering", &settings.sunMultipleScattering);
+    changed |= ImGui::Checkbox("Sun multiple scattering", &settings.sunMSEnabled);
     ImGui::SetItemTooltip("Includes light scattered more than once. Turn off to compare with single scattering.");
     ImGui::SetNextItemWidth(fontSize * 12.0f);
     changed |= ImGui::ColorEdit3("Ground albedo", atmosphere.groundAlbedo.Ptr(), ImGuiColorEditFlags_Float);
     ImGui::SetItemTooltip("Linear RGB reflectance of the planet's Lambertian ground, from 0 to 1. Adds reflected sunlight to atmospheric multiple scattering.");
     changed |= ImGui::Checkbox("Apply to directional light", &settings.applyToDirectionalLight);
     ImGui::SetItemTooltip("Applies atmospheric attenuation to sunlight and moonlight on mesh surfaces, height fog, and local fog volumes.");
-    changed |= ImGui::Checkbox("Aerial Perspective", &settings.aerialPerspective);
+    changed |= ImGui::Checkbox("Aerial Perspective", &settings.apEnabled);
     ImGui::SetItemTooltip("Applies atmospheric scattering and extinction between the camera and mesh surfaces.");
-    ImGui::BeginDisabled(!settings.enabled || !settings.aerialPerspective);
+    ImGui::BeginDisabled(!settings.enabled || !settings.apEnabled);
     ImGui::SetNextItemWidth(fontSize * 12.0f);
     changed |= ImGui::SliderFloat("AP Start Distance", &settings.apStartDistance, 0.0f, 10000.0f, "%.1f m", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
     ImGui::SetItemTooltip("Distance from the camera where atmospheric scattering and extinction start. 0 m starts at the camera.");

@@ -109,7 +109,7 @@ float3 EvaluateDirectLighting(inout ShadowSamplingContext shadowSampling, float 
     float3 directLighting = 0.0f;
     [loop]
     for (uint i = 0; i < cameraConstants.GetDirectionalLightCount(); ++i) {
-        const ShadowVisibility visibility = i == cameraConstants.csmDirectionalLightIndex ? SampleDirectionalShadowVisibility(shadowSampling, worldPos) : 1.0f;
+        const ShadowVisibility visibility = i == cameraConstants.shadowedDirectionalLightIndex ? SampleDirectionalShadowVisibility(shadowSampling, worldPos) : 1.0f;
         directLighting += visibility * EvaluateDirectionalLight(cameraConstants.directionalLights[i], worldPos, shading);
     }
 

@@ -200,13 +200,13 @@ void ScenePlanet::BuildImGui() {
     changed |= ImGui::SliderFloat("Mie phase g", &skyDesc.atmosphere.miePhaseG, 0.0f, 0.95f, "%.3f", flags);
     const bool albedoChanged = ImGui::ColorEdit3("Ground albedo", skyDesc.atmosphere.groundAlbedo.Ptr(), ImGuiColorEditFlags_Float);
     changed |= albedoChanged;
-    changed |= ImGui::Checkbox("Sun multiple scattering", &skyDesc.sunMultipleScattering);
+    changed |= ImGui::Checkbox("Sun multiple scattering", &skyDesc.sunMSEnabled);
     ImGui::BeginDisabled(!showGround);
     changed |= ImGui::Checkbox("Apply to directional light", &skyDesc.applyToDirectionalLight);
     ImGui::SetItemTooltip("Attenuate the sunlight reaching the ground through the atmosphere.");
-    changed |= ImGui::Checkbox("Aerial Perspective", &skyDesc.aerialPerspective);
+    changed |= ImGui::Checkbox("Aerial Perspective", &skyDesc.apEnabled);
     ImGui::SetItemTooltip("Apply scattering and extinction between the camera and the ground mesh. Select the AP mode under Render > Sky Atmosphere.");
-    ImGui::BeginDisabled(!skyDesc.aerialPerspective);
+    ImGui::BeginDisabled(!skyDesc.apEnabled);
     changed |= ImGui::SliderFloat("AP Start Distance", &skyDesc.apStartDistance, 0.0f, 10000.0f, "%.1f m", flags | ImGuiSliderFlags_Logarithmic);
     ImGui::SetItemTooltip("Distance from the camera, including any travel through space before entering the atmosphere.");
     changed |= ImGui::SliderFloat("AP Optical Depth Scale", &skyDesc.apOpticalDepthScale, 0.0f, 3.0f, "%.2f x", flags);

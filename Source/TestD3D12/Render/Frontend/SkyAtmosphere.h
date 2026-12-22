@@ -30,9 +30,10 @@ public:
         bool                                enabled = true;
         AtmosphereSettings                  atmosphere;                         ///< Atmosphere 설정.
         BE1::Vec3                           planetCenter;                       ///< 행성 중심의 월드 위치.
-        bool                                sunMultipleScattering = true;       ///< 태양의 SkyView 에 다중 산란을 포함한다.
+        bool                                sunMSEnabled = true;                ///< SkyView 와 AP 계산에 태양광의 다중 산란을 포함한다.
         bool                                applyToDirectionalLight = true;     ///< surface 와 fog 의 천체 광원에 대기 투과율을 적용한다.
-        bool                                aerialPerspective = true;           ///< 카메라에서 표면까지의 대기 산란과 감쇠를 적용한다.
+
+        bool                                apEnabled = true;                   ///< 카메라에서 표면까지의 대기 산란과 감쇠를 적용한다.
         float                               apStartDistance = 0.0f;             ///< 카메라에서 AP 적분을 시작하는 지점까지의 광선 거리 (m).
         float                               apOpticalDepthScale = 1.0f;         ///< AP 적분에 사용하는 광학적 거리 배율. 0 이면 AP 를 생략한다.
 
