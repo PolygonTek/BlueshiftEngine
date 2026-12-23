@@ -83,6 +83,9 @@ void SceneOcean::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsWorld)
     moonLight.SetEnabled(renderWorld, true);
 
     SkyAtmosphere::Desc skyDesc;
+    skyDesc.extendSkyBelowHorizon = true;
+    skyDesc.horizonExtensionAngle = 20.0f;
+    skyDesc.horizonFadeEndAngle = 60.0f;
     skyDesc.nightSkyTexture = textureManager.GetTexture("EngineTextures/NightSky/starmap_2020_8k.dds", Texture::Flag::HighQuality);
     skyDesc.nightSkyAxis = timeOfDay.GetNightSkyAxis();
     renderWorld->AddSkyAtmosphere(skyDesc);
@@ -398,6 +401,25 @@ void SceneOcean::BuildImGuiSkyAtmosphere() {
     ImGui::SetNextItemWidth(fontSize * 12.0f);
     changed |= ImGui::ColorEdit3("Ground albedo", atmosphere.groundAlbedo.Ptr(), ImGuiColorEditFlags_Float);
     ImGui::SetItemTooltip("Linear RGB reflectance of the planet's Lambertian ground, from 0 to 1. Adds reflected sunlight to atmospheric multiple scattering.");
+
+    changed |= ImGui::Checkbox("Extend sky below horizon", &settings.extendSkyBelowHorizon);
+    ImGui::SetItemTooltip("Mirror the sky below the horizon in the scene and in environment captures.");
+    ImGui::BeginDisabled(!settings.enabled || !settings.extendSkyBelowHorizon);
+    constexpr float minFadeWidth = SkyAtmosphere::Desc::MinHorizonFadeWidth;
+    ImGui::SetNextItemWidth(fontSize * 12.0f);
+    if (ImGui::DragFloat("Sky extension", &settings.horizonExtensionAngle, 0.1f, 0.0f, 90.0f - minFadeWidth, "%.1f deg", ImGuiSliderFlags_AlwaysClamp)) {
+        settings.horizonFadeEndAngle = BE1::Max(settings.horizonFadeEndAngle, settings.horizonExtensionAngle + minFadeWidth);
+        changed = true;
+    }
+    ImGui::SetItemTooltip("Angle below the horizon where the mirrored sky starts fading out.");
+    ImGui::SetNextItemWidth(fontSize * 12.0f);
+    if (ImGui::DragFloat("Fade end", &settings.horizonFadeEndAngle, 0.1f, minFadeWidth, 90.0f, "%.1f deg", ImGuiSliderFlags_AlwaysClamp)) {
+        settings.horizonExtensionAngle = BE1::Min(settings.horizonExtensionAngle, settings.horizonFadeEndAngle - minFadeWidth);
+        changed = true;
+    }
+    ImGui::SetItemTooltip("Angle below the horizon where the original lower hemisphere is fully restored.");
+    ImGui::EndDisabled();
+
     changed |= ImGui::Checkbox("Apply to directional light", &settings.applyToDirectionalLight);
     ImGui::SetItemTooltip("Applies atmospheric attenuation to sunlight and moonlight on ocean and mesh surfaces, height fog, and local fog volumes.");
     changed |= ImGui::Checkbox("Aerial Perspective", &settings.apEnabled);

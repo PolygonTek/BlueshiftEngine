@@ -2271,6 +2271,7 @@ void RenderWorld::SetupFrameAtmosphereSky(RenderFrame *frame, RenderCamera *rend
         const bool allowAsyncPSOBuild = !BE1::HasFlag(frameCamera->flags, RenderCamera::Flag::DisableAsyncPSOBuild);
         frameSky.pso = renderSystem->GetAtmosphereSkyRenderer().GetPipeline(renderDest, allowAsyncPSOBuild);
         frameSky.maxSceneLuminance = renderDest.renderTargetFormats[0] == RHI::Format::R32G32B32A32_FLOAT ? FLT_MAX : 65504.0f;
+        frameSky.skyHorizonFadeSin = skyAtmosphere.horizonFadeSin;
 
         // LUT 생성과 하늘 그리기에 필요한 PSO 가 모두 준비될 때까지 하늘 그리기를 보류한다.
         drawSky = frameSky.pso && AreAtmosphereLUTPipelinesReady(hasAtmosphereLights, needsMS);

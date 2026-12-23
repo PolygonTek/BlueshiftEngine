@@ -104,7 +104,10 @@ bool AtmosphereSkyRenderer::Prepare(RHI::FrameThreadData *frameThreadData, const
     }
 
     SkyRenderParams &params = *reinterpret_cast<SkyRenderParams *>(buffer->mappedPtr);
-    params.atmosphere = transmittanceParams->atmosphere;
+    params.groundRadius = transmittanceParams->atmosphere.groundRadius;
+    params.topRadius = transmittanceParams->atmosphere.topRadius;
+    params.topHorizonDistance = transmittanceParams->atmosphere.topHorizonDistance;
+    params.skyHorizonFadeSin = frameSky.skyHorizonFadeSin;
     params.transmittanceLutSizeRcp = transmittanceParams->lut.sizeRcp;
     params.nightSkyLuminanceScale = frameSky.nightSkyTexture ? frameSky.nightSkyLuminanceScale : 0.0f;
 

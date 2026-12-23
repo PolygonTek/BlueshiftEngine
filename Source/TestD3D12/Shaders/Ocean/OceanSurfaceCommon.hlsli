@@ -198,8 +198,9 @@ OceanSurfaceInput PrepareOceanSurfaceInput(PSInput input, bool isFrontFace) {
     // 직교 투영은 평행한 시선을 사용한다. 원근 투영은 LOD 용으로 구한 거리를 재사용한다.
     const float3 V = cameraConstants.IsOrthogonal() ? -cameraConstants.cameraForward : viewVector / max(viewDistance, 0.0001f);
     float3 normal = geometricNormal * (isFrontFace ? 1.0f : -1.0f);
+    // 시선에 수직인 성분을 유지하고 카메라 반대쪽을 향하는 성분만 뒤집는다.
     if (dot(normal, V) < 0.0f) {
-        normal = -normal;
+        normal = reflect(normal, V);
     }
 
     float specularRoughness = clamp(oceanSurfaceParams.roughness, MinRoughness, 1.0f);

@@ -27,11 +27,17 @@ class SkyAtmosphere {
 
 public:
     struct Desc {
+        static constexpr float              MinHorizonFadeWidth = 0.1f;         ///< 페이드 시작과 끝의 최소 각도 차이 (도).
+
         bool                                enabled = true;
         AtmosphereSettings                  atmosphere;                         ///< Atmosphere 설정.
         BE1::Vec3                           planetCenter;                       ///< 행성 중심의 월드 위치.
         bool                                sunMSEnabled = true;                ///< SkyView 와 AP 계산에 태양광의 다중 산란을 포함한다.
         bool                                applyToDirectionalLight = true;     ///< surface 와 fog 의 천체 광원에 대기 투과율을 적용한다.
+
+        bool                                extendSkyBelowHorizon = false;      ///< 수평선 아래에 같은 방위각의 하늘을 비춘다.
+        float                               horizonExtensionAngle = 2.0f;       ///< 수평선 아래로 하늘만 연장할 각도.
+        float                               horizonFadeEndAngle = 6.0f;         ///< 원래 하반구 휘도로 완전히 돌아갈 각도.
 
         bool                                apEnabled = true;                   ///< 카메라에서 표면까지의 대기 산란과 감쇠를 적용한다.
         float                               apStartDistance = 0.0f;             ///< 카메라에서 AP 적분을 시작하는 지점까지의 광선 거리 (m).
@@ -55,6 +61,7 @@ public:
         bool                                operator==(const Desc &rhs) const;
 
         bool                                HasSameScatteringSettings(const Desc &rhs) const;
+        bool                                HasSameHorizonSettings(const Desc &rhs) const;
         bool                                HasSameAerialPerspectiveSettings(const Desc &rhs) const;
         bool                                HasSameSunDiskSettings(const Desc &rhs) const;
         bool                                HasSameMoonDiskSettings(const Desc &rhs) const;
@@ -88,6 +95,7 @@ private:
     bool                                    Update(const Desc &desc);
 
     Desc                                    desc;
+    float2                                  horizonFadeSin = float2(0.0f, 0.0f);
     DiskParams                              diskParams[AtmosphereMaxLights] = {};
     NightSkyParams                          nightSkyParams;
     uint64_t                                transmittanceRevision = 0;  // 최초 등록 시와 투과율에 영향을 주는 대기 설정 변경 시 갱신된다.

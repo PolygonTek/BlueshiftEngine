@@ -20,6 +20,11 @@ struct OceanMainPSOutput {
 // 환경광 specular cubemap 을 거칠기에 맞는 mip 에서 샘플링하여 수면 반사광을 계산한다.
 float3 SampleOceanReflection(float3 reflectionDir, float roughness) {
     if (cameraConstants.envLightSpecularCubeMapIndex != 0u && cameraConstants.envLightSpecularMipCount > 0u) {
+        // 카메라가 평균 수면 위에 있으면 지면을 향하는 반사 방향을 수평선 위로 대칭 이동한다.
+        if (cameraConstants.cameraOrigin.z > oceanSurfaceParams.surfaceHeight) {
+            reflectionDir.z = abs(reflectionDir.z);
+        }
+
         const TextureCube<float4> specularCubeMap = GetTextureCube(cameraConstants.envLightSpecularCubeMapIndex);
         const float3 cubeMapDirection = mul(cameraConstants.envLightAxis, float4(reflectionDir, 0.0f));
         const float mipLevel = roughness * float(cameraConstants.envLightSpecularMipCount - 1u);

@@ -203,7 +203,12 @@ struct AtmosphereDiskLight {
 
 // 대기 산란광과 천체 원반, 밤하늘을 합성하는 데 필요한 상수.
 struct SkyRenderParams {
-    AtmosphereCommonParams atmosphere;
+    float groundRadius;
+    float topRadius;
+    float topHorizonDistance;
+    float padding0;
+    float2 skyHorizonFadeSin;           // 수평선 아래로 연장한 하늘의 페이드 시작/끝 사인값. (0, 0) 이면 비활성.
+    float2 padding1;
     float2 transmittanceLutSizeRcp;     // 투과율 조회에는 LUT 크기의 역수만 필요하다.
     float nightSkyLuminanceScale;       // 0 이면 밤하늘을 생략한다.
     float outwardAngleScale;
@@ -245,7 +250,7 @@ static_assert(sizeof(AerialPerspectiveLUTParams) == 16, "Aerial perspective LUT 
 static_assert(sizeof(AerialPerspectiveParams) == 256, "Aerial perspective LUT constants must fit one 256-byte allocation");
 static_assert(sizeof(AerialPerspectiveRayMarchingParams) == 224, "Ray marching table stride must match HLSL");
 static_assert(sizeof(AtmosphereDiskLight) == 32, "Sky disk light array stride must match HLSL");
-static_assert(sizeof(SkyRenderParams) == 256, "Sky drawing constants must fit one 256-byte allocation");
+static_assert(sizeof(SkyRenderParams) == 208, "Sky drawing constants must match HLSL and fit one 256-byte allocation");
 #endif
 
 #endif

@@ -422,6 +422,7 @@ enum class AerialPerspectivePath : uint8_t {
 struct FrameAtmosphereSky {
     RHI::PipelineState *            pso = nullptr;
     float                           maxSceneLuminance = 65504.0f;
+    float2                          skyHorizonFadeSin = float2(0.0f, 0.0f);
 
     AtmosphereSettings              atmosphereSettings;
 

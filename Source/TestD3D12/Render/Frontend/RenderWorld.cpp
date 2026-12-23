@@ -202,7 +202,9 @@ bool RenderWorld::UpdateSkyAtmosphere(const SkyAtmosphere::Desc &desc) {
     // 환경광 캡처에는 대기 산란과 밤하늘이 포함된다. 천체 원반은 제외한다.
     const SkyAtmosphere::Desc &previousDesc = skyAtmosphere.GetDesc();
     const bool skyChanged = (previousDesc.enabled || desc.enabled) &&
-        (!previousDesc.HasSameScatteringSettings(desc) || ((previousDesc.nightSkyTexture || desc.nightSkyTexture) && !previousDesc.HasSameNightSkySettings(desc)));
+        (!previousDesc.HasSameScatteringSettings(desc) ||
+         ((previousDesc.extendSkyBelowHorizon || desc.extendSkyBelowHorizon) && !previousDesc.HasSameHorizonSettings(desc)) ||
+         ((previousDesc.nightSkyTexture || desc.nightSkyTexture) && !previousDesc.HasSameNightSkySettings(desc)));
 
     if (!skyAtmosphere.Update(desc)) {
         BE_WARNLOG("RenderWorld::UpdateSkyAtmosphere: invalid descriptor\n");

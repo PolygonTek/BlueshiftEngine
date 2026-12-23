@@ -37,31 +37,31 @@ float3 LimitSkyLuminance(float3 rgb, float scale = 1.0f) {
     return rgb * min(scale, skyRenderParams.maxSceneLuminance / max(peak, FLT_MIN));
 }
 
-// 천구 로컬 단위 방향 dir 에서 대기를 통과한 밤하늘 휘도를 구한다.
-bool SampleNightSkyLuminance(Texture2D<float4> nightSkyTexture, SamplerState nightSkySampler, float3 dir, float3 transmittance, out float3 luminance) {
-    // 지표면 차폐로 분기하기 전에 파노라마 UV 의 미분값을 구한다.
+struct NightSkyCoords {
+    float2 uv;
     float2 uvDx, uvDy;
-    const float2 uv = DirectionToEquirectangularUVGrad(dir, uvDx, uvDy);
+};
 
+// 수평선 연장이나 지표면 차폐로 픽셀마다 분기하기 전에 파노라마 UV 의 미분값을 구한다.
+NightSkyCoords GetNightSkyCoords(float3 viewDir) {
+    NightSkyCoords coords = (NightSkyCoords)0;
     [branch]
-    if (any(transmittance != 0.0f)) {
-        luminance = nightSkyTexture.SampleGrad(nightSkySampler, uv, uvDx, uvDy).rgb * transmittance;
-        return true;
+    if (skyRenderParams.nightSkyLuminanceScale > 0.0f) {
+        const float3 dir = mul((float3x3)skyRenderParams.nightSkyWorldToLocalMatrix, viewDir);
+        coords.uv = DirectionToEquirectangularUVGrad(dir, coords.uvDx, coords.uvDy);
     }
-    luminance = 0.0f;
-    return false;
+    return coords;
 }
 
-[RootSignature(ATMOSPHERE_SKY_ROOT_SIGNATURE)]
-float4 PSMain(float4 position : SV_POSITION) : SV_TARGET {
-    const float2 uv = position.xy * cameraConstants.renderSizeRcp;
-    const float3 viewDir = cameraConstants.GetWorldRayDirection(uv);
-    float mu = clamp(dot(skyRenderParams.planetUp, viewDir), -1.0f, 1.0f);
-    const float3 viewHorizontal = viewDir - mu * skyRenderParams.planetUp;
+float3 EvaluateSkyLuminance(float3 viewDir, float3 viewHorizontal, float mu, NightSkyCoords night, bool drawLightDisks) {
+    AtmosphereCommonParams atmosphere = (AtmosphereCommonParams)0;
+    atmosphere.groundRadius = skyRenderParams.groundRadius;
+    atmosphere.topRadius = skyRenderParams.topRadius;
+    atmosphere.topHorizonDistance = skyRenderParams.topHorizonDistance;
 
     // 시선 방향이 대기 진입점과 교차한다면, r, mu 를 대기 진입점 기준으로 변환한다.
     float r = skyRenderParams.viewRadius;
-    const float topRadius = skyRenderParams.atmosphere.topRadius;
+    const float topRadius = atmosphere.topRadius;
     bool hitsAtmosphere = true;
     if (r > topRadius) {
         const float minDistanceToCenter = r * length(viewHorizontal);
@@ -81,19 +81,19 @@ float4 PSMain(float4 position : SV_POSITION) : SV_TARGET {
     if (drawNightSky) {
         [branch]
         if (hitsAtmosphere) {
-            transmittance = SampleTransmittanceToTop(transmittanceLUT, linearClamp, skyRenderParams.atmosphere, lut, r, mu);
+            transmittance = SampleTransmittanceToTop(transmittanceLUT, linearClamp, atmosphere, lut, r, mu);
         }
 
-        const float3 dir = mul((float3x3)skyRenderParams.nightSkyWorldToLocalMatrix, viewDir);
-        float3 luminance;
-        if (SampleNightSkyLuminance(nightSkyTexture, nightSkySampler, dir, transmittance, luminance)) {
+        [branch]
+        if (any(transmittance != 0.0f)) {
+            const float3 luminance = nightSkyTexture.SampleGrad(nightSkySampler, night.uv, night.uvDx, night.uvDy).rgb * transmittance;
             nightSkyLuminance = LimitSkyLuminance(luminance, skyRenderParams.nightSkyLuminanceScale);
         }
     }
 
     // 하늘에 라이트가 없다면 밤하늘 휘도만 반환한다.
     if (skyRenderParams.lightMask == 0) {
-        return float4(nightSkyLuminance, 1.0f);
+        return nightSkyLuminance;
     }
 
     const bool hitsGround = mu < 0.0f && mu <= skyRenderParams.horizonCosine;
@@ -116,7 +116,7 @@ float4 PSMain(float4 position : SV_POSITION) : SV_TARGET {
         }
 
         [branch]
-        if (disk.illuminanceToLuminanceScale > 0.0f) {
+        if (drawLightDisks && disk.illuminanceToLuminanceScale > 0.0f) {
             // 현재 픽셀에 대한 viewDir 이 천체 원반의 중심과 얼마나 떨어져 있는지를 단위 구 위에서 계산한다.
             const float chord = length(viewDir - disk.direction);
 
@@ -129,7 +129,7 @@ float4 PSMain(float4 position : SV_POSITION) : SV_TARGET {
             // 밤하늘이 없으면 원반이 보이는 픽셀에서만 투과율을 조회한다.
             if (coverage > 0.0f) {
                 if (!drawNightSky && hitsAtmosphere) {
-                    transmittance = SampleTransmittanceToTop(transmittanceLUT, linearClamp, skyRenderParams.atmosphere, lut, r, mu);
+                    transmittance = SampleTransmittanceToTop(transmittanceLUT, linearClamp, atmosphere, lut, r, mu);
                 }
 
                 // 천체의 illuminance 와 viewDir 에서 천체 방향으로 광선이 대기를 통과할 때의 대기 투과율을 곱하여 천체 원반의 색을 계산한다.
@@ -142,5 +142,33 @@ float4 PSMain(float4 position : SV_POSITION) : SV_TARGET {
         }
     }
 
-    return float4(LimitSkyLuminance(color + nightSkyLuminance), 1.0f);
+    return LimitSkyLuminance(color + nightSkyLuminance);
+}
+
+[RootSignature(ATMOSPHERE_SKY_ROOT_SIGNATURE)]
+float4 PSMain(float4 position : SV_POSITION) : SV_TARGET {
+    const float2 uv = position.xy * cameraConstants.renderSizeRcp;
+    const float3 viewDir = cameraConstants.GetWorldRayDirection(uv);
+    const float mu = clamp(dot(skyRenderParams.planetUp, viewDir), -1.0f, 1.0f);
+    const float3 viewHorizontal = viewDir - mu * skyRenderParams.planetUp;
+    const NightSkyCoords night = GetNightSkyCoords(viewDir);
+    const float3 sky = EvaluateSkyLuminance(viewDir, viewHorizontal, mu, night, true);
+
+    const float2 fadeSin = skyRenderParams.skyHorizonFadeSin;
+
+    [branch]
+    if (fadeSin.y > 0.0f) {
+        // viewDir 을 반사하면 수평 성분은 그대로이고 mu 의 부호만 바뀐다.
+        const float3 reflectedDir = reflect(viewDir, skyRenderParams.planetUp);
+        const NightSkyCoords reflectedNight = GetNightSkyCoords(reflectedDir);
+
+        [branch]
+        if (mu < 0.0f && -mu < fadeSin.y) {
+            const float3 mirroredSky = EvaluateSkyLuminance(reflectedDir, viewHorizontal, -mu, reflectedNight, false);
+            const float fade = smoothstep(fadeSin.x, fadeSin.y, -mu);
+            return float4(lerp(mirroredSky, sky, fade), 1.0f);
+        }
+    }
+
+    return float4(sky, 1.0f);
 }

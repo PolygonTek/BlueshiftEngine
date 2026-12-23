@@ -71,11 +71,11 @@ public:
         bool                        wireframe = false;
         float                       roughness = 0.08f;
         float                       fresnelF0 = 0.02f;
-        BE1::Color3                 waterColor = BE1::Color3(0.058f, 0.11f, 0.147f); ///< sRGB water body color
+        BE1::Color3                 waterColor = BE1::Color3(0.12f, 0.23f, 0.31f); ///< sRGB water body color
         bool                        refractionEnabled = true;
         float                       refractionDistance = 2.0f;      ///< 화면 공간 굴절 방향을 추적할 최대 거리 (m)
         float                       absorptionDistance = 20.0f;     ///< 투과율이 waterColor 에 도달하는 물 속 거리 (m)
-        BE1::Color3                 scatterColor = BE1::Color3(0.0f, 0.15f, 0.19f); ///< 파도 마루에서 waterColor 를 기준으로 밝힐 sRGB 산란색
+        BE1::Color3                 scatterColor = BE1::Color3(0.0f, 0.29f, 0.37f); ///< 파도 마루에서 waterColor 를 기준으로 밝힐 sRGB 산란색
         float                       scatterHeight = 12.0f;          ///< 산란색이 최대 강도에 도달하는 기준 수면 위 높이 (m)
         BE1::Color3                 foamColor = BE1::Color3(0.955f, 0.978f, 1.0f); ///< sRGB foam color
         float                       foamDetailMapSize = 16.0f;      ///< foam detail map 이 world-space 에서 한 번 반복되는 크기 (m)

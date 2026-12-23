@@ -31,6 +31,7 @@ bool SkyAtmosphere::Desc::IsValid() const {
 
 bool SkyAtmosphere::Desc::operator==(const Desc &rhs) const {
     return HasSameScatteringSettings(rhs) &&
+        HasSameHorizonSettings(rhs) &&
         HasSameSunDiskSettings(rhs) &&
         HasSameMoonDiskSettings(rhs) &&
         applyToDirectionalLight == rhs.applyToDirectionalLight &&
@@ -41,6 +42,10 @@ bool SkyAtmosphere::Desc::operator==(const Desc &rhs) const {
 bool SkyAtmosphere::Desc::HasSameScatteringSettings(const Desc &rhs) const {
     // 하늘과 환경광에 영향을 주지 않는 직사광 보정과 표면의 AP 설정은 제외한다.
     return enabled == rhs.enabled && atmosphere == rhs.atmosphere && sunMSEnabled == rhs.sunMSEnabled && planetCenter == rhs.planetCenter;
+}
+
+bool SkyAtmosphere::Desc::HasSameHorizonSettings(const Desc &rhs) const {
+    return extendSkyBelowHorizon == rhs.extendSkyBelowHorizon && horizonExtensionAngle == rhs.horizonExtensionAngle && horizonFadeEndAngle == rhs.horizonFadeEndAngle;
 }
 
 bool SkyAtmosphere::Desc::HasSameAerialPerspectiveSettings(const Desc &rhs) const {
@@ -107,13 +112,14 @@ bool SkyAtmosphere::Update(const Desc &src) {
     assert(BE1::Engine::IsInMainThread());
 
     const bool firstUpdate = transmittanceRevision == 0;
+    const bool horizonChanged = !desc.HasSameHorizonSettings(src);
     const bool sunDiskChanged = firstUpdate || !desc.HasSameSunDiskSettings(src);
     const bool moonDiskChanged = firstUpdate || !desc.HasSameMoonDiskSettings(src);
     const bool nightSkyAxisChanged = desc.nightSkyAxis != src.nightSkyAxis;
     const bool nightSkyExposureChanged = firstUpdate || desc.nightSkyExposureEV != src.nightSkyExposureEV;
     const bool nightSkyChanged = desc.nightSkyTexture != src.nightSkyTexture || nightSkyAxisChanged || nightSkyExposureChanged;
 
-    if (!sunDiskChanged && !moonDiskChanged && !nightSkyChanged &&
+    if (!horizonChanged && !sunDiskChanged && !moonDiskChanged && !nightSkyChanged &&
         desc.applyToDirectionalLight == src.applyToDirectionalLight && desc.HasSameAerialPerspectiveSettings(src) &&
         desc.HasSameScatteringSettings(src)) {
         return true;
@@ -121,6 +127,18 @@ bool SkyAtmosphere::Update(const Desc &src) {
 
     if (!src.IsValid()) {
         return false;
+    }
+
+    if (horizonChanged) {
+        if (src.extendSkyBelowHorizon) {
+            // 모든 뷰에서 -dot(planetUp, viewDir) 과 비교할 페이드 경계값을 미리 구한다.
+            constexpr float minWidth = Desc::MinHorizonFadeWidth;
+            const float start = BE1::Clamp(src.horizonExtensionAngle, 0.0f, 90.0f - minWidth);
+            const float end = BE1::Clamp(src.horizonFadeEndAngle, start + minWidth, 90.0f);
+            horizonFadeSin = float2(BE1::Math::Sin(DEG2RAD(start)), BE1::Math::Sin(DEG2RAD(end)));
+        } else {
+            horizonFadeSin = float2(0.0f, 0.0f);
+        }
     }
 
     if (sunDiskChanged) {
