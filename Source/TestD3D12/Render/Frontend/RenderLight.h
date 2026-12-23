@@ -58,7 +58,7 @@ public:
             Transform               = BIT(2),   // origin, axis
             Shape                   = BIT(3),   // type, range, zNear, innerConeAngle, outerConeAngle
             Lighting                = BIT(4),   // linearColor, intensity
-            Shadow                  = BIT(5),   // shadowOffsetUnits, shadowOffsetFactor
+            Shadow                  = BIT(5),   // shadowConstantBias, shadowNormalBias
             AtmosphereRole          = BIT(6)
         };
 
@@ -76,8 +76,8 @@ public:
         float                       outerConeAngle = 45.0f;             ///< Spot half-angle from the forward axis, in degrees
 
         float                       zNear = 0.1f;                       ///< Shadow near distance, capped at half the range; does not clip illumination
-        float                       shadowOffsetUnits = 500.0f;
-        float                       shadowOffsetFactor = 5.0f;
+        float                       shadowConstantBias = 1.0f;          ///< Point/Spot 비교 깊이에 적용할 bias (texel).
+        float                       shadowNormalBias = 5.0f;            ///< 표면 법선을 따라 샘플 위치를 옮길 최대 거리 (texel).
 
         BE1::Color3                 linearColor = BE1::Color3::white;   ///< Linear RGB chromaticity in [0, 1], normalized by luminance; black emits no light
         float                       intensity = 1.0f;                   ///< Finite, nonnegative: Directional normal illuminance in lux; Point/Spot intensity in cd (inside the Spot inner cone)
@@ -136,7 +136,7 @@ private:
     void                            UpdateTransform(const BE1::Vec3 &origin, const BE1::Mat3 &axis);
     void                            UpdateShape(Type type, float range, float zNear, float innerConeAngle, float outerConeAngle);
     void                            UpdateLighting(const BE1::Color3 &linearColor, float intensity);
-    void                            UpdateShadow(float shadowOffsetUnits, float shadowOffsetFactor);
+    void                            UpdateShadow(float shadowConstantBias, float shadowNormalBias);
     void                            UpdateViewMatrix();
     void                            UpdateProjectionAndBounds();
 
@@ -157,7 +157,7 @@ private:
 
     uint64_t                        visibleFrameIndex = 0;
     uint64_t                        lightId = 0;                        ///< light 생성 시 부여되는 고유 ID.
-    uint64_t                        shadowRevision = 0;                 ///< shadow 에 영향을 주는 설정 변경 시 증가. 카메라별 atlas 캐시 무효화에 사용한다.
+    uint64_t                        shadowRevision = 0;                 ///< shadow depth 에 영향을 주는 설정 변경 시 증가. 카메라별 atlas 캐시 무효화에 사용한다.
     int                             index = -1;                         ///< RenderWorld::renderLights 의 인덱스
     uint64_t                        viewCount = uint64_t(-1);           ///< 마지막으로 FrameLight 로 등록된 뷰의 카운터 값. 같은 뷰에서 중복 등록 방지.
 };

@@ -593,10 +593,10 @@ void RenderWorld::UpdateRenderLightLighting(int index, const BE1::Color3 &linear
     }
 }
 
-void RenderWorld::UpdateRenderLightShadow(int index, float shadowOffsetUnits, float shadowOffsetFactor) {
+void RenderWorld::UpdateRenderLightShadow(int index, float shadowConstantBias, float shadowNormalBias) {
     RenderLight *renderLight = GetRenderLightForUpdate(index, "RenderWorld::UpdateRenderLightShadow");
     if (renderLight) {
-        renderLight->UpdateShadow(shadowOffsetUnits, shadowOffsetFactor);
+        renderLight->UpdateShadow(shadowConstantBias, shadowNormalBias);
     }
 }
 

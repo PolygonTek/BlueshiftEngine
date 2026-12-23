@@ -37,7 +37,7 @@ void RenderLight::Update(const RenderLight::Desc &src, Desc::UpdateFlag updateFl
     }
 
     if (BE1::HasFlag(updateFlags, Desc::UpdateFlag::Shadow)) {
-        UpdateShadow(src.shadowOffsetUnits, src.shadowOffsetFactor);
+        UpdateShadow(src.shadowConstantBias, src.shadowNormalBias);
     }
 
     if (BE1::HasFlag(updateFlags, Desc::UpdateFlag::Transform)) {
@@ -131,12 +131,9 @@ void RenderLight::UpdateLighting(const BE1::Color3 &linearColor, float intensity
     intensityRGB = linearColor.ScaledToLuminance(desc.intensity);
 }
 
-void RenderLight::UpdateShadow(float shadowOffsetUnits, float shadowOffsetFactor) {
-    if (desc.shadowOffsetUnits != shadowOffsetUnits || desc.shadowOffsetFactor != shadowOffsetFactor) {
-        ++shadowRevision;
-    }
-    desc.shadowOffsetUnits = shadowOffsetUnits;
-    desc.shadowOffsetFactor = shadowOffsetFactor;
+void RenderLight::UpdateShadow(float shadowConstantBias, float shadowNormalBias) {
+    desc.shadowConstantBias = BE1::Max(shadowConstantBias, 0.0f);
+    desc.shadowNormalBias = BE1::Max(shadowNormalBias, 0.0f);
 }
 
 void RenderLight::UpdateViewMatrix() {

@@ -23,23 +23,36 @@ static void BuildShaderLocalShadow(const FrameLocalShadow &shadow, const FrameLo
     assert(shadow.resolution > 2 * firstView.borderTexels);
     assert(shadow.numShadowViews == 1 || shadow.numShadowViews == 6);
 
+    const float usableResolution = static_cast<float>(shadow.resolution - 2 * firstView.borderTexels);
+
     float filterRadius = settings.shadowMapQuality == 0 ? 0.0f : 1.0f;
     if (settings.shadowMapQuality == 3) {
         constexpr float referenceUsableResolution = static_cast<float>(RenderFrameSettings::ShadowMapReferenceResolution - 2 * RenderFrameSettings::ShadowMapReferenceBorderTexels);
-        const float usableResolution = static_cast<float>(shadow.resolution - 2 * firstView.borderTexels);
         const float filterResolutionScale = usableResolution / referenceUsableResolution;
         filterRadius = settings.shadowMapFilterRadius * filterResolutionScale;
     }
 
-    // 품질 전환 후 아직 depth 를 갱신하지 않은 타일도 저장된 border 안에서 샘플링한다.
     const float maxFilterRadius = BE1::Max(0.0f, static_cast<float>(firstView.borderTexels) - 1.0f);
+    filterRadius = BE1::Clamp(filterRadius, 0.0f, maxFilterRadius);
 
     outShadow.firstShadowView = shadow.firstShadowView;
     outShadow.numShadowViews = shadow.numShadowViews;
-    outShadow.filterRadius = BE1::Clamp(filterRadius, 0.0f, maxFilterRadius);
+    outShadow.filterRadius = filterRadius;
     outShadow.normalizedBorder = static_cast<float>(firstView.borderTexels) / shadow.resolution;
     outShadow.pointOrigin = float3(shadow.pointOrigin);
-    outShadow.pointDepthScaleBias = float2(shadow.pointDepthScaleBias);
+    outShadow.depthScaleBias = float2(shadow.depthScaleBias);
+
+    // 전방 거리 d 에서 한 texel 의 월드 크기는 d * texelScale 이다.
+    const FrameLight &light = *shadow.light;
+    const float tanHalfFov = light.type == RenderLight::Type::Point ? 1.0f : light.spotTanOuterCone; // Point 는 각 면의 반각이 45 도다.
+    const float texelScale = 2.0f * tanHalfFov / usableResolution;
+
+    // PCF 반경이 1 texel 을 넘으면 경사면의 샘플 간 깊이 차이를 보정하도록 constant bias 를 늘린다.
+    const float biasScale = BE1::Max(1.0f, filterRadius);
+
+    // Reverse-Z depth = A + B / d 이므로 constant bias 는 원근 나눗셈 전에 B 에 더한다.
+    outShadow.receiverConstantBias = light.shadowConstantBias * biasScale * texelScale * shadow.depthScaleBias.y;
+    outShadow.receiverNormalBias = light.shadowNormalBias * texelScale;
 }
 
 static void BuildShaderLocalShadowView(const FrameLocalShadowView &view, bool point, float invAtlasSize, ShaderLocalShadowView &outView) {

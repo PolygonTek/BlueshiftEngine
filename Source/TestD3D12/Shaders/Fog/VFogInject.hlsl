@@ -192,7 +192,7 @@ void AccumulateVFogLocalLight(uint packedLightRef, float3 worldPos, float3 wo, f
     const uint requiredShadowFlags = ShaderLightFlag::CastShadows | ShaderLightFlag::CastVolumetricShadows;
     float shadow = 1.0f;
     if (useShadows && shadowIndex != ShaderLocalShadowIndexInvalid && (lightFlags & requiredShadowFlags) == requiredShadowFlags) {
-        shadow = lightType == ShaderLightType::Point ? SamplePointShadowVisibility(shadowIndex, shadowSampling, worldPos) : SampleSpotShadowVisibility(shadowIndex, shadowSampling, worldPos);
+        shadow = lightType == ShaderLightType::Point ? SamplePointShadowVisibility(shadowIndex, shadowSampling, worldPos, -wi) : SampleSpotShadowVisibility(shadowIndex, shadowSampling, worldPos, -wi);
     }
     VFogAccumulateScatteringSource(lightIntensity, shadow * attenuation, dot(wi, wo), media);
 }

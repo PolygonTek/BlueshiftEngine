@@ -133,7 +133,7 @@ public:
     void                        UpdateRenderLightTransform(int index, const BE1::Vec3 &origin, const BE1::Mat3 &axis);
     void                        UpdateRenderLightShape(int index, RenderLight::Type type, float range, float zNear, float innerConeAngle, float outerConeAngle);
     void                        UpdateRenderLightLighting(int index, const BE1::Color3 &linearColor, float intensity);
-    void                        UpdateRenderLightShadow(int index, float shadowOffsetUnits, float shadowOffsetFactor);
+    void                        UpdateRenderLightShadow(int index, float shadowConstantBias, float shadowNormalBias);
     void                        RemoveRenderLight(int index);
 
     const EnvironmentLight *    GetEnvironmentLight() const { return hasEnvironmentLight ? &envLight : nullptr; }

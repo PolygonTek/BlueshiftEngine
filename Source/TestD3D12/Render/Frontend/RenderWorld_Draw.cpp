@@ -1231,7 +1231,7 @@ static bool CalcCSMCascadeProjection(CSMCascade &cascade, const BE1::Mat3 &light
     return true;
 }
 
-static float3x4 BuildWorldToShadowCoordMatrix(const BE1::Mat4 &viewProjMatrix, float constantDepthBiasFraction) {
+static float3x4 BuildWorldToShadowCoordMatrix(const BE1::Mat4 &viewProjMatrix) {
     float3x4 matrix;
     for (int column = 0; column < 4; column++) {
         // D3D texture UV: clip XY [-1, 1] -> [0, 1], Y 는 반전. Depth 는 이미 [0, 1] 이다.
@@ -1239,7 +1239,6 @@ static float3x4 BuildWorldToShadowCoordMatrix(const BE1::Mat4 &viewProjMatrix, f
         matrix.m[1][column] = 0.5f * (-viewProjMatrix[1][column] + viewProjMatrix[3][column]);
         matrix.m[2][column] = viewProjMatrix[2][column];
     }
-    matrix.m[2][3] += constantDepthBiasFraction;
     return matrix;
 }
 
@@ -1298,6 +1297,7 @@ void RenderWorld::SetupFrameCascadedShadow(RenderFrame *frame, const RenderCamer
     }
 
     // 각 cascade 의 receiver 범위로 projection 과 caster 컬링 경계를 함께 정한다.
+    float cascadeConstantBias[RenderFrameSettings::CSMCascadeMaxCount] = {};
     float constantDepthBiasInWorld = 0.0f;
     for (uint32_t cascadeIndex = 0; cascadeIndex < frameCascadedShadow->cascadeCount; cascadeIndex++) {
         // blending 중인 cascade 는 이전 receiver 구간까지 포함하여 map coverage overlap 을 보장한다.
@@ -1316,7 +1316,8 @@ void RenderWorld::SetupFrameCascadedShadow(RenderFrame *frame, const RenderCamer
 
         cascade.depthDSV = renderContext->GetCSMDepthSliceDSV(cascadeIndex);
 
-        float constantDepthBiasFraction;
+        // 표면의 비교 깊이에 더할 bias 는 모든 cascade 에서 같은 월드 거리가 되도록 변환한다.
+        float &constantDepthBiasFraction = cascadeConstantBias[cascadeIndex];
         if (cascadeIndex == 0) {
             constantDepthBiasFraction = frameSettings.csmConstantDepthBiasFraction;
             if (frameSettings.shadowMapQuality == 3) {
@@ -1331,7 +1332,7 @@ void RenderWorld::SetupFrameCascadedShadow(RenderFrame *frame, const RenderCamer
 
         // worldToShadowCoordMatrix * worldPos = shadowCoord (UV.xy, depth.z).
         // near 밖 caster 는 depth clamp 로 처리하므로 caster 수집 후 projection 을 바꾸지 않는다.
-        frameCascadedShadow->shaderData.worldToShadowCoordMatrices[cascadeIndex] = BuildWorldToShadowCoordMatrix(cascade.viewProjMatrix, constantDepthBiasFraction);
+        frameCascadedShadow->shaderData.worldToShadowCoordMatrices[cascadeIndex] = BuildWorldToShadowCoordMatrix(cascade.viewProjMatrix);
     }
 
     // csmFilterRadius 는 reference resolution 기준으로 되어 있으므로 shadow map resolution 에 맞추기 위해 scale 값을 계산한다.
@@ -1353,6 +1354,7 @@ void RenderWorld::SetupFrameCascadedShadow(RenderFrame *frame, const RenderCamer
 
     frameCascadedShadow->shaderData.textureIndex = depthTexture->GetBindlessIndex(RHI::ViewType::SRV, renderContext->GetCSMDepthSRV());
     frameCascadedShadow->shaderData.cascadeFilterRadii = float4(cascadeFilterRadii);
+    frameCascadedShadow->shaderData.cascadeConstantBias = float4(cascadeConstantBias);
 
     const float texelSize = 1.0f / shadowMapResolution;
     frameCascadedShadow->shaderData.texelSize = texelSize;
@@ -1369,7 +1371,7 @@ void RenderWorld::SetupFrameCascadedShadow(RenderFrame *frame, const RenderCamer
         const float jitterY = BE1::Math::Abs(frameCamera->ndcJitter.y / frameCamera->projectionScaleBiasXY.y);
         receiverViewMargin = (jitterX + jitterY) * (cameraDesc.orthogonal ? 1.0f : csmMaxDistance);
     }
-    frameCascadedShadow->PrepareCasterCulling(frameSettings, cascadeFilterRadii, constantDepthBiasInWorld, receiverViewMargin);
+    frameCascadedShadow->PrepareCasterCulling(frameSettings, cascadeFilterRadii, receiverViewMargin);
 
     // RenderObject 를 한 번 순회하여 caster 와 cascade mask 를 수집한다.
     FindDirectionalShadowCasters(frame, renderCamera, frameCascadedShadow);
@@ -1732,8 +1734,8 @@ FrameLight *RenderWorld::RegisterFrameLight(RenderFrame *frame, RenderLight *ren
     frameLight->range = renderLight->desc.range;
     frameLight->intensityRGB = renderLight->intensityRGB;
     frameLight->zNear = renderLight->desc.zNear;
-    frameLight->shadowOffsetUnits = renderLight->desc.shadowOffsetUnits;
-    frameLight->shadowOffsetFactor = renderLight->desc.shadowOffsetFactor;
+    frameLight->shadowConstantBias = renderLight->desc.shadowConstantBias;
+    frameLight->shadowNormalBias = renderLight->desc.shadowNormalBias;
     frameLight->type = renderLight->desc.type;
     frameLight->atmosphereRole = renderLight->desc.atmosphereRole;
     frameLight->flags = renderLight->desc.flags;
@@ -2690,9 +2692,9 @@ void RenderWorld::SetupFrameShadowAtlas(RenderFrame *frame, RenderCamera *render
                 frameShadow->squaredRadius = lightRadius * lightRadius;
 
                 entry->pointOrigin = shadowLight->origin;
-                entry->pointDepthScaleBias = shadowLight->CalcPointShadowProjections(shadowViews);
+                entry->depthScaleBias = shadowLight->CalcPointShadowProjections(shadowViews);
             } else {
-                shadowLight->CalcSpotShadowProjection(shadowViews[0]);
+                entry->depthScaleBias = shadowLight->CalcSpotShadowProjection(shadowViews[0]);
                 entry->spotViewProjMatrix = shadowViews[0].viewProjMatrix;
             }
 
@@ -2704,9 +2706,10 @@ void RenderWorld::SetupFrameShadowAtlas(RenderFrame *frame, RenderCamera *render
         }
 
         // 스킵 프레임도 기존 depth 와 같은 좌표계로 샘플링한다. 컬링용 frustum/평면은 갱신할 때만 필요하다.
+        frameShadow->depthScaleBias = entry->depthScaleBias;
+
         if (shadowLight->type == RenderLight::Type::Point) {
             frameShadow->pointOrigin = entry->pointOrigin;
-            frameShadow->pointDepthScaleBias = entry->pointDepthScaleBias;
         } else if (!frameShadow->updateDepth) {
             shadowViews[0].viewProjMatrix = entry->spotViewProjMatrix;
         }

@@ -32,7 +32,7 @@ float3 EvaluatePointLight(ShaderPointLight pointLight, inout ShadowSamplingConte
     if (!any(lighting > 0.0f)) {
         return lighting;
     }
-    return lighting * SamplePointShadowVisibility(pointLight.shadowIndexAndFlags & ShaderLocalShadowIndexMask, shadowSampling, worldPos);
+    return lighting * SamplePointShadowVisibility(pointLight.shadowIndexAndFlags & ShaderLocalShadowIndexMask, shadowSampling, worldPos, lightDir);
 }
 
 float3 EvaluateSpotLight(ShaderSpotLight spotLight, inout ShadowSamplingContext shadowSampling, float3 worldPos, in ShadingParams shading) {
@@ -60,7 +60,7 @@ float3 EvaluateSpotLight(ShaderSpotLight spotLight, inout ShadowSamplingContext 
     if (!any(lighting > 0.0f)) {
         return lighting;
     }
-    return lighting * SampleSpotShadowVisibility(spotLight.shadowIndexAndFlags & ShaderLocalShadowIndexMask, shadowSampling, worldPos);
+    return lighting * SampleSpotShadowVisibility(spotLight.shadowIndexAndFlags & ShaderLocalShadowIndexMask, shadowSampling, worldPos, lightDir);
 }
 
 float3 EvaluateDirectionalLight(ShaderDirectionalLight directionalLight, float3 worldPos, in ShadingParams shading) {

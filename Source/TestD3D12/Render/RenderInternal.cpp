@@ -16,7 +16,7 @@
 #include "RenderInternal.h"
 #include "RenderUtils.h"
 
-void FrameCascadedShadow::PrepareCasterCulling(const RenderFrameSettings &settings, const float *filterRadii, float constantDepthBiasInWorld, float viewMargin) {
+void FrameCascadedShadow::PrepareCasterCulling(const RenderFrameSettings &settings, const float *filterRadii, float viewMargin) {
     assert(cascadeCount > 0 && cascadeCount <= RenderFrameSettings::CSMCascadeMaxCount);
 
     // 월드 원점을 유지하므로 view plane 의 법선만 광원 축으로 변환하고 offset 은 그대로 둔다.
@@ -54,8 +54,7 @@ void FrameCascadedShadow::PrepareCasterCulling(const RenderFrameSettings &settin
         CascadeOverlap &overlap = overlaps[i];
         overlap.halfWidth = extents[EngineAxis::Left] * usableWidth * innerWidth - sampleMargin;
 
-        // Reverse-Z 샘플링과 같은 constant bias 를 월드 단위로 더해 receiver 깊이 범위를 구한다.
-        const float centerZ = center[EngineAxis::Forward] + constantDepthBiasInWorld;
+        const float centerZ = center[EngineAxis::Forward];
         const float halfDepth = extents[EngineAxis::Forward] * innerWidth - margin;
 
         // 평면식 n·P <= offset 에 Z 경계를 대입하고 샘플링 여유를 반영해 caster 별로 XY 만 검사한다.
@@ -147,7 +146,8 @@ uint8_t FrameCascadedShadow::FilterCasterCascadeMask(const BE1::AABB &casterWorl
 }
 
 // Spot shadow 의 view-projection 행렬과 frustum 컬링 영역을 계산한다.
-void FrameLight::CalcSpotShadowProjection(FrameLocalShadowView &shadowView) const {
+// 전방 거리를 reverse-Z depth 로 변환하는 투영 계수 (depthScale, depthBias) 를 리턴한다.
+BE1::Vec2 FrameLight::CalcSpotShadowProjection(FrameLocalShadowView &shadowView) const {
     assert(type == RenderLight::Type::Spot);
 
     const uint32_t resolution = static_cast<uint32_t>(shadowView.tileRect.w);
@@ -157,8 +157,9 @@ void FrameLight::CalcSpotShadowProjection(FrameLocalShadowView &shadowView) cons
     const float borderScale = static_cast<float>(resolution) / usableResolution;
 
     // Outer cone 을 감싸는 정사각 shadow 투영. Near 는 shadow 정밀도만 제어하며 조명 범위와 독립적이다.
-    const float zFar = range;
-    const float zNear = BE1::Min(BE1::Max(this->zNear, RenderLight::MinLightSize), zFar * 0.5f);
+    const BE1::Vec2 depthRange = GetLocalShadowDepthRange();
+    const float zNear = depthRange.x;
+    const float zFar = depthRange.y;
     const float left = zFar * spotTanOuterCone * borderScale;
     const float up = left;
 
@@ -169,6 +170,8 @@ void FrameLight::CalcSpotShadowProjection(FrameLocalShadowView &shadowView) cons
     shadowView.frustum.ToPlanes(shadowView.frustumPlanes);
 
     // Local shadow 는 카메라 projection policy 와 무관하게 near = 1, far = 0 의 유한 reverse-Z 를 사용한다.
+    const float depthScale = -zNear / (zFar - zNear);
+    const float depthBias = -zFar * depthScale;
 #if 0
     // 아래 직접 계산과 동등한 참조 구현. SetFrustumRH 는 near 평면의 반폭/반높이를 받는다.
     ALIGN_AS32 BE1::Mat4 viewMatrix;
@@ -184,8 +187,6 @@ void FrameLight::CalcSpotShadowProjection(FrameLocalShadowView &shadowView) cons
 #else
     const float xScale = zFar / left;
     const float yScale = zFar / up;
-    const float depthScale = -zNear / (zFar - zNear);
-    const float depthBias = -zFar * depthScale;
     const float distLeft = axis[EngineAxis::Left].Dot(origin);
     const float distUp = axis[EngineAxis::Up].Dot(origin);
     const float distForward = axis[EngineAxis::Forward].Dot(origin);
@@ -196,10 +197,12 @@ void FrameLight::CalcSpotShadowProjection(FrameLocalShadowView &shadowView) cons
     shadowView.viewProjMatrix[2] = BE1::Vec4(axis[EngineAxis::Forward] * depthScale, depthBias - distForward * depthScale);
     shadowView.viewProjMatrix[3] = BE1::Vec4(axis[EngineAxis::Forward], -distForward);
 #endif
+    return BE1::Vec2(depthScale, depthBias);
 }
 
-BE1::Vec2 FrameLight::GetPointShadowDepthRange() const {
-    assert(type == RenderLight::Type::Point);
+BE1::Vec2 FrameLight::GetLocalShadowDepthRange() const {
+    assert(type == RenderLight::Type::Point || type == RenderLight::Type::Spot);
+
     const float zFar = range;
     const float zNear = BE1::Min(BE1::Max(this->zNear, RenderLight::MinLightSize), zFar * 0.5f);
     return BE1::Vec2(zNear, zFar);
@@ -215,7 +218,7 @@ BE1::Vec2 FrameLight::CalcPointShadowProjections(FrameLocalShadowView shadowView
     const uint32_t usableResolution = resolution - 2 * borderTexels;
     const float xyScale = static_cast<float>(usableResolution) / resolution;
 
-    const BE1::Vec2 depthRange = GetPointShadowDepthRange();
+    const BE1::Vec2 depthRange = GetLocalShadowDepthRange();
     const float zNear = depthRange.x;
     const float zFar = depthRange.y;
     const float halfSize = zFar / xyScale;

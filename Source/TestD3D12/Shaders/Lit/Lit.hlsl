@@ -4,7 +4,8 @@
 #include "../TextureStreamingFeedback.hlsli"
 #include "../Lighting/LightCullingCommon.hlsli"
 #include "../Lighting/LightCullingDebug.hlsli"
-#define CSM_RECEIVER_NORMAL_BIAS
+#define USE_SHADOW_RECEIVER_CONSTANT_BIAS
+#define USE_SHADOW_RECEIVER_NORMAL_BIAS
 #include "../Lighting/ForwardLighting.hlsli"
 #include "../PBR/ShadingParams.hlsli"
 
@@ -53,7 +54,7 @@ MainPSOutput PSMain(PSInput input) {
     // Keep the CSM pattern fixed on blended surfaces because they do not write the depth and velocity used by TAA.
     const bool isTransparent = (shaderMaterial.flags & ShaderMaterialFlag::Transparent) != 0u;
     ShadowSamplingContext shadowSampling = InitShadowSamplingContext((uint2)input.position.xy, isTransparent ? 0u : GetShadowNoiseFrameIndex());
-    shadowSampling.csmReceiverNormal = surfaceInput.worldNormal;
+    shadowSampling.receiverNormal = surfaceInput.worldNormal;
 #if DEBUG_CASCADED_SHADOW_MAP == 1 || DEBUG_CASCADED_SHADOW_MAP == 2
     result.color.rgb = SampleDirectionalShadowVisibility(shadowSampling, input.worldPos);
     return result;

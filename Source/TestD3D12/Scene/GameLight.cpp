@@ -42,10 +42,10 @@ bool GameLight::SetEnabled(RenderWorld *renderWorld, bool enabled) {
     desc.innerConeAngle = innerConeAngle;
     desc.outerConeAngle = outerConeAngle;
     desc.zNear = zNear;
+    desc.shadowConstantBias = shadowConstantBias;
+    desc.shadowNormalBias = shadowNormalBias;
     desc.linearColor = linearColor;
     desc.intensity = intensity;
-    desc.shadowOffsetUnits = shadowOffsetUnits;
-    desc.shadowOffsetFactor = shadowOffsetFactor;
 
     renderLightHandle = renderWorld->AddRenderLight(desc);
     return renderLightHandle >= 0;

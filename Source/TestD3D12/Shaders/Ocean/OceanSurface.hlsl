@@ -1,6 +1,7 @@
 #include "OceanInterop.h"
 #include "OceanSurfaceCommon.hlsli"
 #include "../Fog/FogSurface.hlsli"
+#define USE_SHADOW_RECEIVER_CONSTANT_BIAS
 #include "../Lighting/ShadowLibrary.hlsli"
 #include "../Lighting/AtmosphericLight.hlsli"
 #if defined(INDIRECT_LIGHTING) && USE_SSR

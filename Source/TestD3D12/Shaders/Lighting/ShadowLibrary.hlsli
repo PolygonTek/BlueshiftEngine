@@ -24,8 +24,8 @@ struct ShadowSamplingContext {
     uint2 pixelCoord;
     uint3 csmNoiseCoord; // 표면은 (pixelCoord, 0), 안개는 프록셀 XYZ
     uint csmNoiseFrameIndex;
-#ifdef CSM_RECEIVER_NORMAL_BIAS
-    float3 csmReceiverNormal; // geometric world normal.
+#ifdef USE_SHADOW_RECEIVER_NORMAL_BIAS
+    float3 receiverNormal; // geometric world normal.
 #endif
 #if SHADOW_MAP_QUALITY == 3
     float2 rotationCosSin;
@@ -144,9 +144,16 @@ float SampleShadowMap(Texture2D<float> shadowMap, float3 shadowCoord, float2 tex
 }
 #endif
 
-float SampleSpotShadowVisibility(uint shadowIndex, inout ShadowSamplingContext shadowSampling, float3 worldPos) {
+#ifdef USE_SHADOW_RECEIVER_NORMAL_BIAS
+// 표면이 광원을 정면으로 볼 때는 이동하지 않고, 빛이 비스듬히 입사할수록 법선 방향으로 더 멀리 옮긴다.
+float3 CalcLocalShadowNormalOffset(float3 normal, float3 lightDir, float forwardDistance, float normalBias) {
+    const float facing = 1.0f - saturate(dot(normal, lightDir));
+    return normal * (normalBias * forwardDistance * facing);
+}
+#endif
+
+float SampleSpotShadowVisibility(uint shadowIndex, inout ShadowSamplingContext shadowSampling, float3 worldPos, float3 lightDir) {
     const ShaderShadowAtlasData atlas = cameraConstants.shadowAtlas;
-    // Invalid index 와 비활성 atlas 모두 테이블/texture 에 접근하기 전에 걸러낸다.
     [branch]
     if (shadowIndex >= atlas.numShadows) {
         return 1.0f;
@@ -159,16 +166,32 @@ float SampleSpotShadowVisibility(uint shadowIndex, inout ShadowSamplingContext s
     }
 
     const ShaderLocalShadowView view = GetShaderLocalShadowViewTable(frameConstants.shaderLocalShadowViewTableIndex)[atlas.shadowViewTableOffset + shadow.firstShadowView];
-    const float4 projectedPosition = mul(view.worldToShadowCoordMatrix, float4(worldPos, 1.0f));
-    if (projectedPosition.w <= 0.0f) {
+    float4 projectedPosition = mul(view.worldToShadowCoordMatrix, float4(worldPos, 1.0f));
+
+    // Border 는 필터를 위한 caster 영역이다. Bias 적용 전 위치로 조명 영역과 near/far 를 검사한다.
+    const float border = shadow.normalizedBorder * projectedPosition.w;
+    if (projectedPosition.w <= 0.0f || any(projectedPosition.xy < border) || any(projectedPosition.xy > projectedPosition.w - border) ||
+        projectedPosition.z < 0.0f || projectedPosition.z > projectedPosition.w) {
         return 1.0f;
     }
 
-    const float3 shadowCoord = projectedPosition.xyz / projectedPosition.w;
-    // border 는 필터를 위한 caster 영역이다. receiver 는 원래 조명 영역과 reverse-Z depth [0, 1] 안에 있어야 한다.
-    if (any(shadowCoord.xy < shadow.normalizedBorder) || any(shadowCoord.xy > 1.0f - shadow.normalizedBorder) || shadowCoord.z < 0.0f || shadowCoord.z > 1.0f) {
+#ifdef USE_SHADOW_RECEIVER_NORMAL_BIAS
+    const float3 offsetWS = CalcLocalShadowNormalOffset(shadowSampling.receiverNormal, lightDir, projectedPosition.w, shadow.receiverNormalBias);
+    projectedPosition += mul(view.worldToShadowCoordMatrix, float4(offsetWS, 0.0f));
+    if (projectedPosition.w <= 0.0f) {
         return 1.0f;
     }
+#endif
+
+#ifdef USE_SHADOW_RECEIVER_CONSTANT_BIAS
+    projectedPosition.z += shadow.receiverConstantBias;
+#endif
+
+    float3 shadowCoord = projectedPosition.xyz / projectedPosition.w;
+#ifdef USE_SHADOW_RECEIVER_NORMAL_BIAS
+    shadowCoord.xy = clamp(shadowCoord.xy, shadow.normalizedBorder, 1.0f - shadow.normalizedBorder);
+#endif
+    shadowCoord.z = saturate(shadowCoord.z);
 
     const float3 atlasCoord = float3(shadowCoord.xy * view.atlasScaleBias.xy + view.atlasScaleBias.zw, shadowCoord.z);
     Texture2D<float> shadowMap = GetTexture2DFloat(atlas.textureIndex);
@@ -180,7 +203,7 @@ float SampleSpotShadowVisibility(uint shadowIndex, inout ShadowSamplingContext s
 #endif
 }
 
-// 입력은 worldPos - lightOrigin 이다. Normalize 나 광원 회전을 적용하지 않는다.
+// 입력은 법선 오프셋을 적용한 worldPos - lightOrigin 이다. Normalize 나 광원 회전을 적용하지 않는다.
 // 면 경계에서 절댓값이 같으면 X, Y, Z 순서로 선택한다. 광원 원점에서는 유효한 면이 없다.
 uint SelectPointShadowFace(float3 lightToReceiver) {
     const float3 magnitude = abs(lightToReceiver);
@@ -196,15 +219,20 @@ uint SelectPointShadowFace(float3 lightToReceiver) {
     return lightToReceiver.z >= 0.0f ? ShaderPointShadowFace::PositiveZ : ShaderPointShadowFace::NegativeZ;
 }
 
-// CubeMapFaceToViewAxis + reverse-Z 90도 투영 + tile UV 변환과 같은 좌표를 만든다.
+// CubeMapFaceToViewAxis + reverse-Z 90 도 투영 + tile UV 변환과 같은 좌표를 만든다.
 // Atlas 는 최종 Y 반전 blit 없이 기록하므로 Cubemap.hlsli 의 cubemap UV 와 세로 방향이 반대다.
 // facePosition 은 (right, down, forward). Depth 는 radial distance 가 아닌 forward distance 로 비교한다.
 // normalizedBorder = borderTexels / tileResolution.
 // depthScaleBias = (A, B), A = -near / (far - near), B = -far * A.
-// 0 < near < far 인 유한한 원근 투영이며 near 에서 depth 1, far 에서 0 이다.
+// 0 < near < far 인 유한한 원근 투영이며 bias 적용 전 near 에서 depth 1, far 에서 0 이다.
 // 유효 90도 영역은 [border, 1-border] 이며 렌더링 FOV 는 border 만큼 확장한다.
 // 반환값은 (tileU, tileV, depth). 잘못된 면/뒤쪽 점은 depth -1 로 반환하며 near/far 밖 depth 를 clamp 하지 않는다.
-float3 CalcPointShadowFaceCoord(uint faceIndex, float3 lightToReceiver, float normalizedBorder, float2 depthScaleBias) {
+// @param faceIndex 6 개의 shadow map 면 중 샘플링할 면의 인덱스
+// @param lightToReceiver 광원 위치에서 receiver 위치까지의 월드 공간 벡터
+// @param normalizedBorder shadow map 타일의 한쪽 border 크기를 UV 단위로 정규화한 값
+// @param depthScaleBias 선택한 면의 전방 거리 d 를 reverse-Z depth 로 변환하기 위한 원근 투영 계수
+// @param receiverConstantBias receiver 의 비교 깊이에 적용하는 constant bias
+float3 CalcPointShadowFaceCoord(uint faceIndex, float3 lightToReceiver, float normalizedBorder, float2 depthScaleBias, float receiverConstantBias) {
     float3 facePosition;
     switch (faceIndex) {
     case ShaderPointShadowFace::PositiveX:
@@ -234,11 +262,11 @@ float3 CalcPointShadowFaceCoord(uint faceIndex, float3 lightToReceiver, float no
     }
     const float invFaceDistance = rcp(facePosition.z);
     const float2 tileUV = facePosition.xy * ((0.5f - normalizedBorder) * invFaceDistance) + 0.5f;
-    const float depth = depthScaleBias.x + depthScaleBias.y * invFaceDistance;
+    const float depth = depthScaleBias.x + (depthScaleBias.y + receiverConstantBias) * invFaceDistance;
     return float3(tileUV, depth);
 }
 
-float SamplePointShadowVisibility(uint shadowIndex, inout ShadowSamplingContext shadowSampling, float3 worldPos) {
+float SamplePointShadowVisibility(uint shadowIndex, inout ShadowSamplingContext shadowSampling, float3 worldPos, float3 lightDir) {
     const ShaderShadowAtlasData atlas = cameraConstants.shadowAtlas;
     [branch]
     if (shadowIndex >= atlas.numShadows) {
@@ -253,15 +281,32 @@ float SamplePointShadowVisibility(uint shadowIndex, inout ShadowSamplingContext 
     }
 
     // 조명은 현재 광원 위치를 사용하지만, 유지 중인 depth 는 기록 당시의 위치와 투영 계수로 읽는다.
-    const float3 lightToReceiver = worldPos - shadow.pointOrigin;
+    float3 lightToReceiver = worldPos - shadow.pointOrigin;
+
+    // Bias 적용 전 면의 전방 거리로 near/far 를 검사한다. 면 경계에서도 texel 크기는 연속이다.
+    const float3 magnitude = abs(lightToReceiver);
+    const float faceDistance = max(max(magnitude.x, magnitude.y), magnitude.z);
+    const float clipDepth = shadow.depthScaleBias.x * faceDistance + shadow.depthScaleBias.y;
+    if (clipDepth < 0.0f || clipDepth > faceDistance) {
+        return 1.0f;
+    }
+
+#ifdef USE_SHADOW_RECEIVER_NORMAL_BIAS
+    lightToReceiver += CalcLocalShadowNormalOffset(shadowSampling.receiverNormal, lightDir, faceDistance, shadow.receiverNormalBias);
+#endif
     const uint faceIndex = SelectPointShadowFace(lightToReceiver);
     if (faceIndex == ShaderPointShadowFace::Invalid) {
         return 1.0f;
     }
 
-    // 선택한 면의 UV 는 원래 90도 영역인 [border, 1 - border] 안에 들어간다.
-    // 방사 거리가 아닌 면의 전방 거리로 depth 를 비교하며 near/far 밖 receiver 는 제외한다.
-    const float3 shadowCoord = CalcPointShadowFaceCoord(faceIndex, lightToReceiver, shadow.normalizedBorder, shadow.pointDepthScaleBias);
+#ifdef USE_SHADOW_RECEIVER_CONSTANT_BIAS
+    const float receiverConstantBias = shadow.receiverConstantBias;
+#else
+    const float receiverConstantBias = 0.0f;
+#endif
+
+    // 선택한 면의 UV 는 원래 90 도 영역인 [border, 1 - border] 안에 들어간다.
+    const float3 shadowCoord = CalcPointShadowFaceCoord(faceIndex, lightToReceiver, shadow.normalizedBorder, shadow.depthScaleBias, receiverConstantBias);
     if (shadowCoord.z < 0.0f || shadowCoord.z > 1.0f) {
         return 1.0f;
     }
@@ -343,7 +388,7 @@ float CalcShadowMapCoverageMargin(float normalizedBorder, float3 shadowCoord) {
 
 struct ShadowMapCascade {
     uint index;           // 이 cascade 가 사용하는 shadow map 배열의 슬라이스 번호
-    float3 coord;         // XY 는 shadow map UV 좌표, Z 는 비교에 사용할 깊이
+    float3 coord;         // XY 는 shadow map UV 좌표, Z 는 constant bias 적용 전 깊이
     float coverageMargin; // cascade 의 유효 영역을 구성하는 6개 경계면 중 가장 가까운 면까지의 정규화 거리
 };
 
@@ -357,7 +402,7 @@ bool FindShadowMapCascade(ShaderCSMData csm, float3 worldPos, uint firstCascadeI
             continue;
         }
 
-        // Cascade 선택, 블렌딩, 깊이 비교에 모두 CPU 에서 constant bias 를 반영한 Z 를 사용한다.
+        // 표면과 VFog 가 같은 경계를 사용하도록 bias 적용 전 깊이로 cascade 와 blend 영역을 결정한다.
         const float3 candidateCoord = mul(csm.worldToShadowCoordMatrices[candidateIndex], float4(worldPos, 1.0f));
         const float coverageMargin = CalcShadowMapCoverageMargin(csm.normalizedBorder, candidateCoord);
         if (coverageMargin < 0.0f) {
@@ -396,6 +441,10 @@ float GetCSMTransitionNoise(ShadowSamplingContext context) {
 
 // 지정한 cascade 의 shadow map 을 품질 설정에 따라 샘플링해 visibility 를 구한다.
 ShadowVisibility SampleSingleCascade(Texture2DArray<float> shadowMapArray, ShaderCSMData csm, inout ShadowSamplingContext shadowSampling, ShadowMapCascade cascade) {
+#ifdef USE_SHADOW_RECEIVER_CONSTANT_BIAS
+    cascade.coord.z = saturate(cascade.coord.z + csm.cascadeConstantBias[cascade.index]);
+#endif
+
 #if SHADOW_MAP_QUALITY == 3
     const float4 rotMat = GetShadowRotationMatrix(shadowSampling);
     const float shadowFactor = SampleShadowMapArray(shadowMapArray, cascade.coord, cascade.index, csm.texelSize.xx, csm.cascadeFilterRadii[cascade.index], rotMat);
@@ -450,10 +499,10 @@ ShadowVisibility SampleCascadedShadowMap(ShaderCSMData csm, inout ShadowSampling
         }
     }
 
-#ifdef CSM_RECEIVER_NORMAL_BIAS
+#ifdef USE_SHADOW_RECEIVER_NORMAL_BIAS
     [branch]
     if (csm.cascade0NormalBiasWS > 0.0f) {
-        const float3 normal = shadowSampling.csmReceiverNormal;
+        const float3 normal = shadowSampling.receiverNormal;
         const float3 lightDir = cameraConstants.directionalLights[cameraConstants.shadowedDirectionalLightIndex].direction;
         const float facing = 1.0f - saturate(dot(normal, lightDir)); // 광원을 등진 면에서만 오프셋을 줄인다.
 

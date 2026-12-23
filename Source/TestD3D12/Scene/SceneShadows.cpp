@@ -102,8 +102,8 @@ void SceneShadows::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsWorl
     pointLight.flags = RenderLight::Flag::CastShadows | RenderLight::Flag::CastVolumetricShadows | RenderLight::Flag::StaticShadows;
     pointLight.origin.Set(0.217f, -0.181f, 0.017f);
     pointLight.range = 3.0f;
-    pointLight.shadowOffsetUnits = 500.0f;
-    pointLight.shadowOffsetFactor = 5.0f;
+    pointLight.shadowConstantBias = 1.0f;
+    pointLight.shadowNormalBias = 5.0f;
     pointLight.linearColor = BE1::Color3(1.0f, 0.8f, 0.19f);
     pointLight.intensity = 1.0f;
     pointLightEnabled = pointLight.SetEnabled(renderWorld, true);
@@ -117,8 +117,8 @@ void SceneShadows::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsWorl
     spotLight.range = 5.0f;
     spotLight.innerConeAngle = 30.0f;
     spotLight.outerConeAngle = 45.0f;
-    spotLight.shadowOffsetUnits = 500.0f;
-    spotLight.shadowOffsetFactor = 5.0f;
+    spotLight.shadowConstantBias = 1.0f;
+    spotLight.shadowNormalBias = 5.0f;
     spotLight.linearColor = BE1::Color3(0.2f, 0.45f, 1.0f);
     spotLight.intensity = 15.0f;
     spotLightEnabled = spotLight.SetEnabled(renderWorld, true);
@@ -232,12 +232,12 @@ static void BuildLightControls(RenderWorld *renderWorld, GameLight &light, bool 
     }
 
     ImGui::SetNextItemWidth(itemWidth);
-    if (ImGui::DragFloat("Shadow Offset Units", &light.shadowOffsetUnits, 1.0f, 0.0f, 0.0f, "%.0f")) {
+    if (ImGui::DragFloat("Shadow Constant Bias", &light.shadowConstantBias, 0.01f, 0.0f, FLT_MAX, "%.2f texels", ImGuiSliderFlags_AlwaysClamp)) {
         shadowChanged = true;
     }
 
     ImGui::SetNextItemWidth(itemWidth);
-    if (ImGui::DragFloat("Shadow Offset Factor", &light.shadowOffsetFactor, 0.01f, 0.0f, 0.0f, "%.3f")) {
+    if (ImGui::DragFloat("Shadow Normal Bias", &light.shadowNormalBias, 0.01f, 0.0f, FLT_MAX, "%.2f texels", ImGuiSliderFlags_AlwaysClamp)) {
         shadowChanged = true;
     }
 
@@ -254,7 +254,7 @@ static void BuildLightControls(RenderWorld *renderWorld, GameLight &light, bool 
     }
 
     if (shadowChanged) {
-        renderWorld->UpdateRenderLightShadow(light.renderLightHandle, light.shadowOffsetUnits, light.shadowOffsetFactor);
+        renderWorld->UpdateRenderLightShadow(light.renderLightHandle, light.shadowConstantBias, light.shadowNormalBias);
     }
 
     ImGui::EndDisabled();

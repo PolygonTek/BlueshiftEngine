@@ -260,10 +260,6 @@ void RenderPassBuilder::BuildLocalShadowPass(RenderFrame *frame, FrameShadowAtla
     assert(shadowViewIndex < shadowAtlas->numShadowViews);
 
     FrameLocalShadowView &shadowView = shadowAtlas->shadowViews[shadowViewIndex];
-    assert(shadowView.shadowIndex < shadowAtlas->numShadows);
-    const FrameLight *shadowLight = shadowAtlas->shadows[shadowView.shadowIndex].light;
-    assert(shadowLight);
-
     RenderPass *shadowPass = &shadowView.renderPass;
 
     GraphicsPipelineDesc &pipelineDesc = shadowPass->graphicsPipelineDesc;
@@ -276,10 +272,6 @@ void RenderPassBuilder::BuildLocalShadowPass(RenderFrame *frame, FrameShadowAtla
 
     // Local shadow 는 유한한 perspective 투영의 near/far 범위로 depth 를 clip 한다.
     pipelineDesc.depthClipEnabled = true;
-    pipelineDesc.depthBiasOverride = true;
-    // 양수 설정값은 caster 를 광원에서 멀어지게 한다. Reverse-Z 에서는 depth 를 줄인다.
-    pipelineDesc.constantDepthBias = -shadowLight->shadowOffsetUnits;
-    pipelineDesc.slopeScaledDepthBias = -shadowLight->shadowOffsetFactor;
 
     // View 별 caster/submesh 컬링을 마친 목록은 CSM mask 와 무관하게 그대로 사용한다.
     assert(shadowView.shadowSurfs || shadowView.numShadowSurfs == 0);

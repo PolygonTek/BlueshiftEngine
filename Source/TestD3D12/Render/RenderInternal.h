@@ -151,7 +151,7 @@ struct FrameCascadedShadow {
     ShaderCSMData                   shaderData {};                  ///< 메인 조명 패스에서 사용할 샘플링 데이터.
     RHI::Texture *                  depthTexture = nullptr;         ///< RenderContext 소유 shadow texture 에 대한 비소유 참조.
 
-    void                            PrepareCasterCulling(const RenderFrameSettings &settings, const float *filterRadii, float constantDepthBiasInWorld, float viewMargin);
+    void                            PrepareCasterCulling(const RenderFrameSettings &settings, const float *filterRadii, float viewMargin);
 
                                     // 이 caster 를 그릴 cascade 의 비트 마스크를 반환한다.
     uint8_t                         FilterCasterCascadeMask(const BE1::AABB &casterWorldBounds, uint8_t cascadeMask) const;
@@ -169,7 +169,7 @@ struct FrameLocalShadow {
     bool                            hasValidDepth = false;          // 이 프레임에서 depth 를 사용할 수 있는지 여부. 갱신/재사용 결과는 백엔드에서 확정한다.
     bool                            updateDepth = false;            // 이번 프레임에 depth 를 갱신할 지 여부
     BE1::Vec3                       pointOrigin = BE1::Vec3::zero;  // Point depth 기록 당시의 위치. 현재 조명 위치와 별도로 유지한다.
-    BE1::Vec2                       pointDepthScaleBias = BE1::Vec2::zero; // Point depth = X + Y / 면의 전방 거리.
+    BE1::Vec2                       depthScaleBias = BE1::Vec2::zero; // Point/Spot depth = depthScaleBias.x + depthScaleBias.y / d (전방 거리).
     float                           squaredRadius = 0.0f;           // 포인트 라이트의 반경 제곱
     float                           viewPlaneToOriginDistances[6];  // 각 view volume 평면에서 광원까지 거리
     uint32_t                        firstShadowView = 0;            // FrameShadowAtlas::shadowViews 의 첫번째 index
@@ -727,8 +727,8 @@ struct FrameLight {
     float                           viewZMin;                       ///< Minimum positive-forward linear view Z
     float                           viewZMax;                       ///< Maximum positive-forward linear view Z
 
-    float                           shadowOffsetUnits;
-    float                           shadowOffsetFactor;
+    float                           shadowConstantBias;
+    float                           shadowNormalBias;
 
     RenderLight::Type               type;
     RenderLight::AtmosphereRole     atmosphereRole;
@@ -738,8 +738,8 @@ struct FrameLight {
     uint32_t                        shadowRequestedResolution = 0;  ///< 화면 크기로 정한 border 포함 요청 해상도. Point 는 한 면 기준이며 비대상은 0.
 
     int                             GetShadowViewCount() const { return type == RenderLight::Type::Point ? 6 : (type == RenderLight::Type::Spot ? 1 : 0); }
-    void                            CalcSpotShadowProjection(FrameLocalShadowView &shadowView) const;
-    BE1::Vec2                       GetPointShadowDepthRange() const; // X = near, Y = far. Depth 렌더링과 샘플링 계수에 같은 범위를 사용한다.
+    BE1::Vec2                       GetLocalShadowDepthRange() const; // X = near, Y = far. Depth 렌더링과 샘플링 계수에 같은 범위를 사용한다.
+    BE1::Vec2                       CalcSpotShadowProjection(FrameLocalShadowView &shadowView) const; // Spot 의 depth scale/bias 를 반환한다.
     BE1::Vec2                       CalcPointShadowProjections(FrameLocalShadowView shadowViews[6]) const; // 6면이 공유하는 depth scale/bias 를 반환한다.
 };
 

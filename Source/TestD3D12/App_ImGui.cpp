@@ -679,19 +679,11 @@ void App::BuildImGuiShadowAtlasPreview() {
         const FrameLocalShadowView *views = &shadowAtlas->shadowViews[shadow.firstShadowView];
 
         // 현재 라이트 설정 대신 depth 기록 당시의 투영 계수를 사용한다.
-        float depthLinearizeK;
-        if (shadow.numShadowViews == 6) {
-            depthLinearizeK = -shadow.pointDepthScaleBias.x;
-        } else {
-            // Row 2.xyz = forward * depthScale, row 3.xyz = unit forward.
-            const BE1::Mat4 &matrix = views[0].viewProjMatrix;
-            depthLinearizeK = -matrix[2].ToVec3().Dot(matrix[3].ToVec3());
-        }
+        const float depthLinearizeK = -shadow.depthScaleBias.x;
         if (!(depthLinearizeK > 0.0f)) {
             continue;
         }
-        // Near <= far / 2 이므로 k <= 1. 행렬 내적의 반올림 오차만 제한한다.
-        depthLinearizeK = BE1::Min(depthLinearizeK, 1.0f);
+        assert(depthLinearizeK <= 1.0f); // Near <= far / 2
 
         const uint64_t textureID = RHI::renderer->GetImGuiTextureID(
             shadowAtlas->shadowTexture, shadowAtlas->shadowSRV, 0, false, depthLinearizeK);

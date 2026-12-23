@@ -261,7 +261,9 @@ struct ShaderLocalShadow {
     float filterRadius;         // Atlas texel 단위의 PCF 반경. 업로드 시 border 안에 들어가도록 제한한다.
     float normalizedBorder;     // borderTexels / 할당된 타일 해상도. Point 는 모든 면이 같은 해상도/border 를 사용한다.
     float3 pointOrigin;         // Point depth 기록 당시의 광원 위치. 조명 계산의 현재 위치와 별개다.
-    float2 pointDepthScaleBias; // Point 면의 전방 거리 d 로 depth = X + Y / d 를 계산한다.
+    float2 depthScaleBias;      // 전방 거리 d 로 depth = X + Y / d 를 계산한다. Point 는 선택한 면 기준이다.
+    float receiverConstantBias; // 원근 나눗셈 전에 더할 reverse-Z 비교 깊이 오프셋.
+    float receiverNormalBias;   // 전방 거리 d 를 곱하면 표면 법선 방향의 최대 이동 거리 (world units).
 };
 
 // Spot 한 개 또는 Point 한 면의 샘플링 정보. 렌더링용 ShadowViewConstants 와 별도다.
@@ -285,7 +287,7 @@ struct ShaderShadowAtlasData {
 };
 
 #ifdef __cplusplus
-static_assert(sizeof(ShaderLocalShadow) == 36, "ShaderLocalShadow must match the HLSL structured-buffer stride");
+static_assert(sizeof(ShaderLocalShadow) == 44, "ShaderLocalShadow must match the HLSL structured-buffer stride");
 static_assert(sizeof(ShaderLocalShadowView) == 80, "ShaderLocalShadowView must match the HLSL structured-buffer stride");
 static_assert(sizeof(ShaderShadowAtlasData) == 32, "ShaderShadowAtlasData must match the HLSL constant-buffer layout");
 static_assert(offsetof(ShaderShadowAtlasData, shadowTableOffset) == 4, "Shadow table offset must match the HLSL layout");
@@ -295,7 +297,7 @@ static_assert(offsetof(ShaderShadowAtlasData, shadowViewTableOffset) == 8, "Shad
 // CSM 을 샘플링하는 데 필요한 데이터.
 struct ShaderCSMData {
     // world position -> shadow texture coordinate.
-    // XY 는 UV, Z 는 receiver constant bias 를 포함한 비교 깊이.
+    // XY 는 UV, Z 는 receiver bias 적용 전의 reverse-Z 깊이.
     // orthogonal projection 이므로 perspective divide 없이 float3x4 로 표현할 수 있다.
     row_major float3x4 worldToShadowCoordMatrices[ShaderCSMCascadeMaxCount];
 
@@ -310,15 +312,18 @@ struct ShaderCSMData {
     float invBlendWidth;        // normalized inverse blend width.
     float farFadeStart;
     float invFarFadeRange;
+
+    float4 cascadeConstantBias; // 표면 샘플링 직전에 reverse-Z 비교 깊이에 더할 cascade 별 오프셋.
 };
 
 #ifdef __cplusplus
-static_assert(sizeof(ShaderCSMData) == 240, "CSM data must match the HLSL constant-buffer layout");
+static_assert(sizeof(ShaderCSMData) == 256, "CSM data must match the HLSL constant-buffer layout");
 static_assert(offsetof(ShaderCSMData, cascadeFilterRadii) == 192, "CSM filter radii must remain register-aligned");
 static_assert(offsetof(ShaderCSMData, textureIndex) == 208, "CSM texture index must match the HLSL offset");
 static_assert(offsetof(ShaderCSMData, texelSize) == 216, "CSM texel size must share a register with the texture index and cascade count");
 static_assert(offsetof(ShaderCSMData, cascade0NormalBiasWS) == 220, "CSM normal bias must follow texel size");
 static_assert(offsetof(ShaderCSMData, normalizedBorder) == 224, "CSM blend and fade parameters must occupy one register");
+static_assert(offsetof(ShaderCSMData, cascadeConstantBias) == 240, "CSM constant biases must occupy the last register");
 #endif
 
 struct CameraConstants {
@@ -440,10 +445,10 @@ struct CameraConstants {
 #ifdef __cplusplus
 static_assert(ShaderMaxDirectionalLightsPerView <= ShaderCameraDirectionalLightCountMask, "Directional light count must fit camera flags");
 static_assert((ShaderCameraFlag::UseDitheredCSM & (ShaderCameraDirectionalLightCountMask << ShaderCameraDirectionalLightCountShift)) == 0, "Dithered CSM must not overlap the directional light count");
-static_assert(offsetof(CameraConstants, apRayMarchingParamsTableOffset) == 1168, "AP ray marching parameter table offset must match HLSL");
-static_assert(offsetof(CameraConstants, aerialPerspective) == 1232, "Aerial perspective constants must match the HLSL offset");
-static_assert(offsetof(CameraConstants, directionalLights) == 1248, "Directional light constants must match the HLSL offset");
-static_assert(sizeof(CameraConstants) == 1504, "CameraConstants must match the HLSL constant-buffer layout");
+static_assert(offsetof(CameraConstants, apRayMarchingParamsTableOffset) == 1184, "AP ray marching parameter table offset must match HLSL");
+static_assert(offsetof(CameraConstants, aerialPerspective) == 1248, "Aerial perspective constants must match the HLSL offset");
+static_assert(offsetof(CameraConstants, directionalLights) == 1264, "Directional light constants must match the HLSL offset");
+static_assert(sizeof(CameraConstants) == 1520, "CameraConstants must match the HLSL constant-buffer layout");
 #endif
 
 struct SurfaceDrawParams {
