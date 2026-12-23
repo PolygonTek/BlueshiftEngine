@@ -84,6 +84,30 @@ bool SkyAtmosphere::GetView(const BE1::Vec3 &cameraPos, float &outViewRadius, fl
     return true;
 }
 
+void SkyAtmosphere::ComputeAtmosphereCommonParams(const AtmosphereSettings &settings, AtmosphereCommonParams &out) {
+    const float atmosphereHeight = settings.topRadius - settings.groundRadius;
+
+    out.groundRadius = settings.groundRadius;
+    out.topRadius = settings.topRadius;
+    out.atmosphereHeightRcp = 1.0f / atmosphereHeight;
+    out.topHorizonDistance = BE1::Math::Sqrt(atmosphereHeight * (settings.topRadius + settings.groundRadius));
+
+    out.rayleighScaleHeightRcp = 1.0f / settings.rayleighScaleHeight;
+    out.rayleighBaseExtinctionCoeff = float3(settings.rayleighScatteringColor * settings.rayleighScatteringScale);
+
+    // 다중 산란, SkyView, AP 에서 재사용할 Mie 산란 계수와 소멸 계수를 함께 구한다.
+    const BE1::Vec3 mieScattering = settings.mieScatteringColor * settings.mieScatteringScale;
+    const BE1::Vec3 mieAbsorption = settings.mieAbsorptionColor * settings.mieAbsorptionScale;
+
+    out.mieScaleHeightRcp = 1.0f / settings.mieScaleHeight;
+    out.mieBaseScatteringCoeff = float3(mieScattering);
+    out.mieBaseExtinctionCoeff = float3(mieScattering + mieAbsorption);
+
+    out.ozoneLayerCenterHeight = settings.ozoneLayerCenterHeight;
+    out.ozoneBaseAbsorptionCoeff = float3(settings.ozoneAbsorptionColor * settings.ozoneAbsorptionScale);
+    out.ozoneLayerHalfWidthRcp = 1.0f / settings.ozoneLayerHalfWidth;
+}
+
 void SkyAtmosphere::ComputeDiskParams(float angularRadius, float exposureEV, bool drawDisk, DiskParams &out) {
     const double sinAngularRadius = BE1::Math::Sin(static_cast<double>(angularRadius));
     out.sinAngularRadius = static_cast<float>(sinAngularRadius);
@@ -157,7 +181,9 @@ bool SkyAtmosphere::Update(const Desc &src) {
         nightSkyParams.luminanceScale = BE1::Min(BE1::Math::Exp2(src.nightSkyExposureEV), FLT_MAX);
     }
 
+    // 최초 등록 시 또는 투과율 관련 대기 설정이 변경된 경우 공통 대기 셰이더 상수를 갱신한다.
     if (firstUpdate || !desc.atmosphere.HasSameTransmittanceSettings(src.atmosphere)) {
+        ComputeAtmosphereCommonParams(src.atmosphere, atmosphereParams);
         transmittanceRevision = ++transmittanceRevisionCounter;
     }
 

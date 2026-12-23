@@ -965,7 +965,7 @@ void RenderBackend::PrepareAerialPerspective() {
     if (frameSky.apPath == AerialPerspectivePath::RayMarching) {
         apRayMarchingParamsTableOffset = frame->UploadAPRayMarchingParams(*currentFrameCamera);
 
-        const float distanceToAtmosphere = BE1::KmToUnit(frameSky.viewRadius - frameSky.atmosphereSettings.topRadius);
+        const float distanceToAtmosphere = BE1::KmToUnit(frameSky.viewRadius - frameSky.atmosphereParams.topRadius);
         aerialPerspective.startDistance = BE1::Max(frameSky.apStartDistance, distanceToAtmosphere);
         return;
     }
@@ -1014,15 +1014,13 @@ bool RenderBackend::PrepareAtmosphere() {
 
     // 하늘을 그리지 않아도 directional light 에는 대기 투과율을 적용할 수 있다.
     if (frameSky.applyToDirectionalLight) {
-        const TransmittanceParams &params = *transmittanceLUT->GetShaderParams();
-
         lightTransmittance.planetCenter = float3(frameSky.planetCenter);
         lightTransmittance.kmPerUnit = BE1::UnitToKm(1.0f);
-        lightTransmittance.groundRadius = params.atmosphere.groundRadius;
-        lightTransmittance.topRadius = params.atmosphere.topRadius;
-        lightTransmittance.topHorizonDistance = params.atmosphere.topHorizonDistance;
+        lightTransmittance.groundRadius = frameSky.atmosphereParams.groundRadius;
+        lightTransmittance.topRadius = frameSky.atmosphereParams.topRadius;
+        lightTransmittance.topHorizonDistance = frameSky.atmosphereParams.topHorizonDistance;
         lightTransmittance.transmittanceLutTextureIndex = transmittanceLUT->GetTexture()->GetBindlessIndex(RHI::ViewType::SRV);
-        lightTransmittance.transmittanceLutSizeRcp = params.lut.sizeRcp;
+        lightTransmittance.transmittanceLutSizeRcp = transmittanceLUT->GetLUTParams().sizeRcp;
     }
 
     AtmosphereMultipleScatteringLUT *msLUT = frameSky.multipleScatteringLUT.get();

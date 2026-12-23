@@ -49,12 +49,9 @@ float3 GetAtmosphericLightTransmittance(float3 worldPos, float3 lightDir, float 
         horizonDistance = params.topHorizonDistance;
     }
 
-    TransmittanceLUTParams lut = (TransmittanceLUTParams)0;
-    lut.sizeRcp = params.transmittanceLutSizeRcp;
-
     // 원반 중심이 지평선 아래에 있으면 아직 보이는 부분의 투과율을 접선 방향으로 근사한다.
     const float sampleMu = max(mu, -horizonDistance / r);
-    return visibility * SampleUnoccludedTransmittanceToTop(GetTexture2D(params.transmittanceLutTextureIndex), linearClampSampler, atmosphere, lut, r, sampleMu, horizonDistance);
+    return visibility * SampleUnoccludedTransmittanceToTop(GetTexture2D(params.transmittanceLutTextureIndex), linearClampSampler, atmosphere, params.transmittanceLutSizeRcp, r, sampleMu, horizonDistance);
 }
 
 float3 GetDirectionalLightIlluminance(ShaderDirectionalLight light, float3 worldPos) {

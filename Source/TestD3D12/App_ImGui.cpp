@@ -42,6 +42,16 @@ extern BE1::TRangedCVar<int>    app_convolutionBloomAperturePreset;
 #ifdef ENABLE_IMGUI
 static const ImVec4    ImGuiWarningTextColor(1.0f, 1.0f, 0.0f, 1.0f);
 
+const char *App::FitImGuiItemWidth(const char *label) {
+    // ## 뒤의 ID 는 폭 계산에서 제외하고 위젯에는 원래 문자열을 전달한다.
+    const float labelWidth = ImGui::CalcTextSize(label, nullptr, true).x;
+    const float availableWidth = ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemInnerSpacing.x - labelWidth;
+    if (availableWidth < ImGui::CalcItemWidth()) {
+        ImGui::SetNextItemWidth(BE1::Max(1.0f, availableWidth));
+    }
+    return label;
+}
+
 void App::UpdateImGuiStatsPlotHistory() {
     const float stats[ImGuiStatsPlotSeriesCount] = {
         statFrameAverageMsec,
@@ -471,7 +481,7 @@ void App::BuildImGuiSkyAtmosphere() {
     const auto resolution = [](const char *label, const auto &lut, BE1::TRangedCVar<int> &width, BE1::TRangedCVar<int> &height, const auto &sizes) {
         char current[32];
         BE1::Str::snPrintf(current, sizeof(current), "%u x %u", lut.width, lut.height);
-        if (ImGui::BeginCombo(label, current)) {
+        if (ImGui::BeginCombo(FitImGuiItemWidth(label), current)) {
             for (const auto &size : sizes) {
                 char name[32];
                 BE1::Str::snPrintf(name, sizeof(name), "%u x %u", size.width, size.height);
@@ -1291,7 +1301,7 @@ void App::BuildImGuiOverlay() {
                     }
 
                     float gtaoThinOccluderCompensation = r_gtaoThinOccluderCompensation.Get();
-                    if (ImGui::SliderFloat("Thin occluder compensation##GTAO", &gtaoThinOccluderCompensation, r_gtaoThinOccluderCompensation.GetMinValue(), r_gtaoThinOccluderCompensation.GetMaxValue(), "%.2f")) {
+                    if (ImGui::SliderFloat(FitImGuiItemWidth("Thin occluder compensation##GTAO"), &gtaoThinOccluderCompensation, r_gtaoThinOccluderCompensation.GetMinValue(), r_gtaoThinOccluderCompensation.GetMaxValue(), "%.2f")) {
                         r_gtaoThinOccluderCompensation.Set(gtaoThinOccluderCompensation);
                     }
 
@@ -1400,7 +1410,7 @@ void App::BuildImGuiOverlay() {
                         ImGui::SetItemTooltip("r_csmReceiverNormalBias\nMaximum CSM normal offset in shadow texels.");
 
                         float constantBiasFraction = r_csmConstantDepthBiasFraction.Get();
-                        if (ImGui::DragFloat("Constant bias (fraction)##Shadows", &constantBiasFraction, 0.000005f, 0.0f, 0.0f, "%.8f")) {
+                        if (ImGui::DragFloat(FitImGuiItemWidth("Constant bias (fraction)##Shadows"), &constantBiasFraction, 0.000005f, 0.0f, 0.0f, "%.8f")) {
                             r_csmConstantDepthBiasFraction.Set(constantBiasFraction);
                         }
                         ImGui::SetItemTooltip("r_csmConstantDepthBiasFraction\nCSM depth bias relative to cascade 0's depth range.");
@@ -1484,14 +1494,14 @@ void App::BuildImGuiOverlay() {
                         ImGui::SetItemTooltip("r_shadowAtlasMaxViews\nMaximum shadow views per camera. Spot uses 1 view, Point uses 6. 0 disables local shadows. Ctrl+click to enter a value.");
 
                         float projectedSizeScaleSpot = r_shadowMapProjectedSizeScaleSpot.Get();
-                        if (ImGui::SliderFloat("Spot projected size scale##ShadowAtlas", &projectedSizeScaleSpot,
+                        if (ImGui::SliderFloat(FitImGuiItemWidth("Spot projected size scale##ShadowAtlas"), &projectedSizeScaleSpot,
                             r_shadowMapProjectedSizeScaleSpot.GetMinValue(), r_shadowMapProjectedSizeScaleSpot.GetMaxValue(), "%.3f", ImGuiSliderFlags_AlwaysClamp)) {
                             r_shadowMapProjectedSizeScaleSpot.Set(projectedSizeScaleSpot);
                         }
                         ImGui::SetItemTooltip("r_shadowMapProjectedSizeScaleSpot\nScales projected light size when selecting Spot shadow resolution. Higher values request higher resolutions.");
 
                         float projectedSizeScalePoint = r_shadowMapProjectedSizeScalePoint.Get();
-                        if (ImGui::SliderFloat("Point projected size scale##ShadowAtlas", &projectedSizeScalePoint,
+                        if (ImGui::SliderFloat(FitImGuiItemWidth("Point projected size scale##ShadowAtlas"), &projectedSizeScalePoint,
                             r_shadowMapProjectedSizeScalePoint.GetMinValue(), r_shadowMapProjectedSizeScalePoint.GetMaxValue(), "%.3f", ImGuiSliderFlags_AlwaysClamp)) {
                             r_shadowMapProjectedSizeScalePoint.Set(projectedSizeScalePoint);
                         }
@@ -1643,7 +1653,7 @@ void App::BuildImGuiOverlay() {
                 ImGui::SetItemTooltip("Positive view-space end depth for the froxel volume, limited by the camera's far plane. The volume is disabled when this is not beyond the fog near depth.");
 
                 float vfogDepthScale = r_vfogDepthDistributionScale.Get();
-                if (ImGui::SliderFloat("Depth distribution scale", &vfogDepthScale,
+                if (ImGui::SliderFloat(FitImGuiItemWidth("Depth distribution scale"), &vfogDepthScale,
                     r_vfogDepthDistributionScale.GetMinValue(), r_vfogDepthDistributionScale.GetMaxValue(), "%.2f m", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp)) {
                     r_vfogDepthDistributionScale.Set(vfogDepthScale);
                 }
@@ -1664,7 +1674,7 @@ void App::BuildImGuiOverlay() {
                 ImGui::SetItemTooltip("Apply shadow visibility to fog lighting.");
 
                 float vfogLightDistanceBiasScale = r_vfogLightDistanceBiasScale.Get();
-                if (ImGui::SliderFloat("Light distance bias scale", &vfogLightDistanceBiasScale,
+                if (ImGui::SliderFloat(FitImGuiItemWidth("Light distance bias scale"), &vfogLightDistanceBiasScale,
                     r_vfogLightDistanceBiasScale.GetMinValue(), r_vfogLightDistanceBiasScale.GetMaxValue(), "%.2f", ImGuiSliderFlags_AlwaysClamp)) {
                     r_vfogLightDistanceBiasScale.Set(vfogLightDistanceBiasScale);
                 }
@@ -1962,7 +1972,7 @@ void App::BuildImGuiOverlay() {
                         }
 
                         float luminanceAdaptationRate = r_toneMapLuminanceAdaptationRate.Get();
-                        if (ImGui::SliderFloat("Luminance adaptation rate", &luminanceAdaptationRate, r_toneMapLuminanceAdaptationRate.GetMinValue(), r_toneMapLuminanceAdaptationRate.GetMaxValue(), "%.2f")) {
+                        if (ImGui::SliderFloat(FitImGuiItemWidth("Luminance adaptation rate"), &luminanceAdaptationRate, r_toneMapLuminanceAdaptationRate.GetMinValue(), r_toneMapLuminanceAdaptationRate.GetMaxValue(), "%.2f")) {
                             r_toneMapLuminanceAdaptationRate.Set(luminanceAdaptationRate);
                         }
 
@@ -1984,7 +1994,7 @@ void App::BuildImGuiOverlay() {
                         }
 
                         float whiteBalanceTemperature = r_whiteBalanceTemperature.Get();
-                        if (ImGui::SliderFloat("White balance temperature", &whiteBalanceTemperature, r_whiteBalanceTemperature.GetMinValue(), r_whiteBalanceTemperature.GetMaxValue(), "%.0f K")) {
+                        if (ImGui::SliderFloat(FitImGuiItemWidth("White balance temperature"), &whiteBalanceTemperature, r_whiteBalanceTemperature.GetMinValue(), r_whiteBalanceTemperature.GetMaxValue(), "%.0f K")) {
                             r_whiteBalanceTemperature.Set(whiteBalanceTemperature);
                         }
 

@@ -68,8 +68,7 @@ float3 EvaluateSkyLuminance(float3 viewDir, float3 viewHorizontal, float mu, Nig
         hitsAtmosphere = AtmosphereMoveToEntry(topRadius, minDistanceToCenter, r, mu);
     }
 
-    TransmittanceLUTParams lut = (TransmittanceLUTParams)0;
-    lut.sizeRcp = skyRenderParams.transmittanceLutSizeRcp;
+    const float2 sizeRcp = skyRenderParams.transmittanceLutSizeRcp;
 
     const bool drawNightSky = skyRenderParams.nightSkyLuminanceScale > 0.0f;
 
@@ -81,7 +80,7 @@ float3 EvaluateSkyLuminance(float3 viewDir, float3 viewHorizontal, float mu, Nig
     if (drawNightSky) {
         [branch]
         if (hitsAtmosphere) {
-            transmittance = SampleTransmittanceToTop(transmittanceLUT, linearClamp, atmosphere, lut, r, mu);
+            transmittance = SampleTransmittanceToTop(transmittanceLUT, linearClamp, atmosphere, sizeRcp, r, mu);
         }
 
         [branch]
@@ -129,7 +128,7 @@ float3 EvaluateSkyLuminance(float3 viewDir, float3 viewHorizontal, float mu, Nig
             // 밤하늘이 없으면 원반이 보이는 픽셀에서만 투과율을 조회한다.
             if (coverage > 0.0f) {
                 if (!drawNightSky && hitsAtmosphere) {
-                    transmittance = SampleTransmittanceToTop(transmittanceLUT, linearClamp, atmosphere, lut, r, mu);
+                    transmittance = SampleTransmittanceToTop(transmittanceLUT, linearClamp, atmosphere, sizeRcp, r, mu);
                 }
 
                 // 천체의 illuminance 와 viewDir 에서 천체 방향으로 광선이 대기를 통과할 때의 대기 투과율을 곱하여 천체 원반의 색을 계산한다.

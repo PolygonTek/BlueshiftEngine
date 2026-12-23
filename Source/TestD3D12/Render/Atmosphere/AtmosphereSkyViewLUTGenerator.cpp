@@ -53,12 +53,11 @@ bool AtmosphereSkyViewLUTGenerator::Generate(RenderBackend &backend, const Frame
         return false;
     }
 
-    const float3 groundAlbedo(frameSky.atmosphereSettings.groundAlbedo);
     const uint64_t transmittanceGeneration = transmittanceLUT->GetGeneration();
     uint64_t msGeneration = 0;
     const bool useMultipleScattering = msLUT != nullptr;
     if (useMultipleScattering) {
-        if (!msLUT->CanReuse(transmittanceGeneration, groundAlbedo)) {
+        if (!msLUT->CanReuse(transmittanceGeneration, frameSky.groundAlbedo)) {
             skyViewLUT.Invalidate();
             return false;
         }
@@ -69,15 +68,15 @@ bool AtmosphereSkyViewLUTGenerator::Generate(RenderBackend &backend, const Frame
     if (skyViewLUT.IsReady() &&
         skyViewLUT.transmittanceGeneration == transmittanceGeneration &&
         skyViewLUT.msGeneration == msGeneration &&
-        skyViewLUT.shaderParams.miePhaseG == frameSky.atmosphereSettings.miePhaseG &&
-        ShaderTypes::Equal(skyViewLUT.shaderParams.groundAlbedo, groundAlbedo)) {
+        skyViewLUT.shaderParams.miePhaseG == frameSky.miePhaseG &&
+        ShaderTypes::Equal(skyViewLUT.shaderParams.groundAlbedo, frameSky.groundAlbedo)) {
         return true;
     }
 
     skyViewLUT.Invalidate();
 
     RHI::PipelineState *pso = ShaderPipeline::GetReadyPSO(pipeline);
-    if (!skyViewLUT.hasSettings || !skyViewLUT.hasView || !pso || skyViewLUT.viewRadius < frameSky.atmosphereSettings.groundRadius) {
+    if (!skyViewLUT.hasSettings || !skyViewLUT.hasView || !pso || skyViewLUT.viewRadius < frameSky.atmosphereParams.groundRadius) {
         return false;
     }
 
@@ -87,25 +86,23 @@ bool AtmosphereSkyViewLUTGenerator::Generate(RenderBackend &backend, const Frame
 
     if (useMultipleScattering) {
         msLutTexture = msLUT->GetTexture();
-        msLutSizeRcp = msLUT->GetShaderParams()->lut.sizeRcp;
+        msLutSizeRcp = msLUT->GetSizeRcp();
     }
 
     if (!skyViewLUT.EnsureResources()) {
         return false;
     }
 
-    const TransmittanceParams &input = *transmittanceLUT->GetShaderParams();
     SkyViewParams &params = skyViewLUT.shaderParams;
 
     // 이전 반지름과 비교할 수 있도록 공통 대기 상수를 덮어쓰기 전에 뷰를 갱신한다.
-    skyViewLUT.UpdateViewParams(input.atmosphere);
+    skyViewLUT.UpdateViewParams(frameSky.atmosphereParams);
     if (skyViewLUT.transmittanceGeneration != transmittanceGeneration) {
-        params.atmosphere = input.atmosphere;
-        params.mieBaseScatteringCoeff = float3(frameSky.atmosphereSettings.mieBaseScatteringCoeff);
-        params.transmittanceLUT = input.lut;
+        params.atmosphere = frameSky.atmosphereParams;
+        params.transmittanceLutSizeRcp = transmittanceLUT->GetLUTParams().sizeRcp;
     }
-    params.miePhaseG = frameSky.atmosphereSettings.miePhaseG;
-    params.groundAlbedo = groundAlbedo;
+    params.miePhaseG = frameSky.miePhaseG;
+    params.groundAlbedo = frameSky.groundAlbedo;
     params.msLutSizeRcp = msLutSizeRcp;
     params.msEnabled = useMultipleScattering ? 1u : 0u;
 

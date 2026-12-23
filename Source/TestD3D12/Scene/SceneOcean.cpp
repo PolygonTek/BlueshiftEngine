@@ -31,6 +31,12 @@
 #include "imgui/imgui.h"
 #endif
 
+// 태평양 배경 에어로졸의 광학 두께 0.052 × (λ / 500 nm)^(-0.77) 를 680/550/440 nm 에서 구해 B 로 정규화했다.
+// 높이 스케일은 1.2 km 이고 모든 파장에서 단일 산란 알베도가 0.98 이므로 산란과 흡수의 RGB 비율이 같다.
+static constexpr BE1::Vec3 PacificMieColor(0.71519867f, 0.84213029f, 1.0f);
+static constexpr float PacificMieScatteringScale = 0.0468593776f;
+static constexpr float PacificMieAbsorptionScale = 0.00095631383f;
+
 static SharedPtr<Material> CreateOceanLitMaterial(const char *name, const BE1::Color3 &color, float roughness) {
     // A previous render frame may still retain these materials when the scene is reopened.
     SharedPtr<Material> material = materialManager.FindMaterial(name);
@@ -83,6 +89,10 @@ void SceneOcean::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsWorld)
     moonLight.SetEnabled(renderWorld, true);
 
     SkyAtmosphere::Desc skyDesc;
+    skyDesc.atmosphere.mieScatteringColor = PacificMieColor;
+    skyDesc.atmosphere.mieScatteringScale = PacificMieScatteringScale;
+    skyDesc.atmosphere.mieAbsorptionColor = PacificMieColor;
+    skyDesc.atmosphere.mieAbsorptionScale = PacificMieAbsorptionScale;
     skyDesc.extendSkyBelowHorizon = true;
     skyDesc.horizonExtensionAngle = 20.0f;
     skyDesc.horizonFadeEndAngle = 60.0f;
@@ -369,7 +379,6 @@ void SceneOcean::BuildImGuiSkyAtmosphere() {
     }
     ImGui::PushID("SkyAtmosphere");
     const float toDegrees = 180.0f / BE1::Math::Pi;
-    static const AtmosphereSettings defaultAtmosphere;
     SkyAtmosphere::Desc settings = skyAtmosphere->GetDesc();
     AtmosphereSettings &atmosphere = settings.atmosphere;
 
@@ -382,15 +391,6 @@ void SceneOcean::BuildImGuiSkyAtmosphere() {
             value = displayed / displayScale;
         }
         return changed;
-    };
-    const auto strength = [&slider](const char *label, BE1::Vec3 &coefficient, const BE1::Vec3 &base, float maximum, const char *tooltip) {
-        float scale = coefficient.y / base.y;
-        if (!slider(label, scale, 0.0f, maximum, "%.2f x", tooltip)) {
-            return false;
-        }
-        // 항상 기본 RGB 계수에 배율을 적용하여 연속 조작 중 누적 오차나 0 배율 복원 문제를 피한다.
-        coefficient = base * scale;
-        return true;
     };
 
     bool changed = ImGui::Checkbox("Enabled", &settings.enabled);
@@ -447,22 +447,37 @@ void SceneOcean::BuildImGuiSkyAtmosphere() {
         "Adjusts the panorama brightness. +1 EV doubles its luminance.");
     ImGui::EndDisabled();
 
-    changed |= strength("Rayleigh strength", atmosphere.rayleighBaseScatteringCoeff, defaultAtmosphere.rayleighBaseScatteringCoeff, 4.0f,
-        "Scales the default RGB molecular scattering coefficients. 1x restores the Earth reference spectrum.");
-    changed |= strength("Mie strength", atmosphere.mieBaseScatteringCoeff, defaultAtmosphere.mieBaseScatteringCoeff, 10.0f,
-        "Scales the default aerosol scattering coefficients. Higher values increase haze and attenuation.");
+    constexpr auto scaleFlags = ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoRoundToFormat | ImGuiSliderFlags_Logarithmic;
+
+    // 색과 배율을 따로 편집하여 배율을 0 으로 내려도 기존 색을 유지한다.
+    changed |= ImGui::ColorEdit3(App::FitImGuiItemWidth("Rayleigh scattering color"), atmosphere.rayleighScatteringColor.Ptr(), ImGuiColorEditFlags_Float);
+    ImGui::SetItemTooltip("Linear RGB weights for scattering by air molecules.");
+    changed |= ImGui::SliderFloat(App::FitImGuiItemWidth("Rayleigh scattering scale"), &atmosphere.rayleighScatteringScale, 0.0f, 2.0f, "%.7f /km", scaleFlags);
+    ImGui::SetItemTooltip("Molecular scattering at ground level.");
+
+    changed |= ImGui::ColorEdit3("Mie scattering color", atmosphere.mieScatteringColor.Ptr(), ImGuiColorEditFlags_Float);
+    ImGui::SetItemTooltip("Linear RGB weights for light scattered by aerosols.");
+    changed |= ImGui::SliderFloat("Mie scattering scale", &atmosphere.mieScatteringScale, 0.0f, 5.0f, "%.7f /km", scaleFlags);
+    ImGui::SetItemTooltip("Aerosol scattering at ground level. SceneOcean default %.7f /km.", PacificMieScatteringScale);
+
+    changed |= ImGui::ColorEdit3("Mie absorption color", atmosphere.mieAbsorptionColor.Ptr(), ImGuiColorEditFlags_Float);
+    ImGui::SetItemTooltip("Higher values remove more light from the corresponding RGB channels.");
+    changed |= ImGui::SliderFloat("Mie absorption scale", &atmosphere.mieAbsorptionScale, 0.0f, 5.0f, "%.7f /km", scaleFlags);
+    ImGui::SetItemTooltip("Aerosol absorption at ground level. SceneOcean default %.7f /km.", PacificMieAbsorptionScale);
+
+    changed |= ImGui::ColorEdit3("Ozone absorption color", atmosphere.ozoneAbsorptionColor.Ptr(), ImGuiColorEditFlags_Float);
+    ImGui::SetItemTooltip("Linear RGB weights for light absorbed by the ozone layer.");
+    changed |= ImGui::SliderFloat("Ozone absorption scale", &atmosphere.ozoneAbsorptionScale, 0.0f, 0.2f, "%.7f /km", scaleFlags);
+    ImGui::SetItemTooltip("Absorption at the center of the ozone layer. The default settings correspond to 300 DU.");
+
     changed |= slider("Mie phase g", atmosphere.miePhaseG, 0.0f, 0.95f, "%.3f",
         "Higher values concentrate scattering toward each light source.");
-    changed |= strength("Ozone strength", atmosphere.ozoneBaseAbsorptionCoeff, defaultAtmosphere.ozoneBaseAbsorptionCoeff, 3.0f,
-        "Scales ozone absorption. 0 disables ozone; 1x is 300 DU with the default layer profile.");
 
     ImGui::SeparatorText("Advanced atmosphere");
     changed |= slider("Rayleigh scale height", atmosphere.rayleighScaleHeight, 0.1f, 20.0f, "%.2f km",
         "Altitude increase that reduces molecular density to 1/e of its previous value.");
     changed |= slider("Mie scale height", atmosphere.mieScaleHeight, 0.1f, 10.0f, "%.2f km",
         "Altitude increase that reduces aerosol density to 1/e of its previous value.");
-    changed |= slider("Mie albedo", atmosphere.mieSingleScatteringAlbedo, 0.01f, 1.0f, "%.3f",
-        "Scattering / extinction. At fixed Mie strength, lower values add absorption.");
     changed |= slider("Ozone center height", atmosphere.ozoneLayerCenterHeight, 0.0f, 60.0f, "%.2f km",
         "Altitude of maximum ozone density.");
     changed |= slider("Ozone half width", atmosphere.ozoneLayerHalfWidth, 0.1f, 40.0f, "%.2f km",
@@ -529,7 +544,7 @@ void SceneOcean::BuildImGuiDirectionalLight(const char *label, GameLight &light)
         renderWorld->UpdateRenderLightLighting(light.renderLightHandle, light.linearColor, light.intensity);
     }
 
-    if (ImGui::SliderFloat("Fog scattering intensity", &light.fogScatteringIntensity, 0.0f, 4.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp)) {
+    if (ImGui::SliderFloat(App::FitImGuiItemWidth("Fog scattering intensity"), &light.fogScatteringIntensity, 0.0f, 4.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp)) {
         renderWorld->UpdateRenderLightFogScatteringIntensity(light.renderLightHandle, light.fogScatteringIntensity);
     }
     ImGui::SetItemTooltip("Scales this light's direct contribution to fog. 0 disables it, 1 keeps the original brightness.\nSurface lighting and sky brightness stay unchanged.");
@@ -625,7 +640,7 @@ void SceneOcean::BuildImGui() {
                 oceanSettingsChanged = true;
             }
 
-            if (ImGui::SliderFloat("Peak enhancement (gamma)", &simulationSettings.tma.peakEnhancement, 1.0f, 7.0f, "%.2f")) {
+            if (ImGui::SliderFloat(App::FitImGuiItemWidth("Peak enhancement (gamma)"), &simulationSettings.tma.peakEnhancement, 1.0f, 7.0f, "%.2f")) {
                 oceanSettingsChanged = true;
             }
 

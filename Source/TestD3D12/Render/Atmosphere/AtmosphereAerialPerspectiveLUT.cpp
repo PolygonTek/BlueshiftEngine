@@ -93,7 +93,7 @@ void AtmosphereAerialPerspectiveLUT::UpdateViewParams(const FrameCamera &camera)
     shaderParams.rayStepY = float3(up * (-2.0f * invHeight));
 
     const FrameAtmosphereSky &frameSky = camera.atmosphereSky;
-    const float groundRadius = frameSky.atmosphereSettings.groundRadius;
+    const float groundRadius = frameSky.atmosphereParams.groundRadius;
     shaderParams.horizonDistance = BE1::Math::Sqrt((frameSky.viewRadius - groundRadius) * (frameSky.viewRadius + groundRadius));
     shaderParams.lightMask = frameSky.atmosphereLightMask;
 }

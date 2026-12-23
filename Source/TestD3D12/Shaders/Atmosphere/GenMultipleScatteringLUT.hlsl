@@ -22,6 +22,8 @@ struct MultipleScatteringIntegrals {
 // 산란 지점 r 과 태양과의 천정각 mu_s 에서 주변의 한 방향 (direction) 으로 등방성 방향광을 적분한다.
 MultipleScatteringIntegrals IntegrateMultipleScatteringDirection(MultipleScatteringParams params, float r, float mu_s, float3 direction) {
     const AtmosphereCommonParams atmosphere = params.atmosphere;
+    const float2 sizeRcp = params.transmittanceLutSizeRcp;
+
     const float mu = direction.z;
     const float nu = clamp(direction.x * sqrt(max(1.0f - mu_s * mu_s, 0.0f)) + mu * mu_s, -1.0f, 1.0f);
     const float rMuS = r * mu_s;
@@ -40,11 +42,11 @@ MultipleScatteringIntegrals IntegrateMultipleScatteringDirection(MultipleScatter
         for (uint i = 0; i < params.lut.sampleCount; ++i) {
             const float a = (float(i) + 0.5f) * stepLength;
             const float h = AtmosphereAltitudeAlongRay(atmosphere.groundRadius, r, mu, a);
-            const AtmosphereMedium medium = AtmosphereSampleMedium(atmosphere, params.mieBaseScatteringCoeff, h);
+            const AtmosphereMedium medium = AtmosphereSampleMedium(atmosphere, h);
             const AtmosphereSegmentFactors segment = AtmosphereComputeSegmentFactors(medium.extinction, stepLength);
             const float sampleRadius = min(atmosphere.groundRadius + h, atmosphere.topRadius);
             const float sampleSunCosine = clamp((rMuS + a * nu) / sampleRadius, -1.0f, 1.0f);
-            const float3 transmittanceToSun = SampleTransmittanceToTop(transmittanceLUT, linearClamp, atmosphere, params.transmittanceLUT, sampleRadius, sampleSunCosine);
+            const float3 transmittanceToSun = SampleTransmittanceToTop(transmittanceLUT, linearClamp, atmosphere, sizeRcp, sampleRadius, sampleSunCosine);
 
             const float3 weightedScattering = transmittanceToSegment * segment.weight * (medium.rayleighScattering + medium.mieScattering);
             result.single += weightedScattering * transmittanceToSun * INV_FOUR_PI;
@@ -55,7 +57,7 @@ MultipleScatteringIntegrals IntegrateMultipleScatteringDirection(MultipleScatter
 
     // 지표면에 닿는다면, 직접 태양광의 지표 반사만 single 에 더한다.
     if (hitsGround) {
-        result.single += ComputeDirectGroundResponse(transmittanceLUT, linearClamp, atmosphere, params.transmittanceLUT, params.groundAlbedo, transmittanceToSegment, rMuS, D, nu);
+        result.single += ComputeDirectGroundResponse(transmittanceLUT, linearClamp, atmosphere, sizeRcp, params.groundAlbedo, transmittanceToSegment, rMuS, D, nu);
     }
     return result;
 }

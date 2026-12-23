@@ -60,7 +60,7 @@ public:
     bool                            CanReuse(uint64_t inputGeneration, const float3 &groundAlbedo) const;
 
     RHI::Texture *                  GetTexture() const { return IsReady() ? texture : nullptr; }
-    const MultipleScatteringParams *GetShaderParams() const { return IsReady() ? &shaderParams : nullptr; }
+    const float2 &                  GetSizeRcp() const { return sizeRcp; }
     uint64_t                        GetGeneration() const { return generation; }
     uint64_t                        GetTransmittanceGeneration() const { return transmittanceGeneration; }
 
@@ -68,6 +68,7 @@ private:
     bool                            EnsureResources();
 
     LUTSettings                     lutSettings;
+    float2                          sizeRcp = {}; // SkyView 와 AP 에서 다중 산란 LUT 를 조회할 때 사용한다.
     MultipleScatteringParams        shaderParams = {};
     RHI::Texture *                  texture = nullptr;
 

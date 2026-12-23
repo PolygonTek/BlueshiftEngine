@@ -15,6 +15,7 @@
 #pragma once
 
 #include "Math/Matrix3.h"
+#include "Shaders/Atmosphere/AtmosphereInterop.h"
 #include "Render/Atmosphere/AtmosphereSettings.h"
 #include "Render/Atmosphere/AtmosphereTransmittanceLUT.h"
 #include "Render/Atmosphere/AtmosphereMultipleScatteringLUT.h"
@@ -70,6 +71,7 @@ public:
 
     const Desc &                            GetDesc() const { return desc; }
 
+    const AtmosphereCommonParams &          GetAtmosphereParams() const { return atmosphereParams; }
     uint64_t                                GetTransmittanceRevision() const { return transmittanceRevision; }
 
     const SharedPtr<AtmosphereTransmittanceLUT> &GetTransmittanceLUT() const { return transmittanceLUT; }
@@ -90,11 +92,13 @@ private:
         float                               luminanceScale = 1.0f;
     };
 
+    static void                             ComputeAtmosphereCommonParams(const AtmosphereSettings &atmosphere, AtmosphereCommonParams &out);
     static void                             ComputeDiskParams(float angularRadius, float exposureEV, bool drawDisk, DiskParams &out);
 
     bool                                    Update(const Desc &desc);
 
     Desc                                    desc;
+    AtmosphereCommonParams                  atmosphereParams = {};
     float2                                  horizonFadeSin = float2(0.0f, 0.0f);
     DiskParams                              diskParams[AtmosphereMaxLights] = {};
     NightSkyParams                          nightSkyParams;

@@ -37,18 +37,15 @@ private:
     void                        SetGroundMeshEnabled(bool enabled);
     BE1::Mat3x4                 GetGroundTransform() const;
     void                        UpdateGroundAlbedo();
-    void                        UpdateAtmosphereProfile();
+    SkyAtmosphere::Desc         GetScaledSkyDesc() const;
     void                        UpdateSunDirection();
 
     RenderWorld *               renderWorld = nullptr;
     SharedPtr<MeshInstance>     groundMesh;
     SharedPtr<Material>         groundMaterial;
     int                         groundHandle = -1;
-    SkyAtmosphere::Desc         skyDesc;
+    SkyAtmosphere::Desc         skyDesc;                             // 대기 높이와 계수는 지구 기준으로 편집한다.
     float                       atmosphereThicknessPercent = 10.0f;   // 행성 반지름 대비 대기 두께 (%)
-    float                       rayleighStrength = 1.0f;
-    float                       mieStrength = 1.0f;
-    float                       ozoneStrength = 1.0f;
 
     GameLight                   sunLight;
     float                       sunAzimuth = 120.0f;

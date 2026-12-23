@@ -33,7 +33,6 @@
 #include "Frontend/RenderLight.h"
 #include "Frontend/LocalFogVolume.h"
 #include "RenderFrameSettings.h"
-#include "Atmosphere/AtmosphereSettings.h"
 #include "Atmosphere/AtmosphereSkyViewLUT.h"
 #include "Atmosphere/AtmosphereAerialPerspectiveLUT.h"
 #include "Atmosphere/AtmosphereTransmittanceLUT.h"
@@ -424,7 +423,9 @@ struct FrameAtmosphereSky {
     float                           maxSceneLuminance = 65504.0f;
     float2                          skyHorizonFadeSin = float2(0.0f, 0.0f);
 
-    AtmosphereSettings              atmosphereSettings;
+    AtmosphereCommonParams          atmosphereParams = {};
+    float3                          groundAlbedo = {};
+    float                           miePhaseG = 0.0f;
 
     BE1::Vec3                       planetCenter = BE1::Vec3::zero; // 행성의 중심 위치.
     float3                          planetUp = float3(0.0f, 0.0f, 0.0f); // 관측 위치의 행성 바깥쪽 월드 공간 단위 방향.

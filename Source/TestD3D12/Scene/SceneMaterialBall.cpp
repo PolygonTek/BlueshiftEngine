@@ -149,7 +149,7 @@ static void DrawMaterialProperties(Material *material) {
             const BE1::Array<BE1::Str> &enumValues = propertyDesc.GetEnum();
             if (enumValues.Count() > 0) {
                 const char *previewValue = value >= 0 && value < enumValues.Count() ? enumValues[value].c_str() : "";
-                if (ImGui::BeginCombo(propertyDesc.GetLabel(), previewValue)) {
+                if (ImGui::BeginCombo(App::FitImGuiItemWidth(propertyDesc.GetLabel()), previewValue)) {
                     for (int enumIndex = 0; enumIndex < enumValues.Count(); ++enumIndex) {
                         const bool selected = value == enumIndex;
                         if (ImGui::Selectable(enumValues[enumIndex].c_str(), selected)) {
@@ -162,10 +162,10 @@ static void DrawMaterialProperties(Material *material) {
                     ImGui::EndCombo();
                 }
             } else if (propertyDesc.IsRanged()) {
-                if (ImGui::SliderInt(propertyDesc.GetLabel(), &value, static_cast<int>(propertyDesc.GetMinValue()), static_cast<int>(propertyDesc.GetMaxValue()))) {
+                if (ImGui::SliderInt(App::FitImGuiItemWidth(propertyDesc.GetLabel()), &value, static_cast<int>(propertyDesc.GetMinValue()), static_cast<int>(propertyDesc.GetMaxValue()))) {
                     material->SetPropertyValue(propertyIndex, value);
                 }
-            } else if (ImGui::InputInt(propertyDesc.GetLabel(), &value)) {
+            } else if (ImGui::InputInt(App::FitImGuiItemWidth(propertyDesc.GetLabel()), &value)) {
                 material->SetPropertyValue(propertyIndex, value);
             }
             break;
@@ -173,8 +173,8 @@ static void DrawMaterialProperties(Material *material) {
         case BE1::Variant::Type::Float: {
             float value = propertyValue->As<float>();
             const bool changed = propertyDesc.IsRanged()
-                ? ImGui::SliderFloat(propertyDesc.GetLabel(), &value, propertyDesc.GetMinValue(), propertyDesc.GetMaxValue(), "%.3f")
-                : ImGui::InputFloat(propertyDesc.GetLabel(), &value);
+                ? ImGui::SliderFloat(App::FitImGuiItemWidth(propertyDesc.GetLabel()), &value, propertyDesc.GetMinValue(), propertyDesc.GetMaxValue(), "%.3f")
+                : ImGui::InputFloat(App::FitImGuiItemWidth(propertyDesc.GetLabel()), &value);
             if (changed) {
                 material->SetPropertyValue(propertyIndex, value);
             }
@@ -182,14 +182,14 @@ static void DrawMaterialProperties(Material *material) {
         }
         case BE1::Variant::Type::Color3: {
             BE1::Color3 color = propertyValue->As<BE1::Color3>();
-            if (ImGui::ColorEdit3(propertyDesc.GetLabel(), color.Ptr(), ImGuiColorEditFlags_Float)) {
+            if (ImGui::ColorEdit3(App::FitImGuiItemWidth(propertyDesc.GetLabel()), color.Ptr(), ImGuiColorEditFlags_Float)) {
                 material->SetPropertyValue(propertyIndex, color);
             }
             break;
         }
         case BE1::Variant::Type::Color4: {
             BE1::Color4 color = propertyValue->As<BE1::Color4>();
-            if (ImGui::ColorEdit4(propertyDesc.GetLabel(), color.Ptr(), ImGuiColorEditFlags_Float)) {
+            if (ImGui::ColorEdit4(App::FitImGuiItemWidth(propertyDesc.GetLabel()), color.Ptr(), ImGuiColorEditFlags_Float)) {
                 material->SetPropertyValue(propertyIndex, color);
             }
             break;
@@ -201,7 +201,7 @@ static void DrawMaterialProperties(Material *material) {
                 texturePath = "<none>";
             }
 
-            ImGui::InputText(propertyDesc.GetLabel(), &texturePath[0], texturePath.Length() + 1,
+            ImGui::InputText(App::FitImGuiItemWidth(propertyDesc.GetLabel()), &texturePath[0], texturePath.Length() + 1,
                 ImGuiInputTextFlags_ReadOnly | ImGuiInputTextFlags_ElideLeft);
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) {
                 ImGui::SetTooltip("%s", texturePath.c_str());

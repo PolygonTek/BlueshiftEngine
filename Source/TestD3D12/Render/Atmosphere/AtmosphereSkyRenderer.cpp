@@ -64,12 +64,10 @@ bool AtmosphereSkyRenderer::Prepare(RHI::FrameThreadData *frameThreadData, const
         return false;
     }
 
-    const TransmittanceParams *transmittanceParams = transmittanceLUT.GetShaderParams();
-    if (!transmittanceParams) {
+    draw.transmittanceLutTexture = transmittanceLUT.GetTexture();
+    if (!draw.transmittanceLutTexture) {
         return false;
     }
-
-    draw.transmittanceLutTexture = transmittanceLUT.GetTexture();
 
     const SkyViewParams *skyViewParams = nullptr;
     uint32_t lightMask = 0;
@@ -104,11 +102,11 @@ bool AtmosphereSkyRenderer::Prepare(RHI::FrameThreadData *frameThreadData, const
     }
 
     SkyRenderParams &params = *reinterpret_cast<SkyRenderParams *>(buffer->mappedPtr);
-    params.groundRadius = transmittanceParams->atmosphere.groundRadius;
-    params.topRadius = transmittanceParams->atmosphere.topRadius;
-    params.topHorizonDistance = transmittanceParams->atmosphere.topHorizonDistance;
+    params.groundRadius = frameSky.atmosphereParams.groundRadius;
+    params.topRadius = frameSky.atmosphereParams.topRadius;
+    params.topHorizonDistance = frameSky.atmosphereParams.topHorizonDistance;
     params.skyHorizonFadeSin = frameSky.skyHorizonFadeSin;
-    params.transmittanceLutSizeRcp = transmittanceParams->lut.sizeRcp;
+    params.transmittanceLutSizeRcp = transmittanceLUT.GetLUTParams().sizeRcp;
     params.nightSkyLuminanceScale = frameSky.nightSkyTexture ? frameSky.nightSkyLuminanceScale : 0.0f;
 
     if (skyViewParams) {

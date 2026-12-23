@@ -16,13 +16,13 @@ struct AtmosphereMedium {
 };
 
 // height 높이에서의 산란 계수 (Rayleigh, Mie) 와 소멸 계수 (Rayleigh + Mie + Ozone) 를 구한다.
-AtmosphereMedium AtmosphereSampleMedium(AtmosphereCommonParams atmosphere, float3 mieBaseScatteringCoeff, float height) {
+AtmosphereMedium AtmosphereSampleMedium(AtmosphereCommonParams atmosphere, float height) {
     const float2 density = exp(-height * float2(atmosphere.rayleighScaleHeightRcp, atmosphere.mieScaleHeightRcp));
     const float ozoneDensity = AtmosphereOzoneDensity(atmosphere, height);
 
     AtmosphereMedium medium;
     medium.rayleighScattering = atmosphere.rayleighBaseExtinctionCoeff * density.x;
-    medium.mieScattering = mieBaseScatteringCoeff * density.y;
+    medium.mieScattering = atmosphere.mieBaseScatteringCoeff * density.y;
     medium.extinction = medium.rayleighScattering + atmosphere.mieBaseExtinctionCoeff * density.y + atmosphere.ozoneBaseAbsorptionCoeff * ozoneDensity;
     return medium;
 }

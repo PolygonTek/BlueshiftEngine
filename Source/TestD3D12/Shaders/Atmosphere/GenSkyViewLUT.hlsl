@@ -61,10 +61,9 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
     nu = clamp(nu, -1.0f, 1.0f);
     const AtmosphereScatteringLight light = MakeAtmosphereScatteringLight(rMuS, nu, skyViewParams.miePhaseG, skyViewParams.msEnabled != 0);
 
-    AtmosphereScatteringParams params;
+    AtmosphereScatteringParams params = (AtmosphereScatteringParams)0;
     params.atmosphere = atmosphere;
-    params.mieBaseScatteringCoeff = skyViewParams.mieBaseScatteringCoeff;
-    params.transmittanceLUT = skyViewParams.transmittanceLUT;
+    params.transmittanceLutSizeRcp = skyViewParams.transmittanceLutSizeRcp;
     params.msLutSizeRcp = skyViewParams.msLutSizeRcp;
     params.sampleCount = skyViewParams.skyViewLUT.sampleCount;
     params.sampleCountRcp = skyViewParams.skyViewLUT.sampleCountRcp;
@@ -73,7 +72,7 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
 
     // 지표면에서 반사된 직사광에 관측점까지의 투과율을 적용하여 누적한다.
     if (hitsGround) {
-        result.response += ComputeDirectGroundResponse(transmittanceLUT, linearClamp, atmosphere, params.transmittanceLUT, skyViewParams.groundAlbedo, result.transmittance, rMuS, D, nu);
+        result.response += ComputeDirectGroundResponse(transmittanceLUT, linearClamp, atmosphere, params.transmittanceLutSizeRcp, skyViewParams.groundAlbedo, result.transmittance, rMuS, D, nu);
     }
 
     // 대기 산란광과 지표 직접 반사광의 단위 조도당 응답을 저장한다.

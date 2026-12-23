@@ -59,14 +59,14 @@ public:
     bool                            CanReuse(uint64_t expectedRevision) const { return IsReady() && transmittanceRevision == expectedRevision; }
 
     RHI::Texture *                  GetTexture() const { return IsReady() ? texture : nullptr; }
-    const TransmittanceParams *     GetShaderParams() const { return IsReady() ? &shaderParams : nullptr; }
+    const TransmittanceLUTParams &  GetLUTParams() const { return lutParams; }
     uint64_t                        GetGeneration() const { return generation; }
 
 private:
     bool                            EnsureResources();
 
     LUTSettings                     lutSettings;
-    TransmittanceParams             shaderParams = {};
+    TransmittanceLUTParams          lutParams = {};
     RHI::Texture *                  texture = nullptr;
 
     uint64_t                        transmittanceRevision = 0;  // LUT 생성 시점의 투과율 관련 대기 설정 버전.

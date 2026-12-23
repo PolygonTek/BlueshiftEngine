@@ -18,12 +18,9 @@
 
 void BuildAerialPerspectiveCommonParams(const FrameAtmosphereSky &frameSky, bool updateOpticalCoefficients, AerialPerspectiveCommonParams &params) {
     if (updateOpticalCoefficients) {
-        const AtmosphereTransmittanceLUT *transmittanceLUT = frameSky.transmittanceLUT.get();
-        const TransmittanceParams &transmittanceShaderParams = *transmittanceLUT->GetShaderParams();
-
-        params.atmosphere = transmittanceShaderParams.atmosphere;
-        params.mieBaseScatteringCoeff = float3(frameSky.atmosphereSettings.mieBaseScatteringCoeff);
-        params.transmittanceLutSizeRcp = transmittanceShaderParams.lut.sizeRcp;
+        params.atmosphere = frameSky.atmosphereParams;
+        params.transmittanceLutSizeRcp = frameSky.transmittanceLUT->GetLUTParams().sizeRcp;
+        params.padding = {};
 
         // 적분 구간의 길이에 배율을 곱하는 것과 같도록 산란/소멸 계수에 미리 반영한다.
         const float opticalDepthScale = frameSky.apOpticalDepthScale;
@@ -35,15 +32,15 @@ void BuildAerialPerspectiveCommonParams(const FrameAtmosphereSky &frameSky, bool
             };
             scaleCoefficient(params.atmosphere.rayleighBaseExtinctionCoeff);
             scaleCoefficient(params.atmosphere.mieBaseExtinctionCoeff);
+            scaleCoefficient(params.atmosphere.mieBaseScatteringCoeff);
             scaleCoefficient(params.atmosphere.ozoneBaseAbsorptionCoeff);
-            scaleCoefficient(params.mieBaseScatteringCoeff);
         }
     }
 
     const AtmosphereMultipleScatteringLUT *msLUT = frameSky.multipleScatteringLUT.get();
 
-    params.miePhaseG = frameSky.atmosphereSettings.miePhaseG;
-    params.msLutSizeRcp = msLUT ? msLUT->GetShaderParams()->lut.sizeRcp : float2(0.0f, 0.0f);
+    params.miePhaseG = frameSky.miePhaseG;
+    params.msLutSizeRcp = msLUT ? msLUT->GetSizeRcp() : float2(0.0f, 0.0f);
     params.viewRadius = frameSky.viewRadius;
     params.planetUp = frameSky.planetUp;
 
@@ -69,7 +66,7 @@ bool BuildAerialPerspectiveRayMarchingParams(const FrameAtmosphereSky &frameSky,
     const AtmosphereMultipleScatteringLUT *msLUT = frameSky.multipleScatteringLUT.get();
 
     if (!transmittanceLUT || !transmittanceLUT->CanReuse(frameSky.transmittanceRevision) ||
-        (msLUT && !msLUT->CanReuse(transmittanceLUT->GetGeneration(), float3(frameSky.atmosphereSettings.groundAlbedo)))) {
+        (msLUT && !msLUT->CanReuse(transmittanceLUT->GetGeneration(), frameSky.groundAlbedo))) {
         return false;
     }
 

@@ -33,8 +33,7 @@ void ScenePlanet::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *) {
     skyDesc.atmosphere.groundRadius = 1.0f; // km
     skyDesc.atmosphere.groundAlbedo = BE1::Vec3(0.35f, 0.20f, 0.11f);
     skyDesc.nightSkyTexture = textureManager.GetTexture("EngineTextures/NightSky/starmap_2020_8k.dds", Texture::Flag::HighQuality);
-    UpdateAtmosphereProfile();
-    renderWorld->AddSkyAtmosphere(skyDesc);
+    renderWorld->AddSkyAtmosphere(GetScaledSkyDesc());
     InitGroundMesh();
 
     sunLight.type = RenderLight::Type::Directional;
@@ -124,22 +123,25 @@ void ScenePlanet::SetGroundMeshEnabled(bool enabled) {
     groundHandle = renderWorld->AddRenderObject(desc);
 }
 
-void ScenePlanet::UpdateAtmosphereProfile() {
-    static const AtmosphereSettings earth;
-    AtmosphereSettings &atmosphere = skyDesc.atmosphere;
+SkyAtmosphere::Desc ScenePlanet::GetScaledSkyDesc() const {
+    SkyAtmosphere::Desc scaled = skyDesc;
+    AtmosphereSettings &atmosphere = scaled.atmosphere;
     const float thicknessKm = atmosphere.groundRadius * (atmosphereThicknessPercent * 0.01f);
     atmosphere.topRadius = atmosphere.groundRadius + thicknessKm;
 
     // 밀도 분포를 압축하고 계수는 반비례시켜 수직 광학 두께를 유지한다.
-    const float scale = thicknessKm / (earth.topRadius - earth.groundRadius);
+    constexpr float referenceThicknessKm = 100.0f;
+    const float scale = thicknessKm / referenceThicknessKm;
     const float invScale = 1.0f / scale;
-    atmosphere.rayleighScaleHeight = earth.rayleighScaleHeight * scale;
-    atmosphere.mieScaleHeight = earth.mieScaleHeight * scale;
-    atmosphere.ozoneLayerCenterHeight = earth.ozoneLayerCenterHeight * scale;
-    atmosphere.ozoneLayerHalfWidth = earth.ozoneLayerHalfWidth * scale;
-    atmosphere.rayleighBaseScatteringCoeff = earth.rayleighBaseScatteringCoeff * (rayleighStrength * invScale);
-    atmosphere.mieBaseScatteringCoeff = earth.mieBaseScatteringCoeff * (mieStrength * invScale);
-    atmosphere.ozoneBaseAbsorptionCoeff = earth.ozoneBaseAbsorptionCoeff * (ozoneStrength * invScale);
+    atmosphere.rayleighScaleHeight *= scale;
+    atmosphere.mieScaleHeight *= scale;
+    atmosphere.ozoneLayerCenterHeight *= scale;
+    atmosphere.ozoneLayerHalfWidth *= scale;
+    atmosphere.rayleighScatteringScale *= invScale;
+    atmosphere.mieScatteringScale *= invScale;
+    atmosphere.mieAbsorptionScale *= invScale;
+    atmosphere.ozoneAbsorptionScale *= invScale;
+    return scaled;
 }
 
 void ScenePlanet::UpdateSunDirection() {
@@ -173,8 +175,8 @@ void ScenePlanet::BuildImGui() {
     ImGui::EndDisabled();
 
     const bool radiusChanged = ImGui::SliderFloat("Radius", &planetRadiusKm, 0.1f, 5.0f, "%.2f km", flags);
-    bool profileChanged = radiusChanged;
-    profileChanged |= ImGui::SliderFloat("Atmosphere thickness", &atmosphereThicknessPercent, 1.0f, 25.0f, "%.1f%%", flags);
+    bool changed = radiusChanged;
+    changed |= ImGui::SliderFloat("Atmosphere thickness", &atmosphereThicknessPercent, 1.0f, 25.0f, "%.1f%%", flags);
     ImGui::SetItemTooltip("Atmosphere thickness as a percentage of the planet radius.\nRescales the Earth profile at constant vertical optical depth.");
 
     ImGui::SeparatorText("Sun");
@@ -188,14 +190,30 @@ void ScenePlanet::BuildImGui() {
     }
 
     ImGui::SeparatorText("Sky Atmosphere");
-    profileChanged |= ImGui::SliderFloat("Rayleigh strength", &rayleighStrength, 0.0f, 4.0f, "%.2f x", flags);
-    profileChanged |= ImGui::SliderFloat("Mie strength", &mieStrength, 0.0f, 10.0f, "%.2f x", flags);
-    profileChanged |= ImGui::SliderFloat("Ozone strength", &ozoneStrength, 0.0f, 3.0f, "%.2f x", flags);
-    if (profileChanged) {
-        UpdateAtmosphereProfile();
-    }
+    AtmosphereSettings &atmosphere = skyDesc.atmosphere;
+    constexpr auto scaleFlags = ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoRoundToFormat | ImGuiSliderFlags_Logarithmic;
 
-    bool changed = profileChanged;
+    // 색과 배율을 따로 편집하여 배율을 0 으로 내려도 기존 색을 유지한다.
+    changed |= ImGui::ColorEdit3(App::FitImGuiItemWidth("Rayleigh scattering color"), atmosphere.rayleighScatteringColor.Ptr(), ImGuiColorEditFlags_Float);
+    ImGui::SetItemTooltip("Linear RGB weights for scattering by air molecules.");
+    changed |= ImGui::SliderFloat(App::FitImGuiItemWidth("Rayleigh scattering scale"), &atmosphere.rayleighScatteringScale, 0.0f, 2.0f, "%.7f /km", scaleFlags);
+    ImGui::SetItemTooltip("Molecular scattering at ground level.");
+
+    changed |= ImGui::ColorEdit3("Mie scattering color", atmosphere.mieScatteringColor.Ptr(), ImGuiColorEditFlags_Float);
+    ImGui::SetItemTooltip("Linear RGB weights for light scattered by aerosols.");
+    changed |= ImGui::SliderFloat("Mie scattering scale", &atmosphere.mieScatteringScale, 0.0f, 5.0f, "%.7f /km", scaleFlags);
+    ImGui::SetItemTooltip("Aerosol scattering at ground level.");
+
+    changed |= ImGui::ColorEdit3("Mie absorption color", atmosphere.mieAbsorptionColor.Ptr(), ImGuiColorEditFlags_Float);
+    ImGui::SetItemTooltip("Higher values remove more light from the corresponding RGB channels.");
+    changed |= ImGui::SliderFloat("Mie absorption scale", &atmosphere.mieAbsorptionScale, 0.0f, 5.0f, "%.7f /km", scaleFlags);
+    ImGui::SetItemTooltip("Aerosol absorption at ground level.");
+
+    changed |= ImGui::ColorEdit3("Ozone absorption color", atmosphere.ozoneAbsorptionColor.Ptr(), ImGuiColorEditFlags_Float);
+    ImGui::SetItemTooltip("Linear RGB weights for light absorbed by the ozone layer.");
+    changed |= ImGui::SliderFloat("Ozone absorption scale", &atmosphere.ozoneAbsorptionScale, 0.0f, 0.2f, "%.7f /km", scaleFlags);
+    ImGui::SetItemTooltip("Absorption at the center of the ozone layer. The default settings correspond to 300 DU.");
+
     changed |= ImGui::SliderFloat("Mie phase g", &skyDesc.atmosphere.miePhaseG, 0.0f, 0.95f, "%.3f", flags);
     const bool albedoChanged = ImGui::ColorEdit3("Ground albedo", skyDesc.atmosphere.groundAlbedo.Ptr(), ImGuiColorEditFlags_Float);
     changed |= albedoChanged;
@@ -215,7 +233,7 @@ void ScenePlanet::BuildImGui() {
     changed |= ImGui::Checkbox("Sun disk", &skyDesc.drawSunDisk);
     changed |= ImGui::SliderFloat("Night sky EV", &skyDesc.nightSkyExposureEV, -16.0f, 16.0f, "%.2f EV", flags);
     if (changed) {
-        if (!renderWorld->UpdateSkyAtmosphere(skyDesc)) {
+        if (!renderWorld->UpdateSkyAtmosphere(GetScaledSkyDesc())) {
             ImGui::TextColored(ImVec4(1.0f, 1.0f, 0.0f, 1.0f), "Atmosphere settings were rejected.");
         } else {
             if (radiusChanged && groundHandle >= 0) {

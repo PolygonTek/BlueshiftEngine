@@ -53,8 +53,7 @@ AerialPerspectiveRay MakeAerialPerspectiveRay(AerialPerspectiveCommonParams comm
 float4 IntegrateAerialPerspective(Texture2D<float4> transmittanceLUT, Texture2D<float4> multipleScatteringLUT, SamplerState linearClamp, AerialPerspectiveCommonParams common, uint lightMask, float3 viewDir, AerialPerspectiveRay apRay, uint sampleCount) {
     AtmosphereScatteringParams params = (AtmosphereScatteringParams)0;
     params.atmosphere = common.atmosphere;
-    params.mieBaseScatteringCoeff = common.mieBaseScatteringCoeff;
-    params.transmittanceLUT.sizeRcp = common.transmittanceLutSizeRcp;
+    params.transmittanceLutSizeRcp = common.transmittanceLutSizeRcp;
     params.msLutSizeRcp = common.msLutSizeRcp;
     params.sampleCount = sampleCount;
     params.sampleCountRcp = rcp(float(sampleCount));

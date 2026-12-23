@@ -2203,7 +2203,7 @@ static AerialPerspectivePath SelectAerialPerspectivePath(const RenderFrameSettin
 
 static void SetupFrameAtmosphereTransmittance(const SkyAtmosphere &skyAtmosphere, FrameAtmosphereSky &frameSky) {
     const SkyAtmosphere::Desc &desc = skyAtmosphere.GetDesc();
-    frameSky.atmosphereSettings = desc.atmosphere;
+    frameSky.atmosphereParams = skyAtmosphere.GetAtmosphereParams();
     frameSky.transmittanceRevision = skyAtmosphere.GetTransmittanceRevision();
     frameSky.planetCenter = desc.planetCenter;
     frameSky.transmittanceLUT = skyAtmosphere.GetTransmittanceLUT();
@@ -2286,8 +2286,13 @@ void RenderWorld::SetupFrameAtmosphereSky(RenderFrame *frame, RenderCamera *rend
         SetupFrameAtmosphereTransmittance(skyAtmosphere, frameSky);
     }
 
-    if ((drawSky || useAP) && needsMS) {
-        frameSky.multipleScatteringLUT = skyAtmosphere.GetMultipleScatteringLUT();
+    if (drawSky || useAP) {
+        frameSky.groundAlbedo = float3(desc.atmosphere.groundAlbedo);
+        frameSky.miePhaseG = desc.atmosphere.miePhaseG;
+
+        if (needsMS) {
+            frameSky.multipleScatteringLUT = skyAtmosphere.GetMultipleScatteringLUT();
+        }
     }
 
     if (drawSky && hasAtmosphereLights) {

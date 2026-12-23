@@ -25,8 +25,7 @@ AtmosphereScatteringLight MakeAtmosphereScatteringLight(float rMuS, float nu, fl
 
 struct AtmosphereScatteringParams {
     AtmosphereCommonParams atmosphere;
-    float3 mieBaseScatteringCoeff;
-    TransmittanceLUTParams transmittanceLUT;
+    float2 transmittanceLutSizeRcp;
     float2 msLutSizeRcp;
     uint sampleCount;
     float sampleCountRcp;
@@ -37,7 +36,7 @@ float3 ComputeAtmosphereScatteringSource(Texture2D<float4> transmittanceLUT, Tex
     AtmosphereScatteringParams params, AtmosphereScatteringLight light, AtmosphereMedium medium, float sampleRadius, float s) {
     // 샘플 위치에서 광원 방향으로 대기 상단까지의 투과율을 구한다.
     const float sampleLightCosine = clamp((light.rMuS + s * light.nu) / sampleRadius, -1.0f, 1.0f);
-    const float3 transmittanceToLight = SampleTransmittanceToTop(transmittanceLUT, linearClamp, params.atmosphere, params.transmittanceLUT, sampleRadius, sampleLightCosine);
+    const float3 transmittanceToLight = SampleTransmittanceToTop(transmittanceLUT, linearClamp, params.atmosphere, params.transmittanceLutSizeRcp, sampleRadius, sampleLightCosine);
 
     // 입사광의 투과율을 적용하고 산란을 통해 카메라 방향으로 기여하는 단일 산란 광원 항을 구한다.
     float3 source = transmittanceToLight * (medium.rayleighScattering * light.phaseR + medium.mieScattering * light.phaseM);
@@ -90,7 +89,7 @@ AtmosphereScatteringSegment SampleAtmosphereScatteringSegment(AtmosphereScatteri
     const float h = AtmosphereAltitudeAlongRay(params.atmosphere.groundRadius, ray.r, ray.mu, segment.s);
 
     // 샘플 위치의 Rayleigh, Mie 산란 계수와 Rayleigh, Mie, Ozone 을 합산한 소멸 계수를 구한다.
-    segment.medium = AtmosphereSampleMedium(params.atmosphere, params.mieBaseScatteringCoeff, h);
+    segment.medium = AtmosphereSampleMedium(params.atmosphere, h);
 
     // 현재 구간 전체의 투과율 (transmittance) 와 구간 길이 * 각 위치에서 구간 시작점까지의 평균 투과율 (weight) 를 구한다.
     segment.factors = AtmosphereComputeSegmentFactors(segment.medium.extinction, stepLength);
@@ -129,7 +128,7 @@ AtmosphereScatteringResult IntegrateAtmosphereScattering(Texture2D<float4> trans
 }
 
 // 지표면에서 반사되어 관측점까지 도달한 직사광의 단위 조도당 응답을 구한다.
-float3 ComputeDirectGroundResponse(Texture2D<float4> transmittanceLUT, SamplerState linearClamp, AtmosphereCommonParams atmosphere, TransmittanceLUTParams lut, float3 groundAlbedo, float3 transmittanceToGround, float rMuS, float D, float nu) {
+float3 ComputeDirectGroundResponse(Texture2D<float4> transmittanceLUT, SamplerState linearClamp, AtmosphereCommonParams atmosphere, float2 transmittanceLutSizeRcp, float3 groundAlbedo, float3 transmittanceToGround, float rMuS, float D, float nu) {
     // rMuS = r * dot(up, lightDir)
     // nu = dot(rayDir, lightDir)
     // 시선 ray 지표 교차점의 법선 N = (r * up + D * rayDir) / groundRadius
@@ -140,7 +139,7 @@ float3 ComputeDirectGroundResponse(Texture2D<float4> transmittanceLUT, SamplerSt
         return 0.0f;
     }
 
-    const float3 transmittanceToLight = SampleTransmittanceToTop(transmittanceLUT, linearClamp, atmosphere, lut, atmosphere.groundRadius, groundLightCosine);
+    const float3 transmittanceToLight = SampleTransmittanceToTop(transmittanceLUT, linearClamp, atmosphere, transmittanceLutSizeRcp, atmosphere.groundRadius, groundLightCosine);
     return transmittanceToGround * transmittanceToLight * groundLightCosine * groundAlbedo * INV_PI;
 }
 

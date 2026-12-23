@@ -32,14 +32,18 @@ struct AtmosphereSettings {
     float                       topRadius;                      // 행성 중심에서 대기권 바깥 경계까지의 반지름 (단위: km)
     BE1::Vec3                   groundAlbedo;                   // 대표 파장에서의 Lambertian 지표 반사율, 각 성분 [0, 1]
     float                       rayleighScaleHeight;            // Rayleigh 산란 높이 스케일 (단위: km)
-    BE1::Vec3                   rayleighBaseScatteringCoeff;    // 대표 파장에서의 기준 Rayleigh 산란 계수 == 소멸계수 (단위: 1/km)
+    BE1::Vec3                   rayleighScatteringColor;        // Rayleigh 산란의 대표 파장별 상대 강도 [0, 1]
+    float                       rayleighScatteringScale;        // Color * Scale = 지표면에서의 기준 Rayleigh 산란 계수 (단위: 1/km)
     float                       mieScaleHeight;                 // Mie 산란 높이 스케일 (단위: km)
-    BE1::Vec3                   mieBaseScatteringCoeff;         // 대표 파장에서의 기준 Mie 산란 계수 (단위: 1/km)
-    float                       mieSingleScatteringAlbedo;      // Mie 단일 산란 알베도, 소멸 중 산란 비율
+    BE1::Vec3                   mieScatteringColor;             // Mie 산란의 대표 파장별 상대 강도 [0, 1]
+    float                       mieScatteringScale;             // Color * Scale = 지표면에서의 기준 Mie 산란 계수 (단위: 1/km)
+    BE1::Vec3                   mieAbsorptionColor;             // Mie 흡수의 파장별 상대 강도
+    float                       mieAbsorptionScale;             // Color * Scale = 지표면에서의 기준 Mie 흡수 계수 (단위: 1/km)
     float                       miePhaseG;                      // Cornette-Shanks 위상함수의 비등방성 매개변수 (-1 < g < 1)
     float                       ozoneLayerCenterHeight;         // 오존 밀도 분포의 중심 고도 (단위: km)
     float                       ozoneLayerHalfWidth;            // 중심 고도에서 밀도가 0 이 되는 거리 (단위: km)
-    BE1::Vec3                   ozoneBaseAbsorptionCoeff;       // 대표 파장에서 오존층 중심의 최대 상대 밀도 (1) 를 기준으로 한 흡수 계수 (단위: 1/km), 0 이면 비활성
+    BE1::Vec3                   ozoneAbsorptionColor;           // 오존 흡수의 파장별 상대 강도 [0, 1]
+    float                       ozoneAbsorptionScale;           // Color * Scale = 오존층 중심의 최대 밀도에서의 기준 흡수 계수 (단위: 1/km)
 
     AtmosphereSettings();
 

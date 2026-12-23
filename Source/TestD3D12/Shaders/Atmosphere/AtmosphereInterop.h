@@ -34,7 +34,7 @@ struct AtmosphereCommonParams {
     float3 ozoneBaseAbsorptionCoeff;    // 대표 파장별 오존층 중심의 최대 상대 밀도(1)에서의 기준 흡수 계수
 
     float ozoneLayerHalfWidthRcp;       // 오존 반두께 역수
-    float3 padding;
+    float3 mieBaseScatteringCoeff;      // 지표면 (h = 0) 에서의 Mie 기준 산란 계수. 소멸 계수와 구분한다.
 };
 
 // 대기 투과율 LUT 의 해상도와 적분 설정.
@@ -55,7 +55,6 @@ struct TransmittanceParams {
 // 다중 산란 LUT 의 해상도와 적분 설정.
 struct MultipleScatteringLUTParams {
     uint2 size;
-    float2 sizeRcp;
     float2 texelIndexScale;             // 1 / (size - 1), endpoints lie at texel centers.
     uint sampleCount;                   // 주변 광선 하나의 경로 적분 구간 수. 구면 방향 샘플 수와 구분한다.
     float sampleCountRcp;
@@ -64,13 +63,11 @@ struct MultipleScatteringLUTParams {
 // 다중 산란 LUT 생성에 필요한 상수.
 struct MultipleScatteringParams {
     AtmosphereCommonParams atmosphere;
-    float3 mieBaseScatteringCoeff;      // 지표면 (h = 0) 에서의 Mie 기준 산란 계수. 소멸 계수와 구분한다.
-    float padding0;
     float3 groundAlbedo;                // 대표 파장별 Lambertian 지표 반사율, 각 성분 [0, 1].
-    float padding1;
+    float padding;
 
-    TransmittanceLUTParams transmittanceLUT;
     MultipleScatteringLUTParams lut;
+    float2 transmittanceLutSizeRcp;     // 투과율 조회에는 LUT 크기의 역수만 필요하다.
 };
 
 // 광원 방향의 대기 투과율 조회에 필요한 상수.
@@ -97,10 +94,10 @@ struct SkyViewLUTParams {
 // 광원별 SkyView LUT 생성에 필요한 상수.
 struct SkyViewParams {
     AtmosphereCommonParams atmosphere;
-    float3 mieBaseScatteringCoeff;      // 지표면 (h = 0) 에서의 Mie 기준 산란 계수. 소멸 계수와 구분한다.
+    float2 transmittanceLutSizeRcp;     // 투과율 조회에는 LUT 크기의 역수만 필요하다.
     float miePhaseG;
+    float padding;
 
-    TransmittanceLUTParams transmittanceLUT;
     SkyViewLUTParams skyViewLUT;
 
     float viewRadius;                   // 관측 위치에서 행성 중심까지의 거리 (km).
@@ -145,8 +142,8 @@ struct AerialPerspectiveLight {
 // AP LUT 생성과 직접 적분에서 공유하는 대기, 관측점 및 광원 정보.
 struct AerialPerspectiveCommonParams {
     AtmosphereCommonParams atmosphere;
-    float3 mieBaseScatteringCoeff;
     float miePhaseG;
+    float3 padding;
     float2 transmittanceLutSizeRcp;
     float2 msLutSizeRcp;
 
@@ -235,13 +232,16 @@ static const uint AtmosphereAerialPerspectiveBlockSize = 4;
 #include <cstddef>
 
 static_assert(sizeof(AtmosphereCommonParams) == 80, "Atmosphere constants must match HLSL");
+static_assert(offsetof(AtmosphereCommonParams, mieBaseScatteringCoeff) == 68, "Mie scattering must share the last register with ozoneLayerHalfWidthRcp");
 static_assert(sizeof(TransmittanceLUTParams) == 32, "Transmittance LUT constants must match HLSL");
 static_assert(sizeof(TransmittanceParams) == 112, "Transmittance LUT generation uses 28 root constants");
 static_assert(sizeof(LightTransmittanceParams) == 48, "Atmosphere light transmittance constants must match HLSL");
-static_assert(sizeof(MultipleScatteringLUTParams) == 32, "Multiple scattering LUT constants must match HLSL");
-static_assert(sizeof(MultipleScatteringParams) == 176, "Multiple scattering constants must match HLSL");
+static_assert(sizeof(MultipleScatteringLUTParams) == 24, "Multiple scattering LUT constants must match HLSL");
+static_assert(sizeof(MultipleScatteringParams) == 128, "Multiple scattering constants must match HLSL");
+static_assert(offsetof(MultipleScatteringParams, transmittanceLutSizeRcp) == 120, "Transmittance LUT size reciprocal must share the last register with the sampling parameters");
 static_assert(sizeof(SkyViewLUTParams) == 32, "SkyView LUT constants must match HLSL");
-static_assert(sizeof(SkyViewParams) == 224, "SkyView constants must match HLSL");
+static_assert(sizeof(SkyViewParams) == 192, "SkyView constants must match HLSL");
+static_assert(offsetof(SkyViewParams, skyViewLUT) == 96, "SkyView LUT settings must start at register 6");
 static_assert(sizeof(AerialPerspectiveSamplingParams) == 16, "Aerial perspective sampling constants must match HLSL");
 static_assert(sizeof(AerialPerspectiveLight) == 32, "Aerial perspective light constants must match HLSL");
 static_assert(sizeof(AerialPerspectiveCommonParams) == 192, "Shared aerial perspective constants must match HLSL");

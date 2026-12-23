@@ -36,11 +36,11 @@ bool AtmosphereTransmittanceLUT::SetSettings(const LUTSettings &newSettings) {
 
     lutSettings = newSettings;
 
-    shaderParams.lut.size = uint2(newSettings.width, newSettings.height);
-    shaderParams.lut.sizeRcp = float2(1.0f / newSettings.width, 1.0f / newSettings.height);
-    shaderParams.lut.texelIndexScale = float2(1.0f / (newSettings.width - 1), 1.0f / (newSettings.height - 1));
-    shaderParams.lut.sampleCount = newSettings.sampleCount;
-    shaderParams.lut.sampleCountRcp = 1.0f / newSettings.sampleCount;
+    lutParams.size = uint2(newSettings.width, newSettings.height);
+    lutParams.sizeRcp = float2(1.0f / newSettings.width, 1.0f / newSettings.height);
+    lutParams.texelIndexScale = float2(1.0f / (newSettings.width - 1), 1.0f / (newSettings.height - 1));
+    lutParams.sampleCount = newSettings.sampleCount;
+    lutParams.sampleCountRcp = 1.0f / newSettings.sampleCount;
 
     hasSettings = true;
     dirty = true;

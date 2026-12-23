@@ -56,9 +56,7 @@ bool AtmosphereMultipleScatteringLUTGenerator::Generate(RenderBackend &backend, 
     }
 
     const uint64_t transmittanceGeneration = transmittanceLUT->GetGeneration();
-    const float3 groundAlbedo(frameSky.atmosphereSettings.groundAlbedo);
-
-    if (msLUT.CanReuse(transmittanceGeneration, groundAlbedo)) {
+    if (msLUT.CanReuse(transmittanceGeneration, frameSky.groundAlbedo)) {
         return true;
     }
 
@@ -71,12 +69,10 @@ bool AtmosphereMultipleScatteringLUTGenerator::Generate(RenderBackend &backend, 
 
     MultipleScatteringParams &params = msLUT.shaderParams;
     if (msLUT.transmittanceGeneration != transmittanceGeneration) {
-        const TransmittanceParams &transmittanceShaderParams = *transmittanceLUT->GetShaderParams();
-        params.atmosphere = transmittanceShaderParams.atmosphere;
-        params.mieBaseScatteringCoeff = float3(frameSky.atmosphereSettings.mieBaseScatteringCoeff);
-        params.transmittanceLUT = transmittanceShaderParams.lut;
+        params.atmosphere = frameSky.atmosphereParams;
+        params.transmittanceLutSizeRcp = transmittanceLUT->GetLUTParams().sizeRcp;
     }
-    params.groundAlbedo = groundAlbedo;
+    params.groundAlbedo = frameSky.groundAlbedo;
 
     RHI::ConstantBuffer *constantBuffer = backend.GetFrameThreadData()->AllocConstant(sizeof(params), &params);
     if (!constantBuffer) {

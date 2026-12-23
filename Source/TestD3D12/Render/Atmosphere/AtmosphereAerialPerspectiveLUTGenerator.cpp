@@ -59,7 +59,7 @@ bool AtmosphereAerialPerspectiveLUTGenerator::Generate(RenderBackend &backend, c
 
     const bool useMultipleScattering = msLUT != nullptr;
     if (useMultipleScattering) {
-        if (!msLUT->CanReuse(transmittanceGeneration, float3(frameSky.atmosphereSettings.groundAlbedo))) {
+        if (!msLUT->CanReuse(transmittanceGeneration, frameSky.groundAlbedo)) {
             apLUT.Invalidate();
             return false;
         }
@@ -71,7 +71,7 @@ bool AtmosphereAerialPerspectiveLUTGenerator::Generate(RenderBackend &backend, c
 
     if (apLUT.IsReady() && !opticalDepthScaleChanged &&
         apLUT.transmittanceGeneration == transmittanceGeneration && apLUT.msGeneration == msGeneration &&
-        apLUT.shaderParams.common.miePhaseG == frameSky.atmosphereSettings.miePhaseG && apLUT.MatchesView(frameCamera)) {
+        apLUT.shaderParams.common.miePhaseG == frameSky.miePhaseG && apLUT.MatchesView(frameCamera)) {
         return true;
     }
 
@@ -79,7 +79,7 @@ bool AtmosphereAerialPerspectiveLUTGenerator::Generate(RenderBackend &backend, c
 
     RHI::PipelineState *pso = ShaderPipeline::GetReadyPSO(pipeline);
     if (!pso || frameCamera.projectionScaleBiasXY.x == 0.0f || frameCamera.projectionScaleBiasXY.y == 0.0f ||
-        frameSky.viewRadius < frameSky.atmosphereSettings.groundRadius) {
+        frameSky.viewRadius < frameSky.atmosphereParams.groundRadius) {
         return false;
     }
 

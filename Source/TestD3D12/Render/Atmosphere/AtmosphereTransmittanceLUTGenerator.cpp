@@ -60,24 +60,7 @@ bool AtmosphereTransmittanceLUTGenerator::Generate(RenderBackend &backend, const
         return false;
     }
 
-    // 최초 LUT 생성 시 또는 투과율 관련 대기 설정이 변경된 경우 공통 대기 셰이더 상수를 갱신한다.
-    if (!transmittanceLUT.generation || transmittanceLUT.transmittanceRevision != frameSky.transmittanceRevision) {
-        const AtmosphereSettings &atmosphere = frameSky.atmosphereSettings;
-        const float atmosphereHeight = atmosphere.topRadius - atmosphere.groundRadius;
-
-        AtmosphereCommonParams &params = transmittanceLUT.shaderParams.atmosphere;
-        params.groundRadius = atmosphere.groundRadius;
-        params.topRadius = atmosphere.topRadius;
-        params.atmosphereHeightRcp = 1.0f / atmosphereHeight;
-        params.topHorizonDistance = BE1::Math::Sqrt(atmosphereHeight * (atmosphere.topRadius + atmosphere.groundRadius));
-        params.rayleighScaleHeightRcp = 1.0f / atmosphere.rayleighScaleHeight;
-        params.rayleighBaseExtinctionCoeff = float3(atmosphere.rayleighBaseScatteringCoeff);
-        params.mieScaleHeightRcp = 1.0f / atmosphere.mieScaleHeight;
-        params.mieBaseExtinctionCoeff = float3(atmosphere.mieBaseScatteringCoeff / atmosphere.mieSingleScatteringAlbedo);
-        params.ozoneLayerCenterHeight = atmosphere.ozoneLayerCenterHeight;
-        params.ozoneBaseAbsorptionCoeff = float3(atmosphere.ozoneBaseAbsorptionCoeff);
-        params.ozoneLayerHalfWidthRcp = 1.0f / atmosphere.ozoneLayerHalfWidth;
-    }
+    const TransmittanceParams params = { frameSky.atmosphereParams, transmittanceLUT.lutParams };
 
     RHI::CommandList *commandList = backend.GetCommandList();
     GpuTiming::ScopedTimer gpuScope(backend.GetGpuTiming(), commandList, GpuTiming::Tag::GenAtmosphereTransmittanceLUT);
@@ -86,7 +69,7 @@ bool AtmosphereTransmittanceLUTGenerator::Generate(RenderBackend &backend, const
 
     RHI::renderer->SetPSO(commandList, pso);
     RHI::renderer->SetTexture(commandList, 0, true, transmittanceLUT.texture);
-    RHI::renderer->SetConstants(commandList, 0, &transmittanceLUT.shaderParams, sizeof(transmittanceLUT.shaderParams), 0);
+    RHI::renderer->SetConstants(commandList, 0, &params, sizeof(params), 0);
     RHI::renderer->Dispatch(commandList, BE1::DivCeil(transmittanceLUT.lutSettings.width, AtmosphereTransmittanceBlockSize), BE1::DivCeil(transmittanceLUT.lutSettings.height, AtmosphereTransmittanceBlockSize), 1);
 
     RHI::renderer->Barrier(commandList, RHI::Renderer::MakeTextureBarrier(transmittanceLUT.texture, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::ShaderResource));
