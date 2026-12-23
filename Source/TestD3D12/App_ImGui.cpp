@@ -463,16 +463,14 @@ void App::BuildImGuiSkyAtmosphere() {
     const RenderFrame *frame = mainRenderContext->GetCurrentFrontendFrame();
     const RenderFrameSettings &frameSettings = frame->GetRenderFrameSettings();
     const AtmosphereLUTSettings &settings = frameSettings.atmosphereLUTSettings;
-    const float itemWidth = ImGui::GetFontSize() * 12.0f;
 
     struct Resolution { uint32_t width, height; };
     static constexpr Resolution transmittanceSizes[] = {{256, 64}, {256, 128}, {512, 256}};
     static constexpr Resolution multipleScatteringSizes[] = {{16, 16}, {32, 32}, {64, 64}};
     static constexpr Resolution skyViewSizes[] = {{192, 108}, {200, 100}, {384, 216}, {768, 432}};
-    const auto resolution = [itemWidth](const char *label, const auto &lut, BE1::TRangedCVar<int> &width, BE1::TRangedCVar<int> &height, const auto &sizes) {
+    const auto resolution = [](const char *label, const auto &lut, BE1::TRangedCVar<int> &width, BE1::TRangedCVar<int> &height, const auto &sizes) {
         char current[32];
         BE1::Str::snPrintf(current, sizeof(current), "%u x %u", lut.width, lut.height);
-        ImGui::SetNextItemWidth(itemWidth);
         if (ImGui::BeginCombo(label, current)) {
             for (const auto &size : sizes) {
                 char name[32];
@@ -487,10 +485,9 @@ void App::BuildImGuiSkyAtmosphere() {
             ImGui::EndCombo();
         }
     };
-    const auto samples = [itemWidth](const char *label, uint32_t count, BE1::TRangedCVar<int> &cvar) {
+    const auto samples = [](const char *label, uint32_t count, BE1::TRangedCVar<int> &cvar) {
         char current[16];
         BE1::Str::snPrintf(current, sizeof(current), "%u", count);
-        ImGui::SetNextItemWidth(itemWidth);
         if (ImGui::BeginCombo(label, current)) {
             for (uint32_t value : {32u, 64u, 128u, 256u, 512u}) {
                 char name[16];
@@ -536,9 +533,8 @@ void App::BuildImGuiSkyAtmosphere() {
     }
 
     ImGui::SeparatorText("Aerial Perspective");
-    ImGui::PushItemWidth(itemWidth);
     int apMode = static_cast<int>(frameSettings.apMode);
-    if (ImGui::Combo("AP mode", &apMode, "Auto\0LUT\0Ray Marching\0")) {
+    if (ImGui::Combo("Mode##AP", &apMode, "Auto\0LUT\0Ray Marching\0")) {
         r_atmosphereAerialPerspectiveMode.Set(apMode);
     }
     ImGui::SetItemTooltip("Auto uses the LUT inside the atmosphere and switches to per-pixel ray marching above it. Enable Aerial Perspective in Scene > Sky Atmosphere.");
@@ -591,7 +587,7 @@ void App::BuildImGuiSkyAtmosphere() {
     }
 
     int samplesPerSlice = static_cast<int>(apLUT.samplesPerSlice);
-    if (ImGui::SliderInt("LUT samples per slice", &samplesPerSlice,
+    if (ImGui::SliderInt("Samples per slice", &samplesPerSlice,
         r_atmosphereAerialPerspectiveLUTSamplesPerSlice.GetMinValue(), r_atmosphereAerialPerspectiveLUTSamplesPerSlice.GetMaxValue(),
         "%d", ImGuiSliderFlags_AlwaysClamp)) {
         r_atmosphereAerialPerspectiveLUTSamplesPerSlice.Set(samplesPerSlice);
@@ -619,7 +615,6 @@ void App::BuildImGuiSkyAtmosphere() {
     }
     ImGui::SetItemTooltip("Only the path inside the atmosphere after AP Start Distance counts. Longer rays keep using the maximum sample count.");
     ImGui::EndDisabled();
-    ImGui::PopItemWidth();
 }
 
 void App::BuildImGuiShadowAtlasPreview() {
@@ -808,7 +803,6 @@ void App::BuildImGuiTextureViewer() {
     selectedTextureIndex = BE1::Min(BE1::Max(selectedTextureIndex, 0), entryCount - 1);
 
     const float fontSize = ImGui::GetFontSize();
-    ImGui::SetNextItemWidth(fontSize * 18.0f);
     if (ImGui::BeginCombo("Texture", entries[selectedTextureIndex].label)) {
         for (int entryIndex = 0; entryIndex < entryCount; ++entryIndex) {
             const bool selected = selectedTextureIndex == entryIndex;
@@ -830,7 +824,6 @@ void App::BuildImGuiTextureViewer() {
     selectedViewIndex = BE1::Min(BE1::Max(selectedViewIndex, 0), static_cast<int>(viewCount) - 1);
 
     if (viewCount > 1) {
-        ImGui::SetNextItemWidth(fontSize * 12.0f);
         char viewSliderLabel[32];
         BE1::Str::snPrintf(viewSliderLabel, static_cast<int>(sizeof(viewSliderLabel)), "View (0..%u)", viewCount - 1);
         ImGui::SliderInt(viewSliderLabel, &selectedViewIndex, 0, static_cast<int>(viewCount) - 1);
@@ -846,7 +839,6 @@ void App::BuildImGuiTextureViewer() {
         selectedSlice = BE1::Min(BE1::Max(selectedSlice, firstSlice), lastSlice);
 
         if (firstSlice != lastSlice) {
-            ImGui::SetNextItemWidth(fontSize * 12.0f);
             char sliceSliderLabel[32];
             BE1::Str::snPrintf(sliceSliderLabel, static_cast<int>(sizeof(sliceSliderLabel)), "Slice (%i..%i)", firstSlice, lastSlice);
             ImGui::SliderInt(sliceSliderLabel, &selectedSlice, firstSlice, lastSlice);
@@ -908,18 +900,20 @@ void App::BuildImGuiOverlay() {
     };
     bool hiZDebugPreviewOpen = false;
 
-    const float panelWidth = fontSize * 29.0f;
+    const float controlWidth = fontSize * 16.0f;
+    const float panelWidth = fontSize * 32.0f;
     ImGui::SetNextWindowSizeConstraints(ImVec2(panelWidth, fontSize * 8.0f), ImVec2(panelWidth, FLT_MAX));
-    ImGui::Begin("Blueshift Renderer Demo", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_HorizontalScrollbar);
+    // 스크롤바가 없어도 긴 레이블 때문에 가로 휠로 이동할 수 있어 가로 위치만 고정한다.
+    ImGui::SetNextWindowScroll(ImVec2(0.0f, -1.0f));
+    ImGui::Begin("Blueshift Renderer Demo", nullptr, ImGuiWindowFlags_AlwaysAutoResize);
 
-    // 한 줄짜리 위젯 때문에 가로 스크롤이 생겨도 일반 텍스트는 패널의 표시 폭에 맞춰 줄바꿈한다.
-    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x);
+    // 일반 텍스트는 패널의 표시 폭에 맞춰 줄바꿈한다.
+    ImGui::PushTextWrapPos(0.0f);
 
     if (ImGui::BeginTabBar("Tabs")) {
+        ImGui::PushItemWidth(controlWidth);
         if (ImGui::BeginTabItem("Scene")) {
-            const float itemWidth = fontSize * 17.0f;
             int selectedSceneIndex = pendingSceneIndex != -1 ? pendingSceneIndex : sceneIndex;
-            ImGui::SetNextItemWidth(itemWidth);
             if (ImGui::BeginCombo("Scene", SceneRegistry::GetName(selectedSceneIndex))) {
                 for (int index = 0; index < SceneRegistry::GetCount(); ++index) {
                     const bool selected = index == selectedSceneIndex;
@@ -946,12 +940,10 @@ void App::BuildImGuiOverlay() {
                 SetCameraControlMode(CameraControlMode::Fly);
             }
 
-            ImGui::SetNextItemWidth(itemWidth);
             ImGui::SliderFloat("FOV", &cameraReferenceFovX, 10.0f, 150.0f, "%.1f deg", ImGuiSliderFlags_AlwaysClamp);
             ImGui::SetItemTooltip("Horizontal field of view at 16:9. Other aspect ratios keep the same vertical field of view. Ctrl+click to enter a value.");
 
             if (cameraControlMode == CameraControlMode::Fly) {
-                ImGui::SetNextItemWidth(itemWidth);
                 if (ImGui::DragFloat("Fly Speed", &cameraFlySpeed, 1.0f, 1.0f, 1000.0f, "%.1f")) {
                     cameraFlySpeed = BE1::Max(cameraFlySpeed, 1.0f);
                 }
@@ -995,7 +987,6 @@ void App::BuildImGuiOverlay() {
             static constexpr int msaaSampleCounts[] = { 1, 2, 4, 8 };
             int msaaSampleCount = r_msaa.Get();
             int msaaSampleCountIndex = msaaSampleCount >= 8 ? 3 : (msaaSampleCount >= 4 ? 2 : (msaaSampleCount >= 2 ? 1 : 0));
-            ImGui::SetNextItemWidth(fontSize * 12.0f);
             if (ImGui::Combo("MSAA", &msaaSampleCountIndex,
                 "Off\0"
                 "2x\0"
@@ -1012,7 +1003,6 @@ void App::BuildImGuiOverlay() {
 
             ImGui::BeginDisabled(!meshLOD);
             float meshLODPixelError = r_meshLODPixelError2.Get();
-            ImGui::SetNextItemWidth(fontSize * 12.0f);
             if (ImGui::SliderFloat("Mesh LOD Pixel Error", &meshLODPixelError, 0.0f, 16.0f, "%.1f px", ImGuiSliderFlags_AlwaysClamp)) {
                 r_meshLODPixelError2.Set(meshLODPixelError);
             }
@@ -1058,7 +1048,6 @@ void App::BuildImGuiOverlay() {
                 if (hdrOutput) {
                     ImGui::Indent();
                     float hdrPaperWhiteNits = r_hdrPaperWhiteNits.Get();
-                    ImGui::SetNextItemWidth(fontSize * 12.0f);
                     if (ImGui::SliderFloat("HDR paper white", &hdrPaperWhiteNits, r_hdrPaperWhiteNits.GetMinValue(), r_hdrPaperWhiteNits.GetMaxValue(), "%.0f nits")) {
                         r_hdrPaperWhiteNits.Set(hdrPaperWhiteNits);
                     }
@@ -1070,8 +1059,7 @@ void App::BuildImGuiOverlay() {
                 int textureFilterIndex = r_textureFilter.Get();
                 const RHI::TextureFilter textureFilter = static_cast<RHI::TextureFilter>(textureFilterIndex);
 
-                ImGui::SetNextItemWidth(fontSize * 14.0f);
-                if (ImGui::BeginCombo("Texture filter", RHI::Renderer::TextureFilterName(textureFilter))) {
+                if (ImGui::BeginCombo("Filter", RHI::Renderer::TextureFilterName(textureFilter))) {
                     for (int index = 0; index < static_cast<int>(RHI::TextureFilter::Count); index++) {
                         const bool selected = textureFilterIndex == index;
                         if (ImGui::Selectable(RHI::Renderer::TextureFilterName(static_cast<RHI::TextureFilter>(index)), selected)) {
@@ -1085,22 +1073,19 @@ void App::BuildImGuiOverlay() {
                 }
 
                 int maxAnisotropy = r_textureMaxAnisotropy.Get();
-                ImGui::SetNextItemWidth(fontSize * 14.0f);
-                if (ImGui::SliderInt("Texture max anisotropy", &maxAnisotropy, r_textureMaxAnisotropy.GetMinValue(), r_textureMaxAnisotropy.GetMaxValue())) {
+                if (ImGui::SliderInt("Max anisotropy", &maxAnisotropy, r_textureMaxAnisotropy.GetMinValue(), r_textureMaxAnisotropy.GetMaxValue())) {
                     r_textureMaxAnisotropy.Set(maxAnisotropy);
                 }
             }
 
             if (roundedCollapsingHeader("Texture Streaming##TextureStreamingHeader")) {
                 int streamInDelay = r_textureStreamingStreamInDelay.Get();
-                ImGui::SetNextItemWidth(fontSize * 6.0f);
-                if (ImGui::InputInt("Texture stream-in delay", &streamInDelay)) {
+                if (ImGui::InputInt("Stream-in delay", &streamInDelay)) {
                     r_textureStreamingStreamInDelay.Set(BE1::Max(0, streamInDelay));
                 }
 
                 int maxLevelReduction = r_textureStreamingMaxLevelReduction.Get();
-                ImGui::SetNextItemWidth(fontSize * 6.0f);
-                if (ImGui::SliderInt("Texture max level reduction", &maxLevelReduction, r_textureStreamingMaxLevelReduction.GetMinValue(), r_textureStreamingMaxLevelReduction.GetMaxValue())) {
+                if (ImGui::SliderInt("Max level reduction", &maxLevelReduction, r_textureStreamingMaxLevelReduction.GetMinValue(), r_textureStreamingMaxLevelReduction.GetMaxValue())) {
                     r_textureStreamingMaxLevelReduction.Set(maxLevelReduction);
                 }
             }
@@ -1128,14 +1113,12 @@ void App::BuildImGuiOverlay() {
 
                 ImGui::BeginDisabled(!specularAA);
                 float specularAAVariance = r_specularAAVariance.Get();
-                ImGui::SetNextItemWidth(fontSize * 12.0f);
                 if (ImGui::SliderFloat("Specular AA Variance", &specularAAVariance, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp)) {
                     r_specularAAVariance.Set(specularAAVariance);
                 }
                 ImGui::SetItemTooltip("Normal variation scale. Higher values reduce specular aliasing more strongly.");
 
                 float specularAALimit = r_specularAALimit.Get();
-                ImGui::SetNextItemWidth(fontSize * 12.0f);
                 if (ImGui::SliderFloat("Specular AA Limit", &specularAALimit, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp)) {
                     r_specularAALimit.Set(specularAALimit);
                 }
@@ -1148,7 +1131,6 @@ void App::BuildImGuiOverlay() {
                 }
 
                 int lightCullingDebugMode = r_lightCullingDebug.Get();
-                ImGui::SetNextItemWidth(fontSize * 12.0f);
                 if (ImGui::Combo("Light culling debug", &lightCullingDebugMode,
                     "Off\0"
                     "Tile mask\0"
@@ -1166,12 +1148,12 @@ void App::BuildImGuiOverlay() {
             if (hiZHeaderOpen) {
 
                 bool hiZOcclusionCulling = r_hiZOcclusionCulling.Get();
-                if (ImGui::Checkbox("Hi-Z occlusion culling", &hiZOcclusionCulling)) {
+                if (ImGui::Checkbox("Occlusion culling", &hiZOcclusionCulling)) {
                     r_hiZOcclusionCulling.Set(hiZOcclusionCulling);
                 }
 
                 bool hiZOcclusionCullingFreeze = r_hiZOcclusionCullingFreeze.Get();
-                if (ImGui::Checkbox("Freeze Hi-Z occlusion culling", &hiZOcclusionCullingFreeze)) {
+                if (ImGui::Checkbox("Freeze occlusion culling", &hiZOcclusionCullingFreeze)) {
                     r_hiZOcclusionCullingFreeze.Set(hiZOcclusionCullingFreeze);
                 }
 
@@ -1181,7 +1163,6 @@ void App::BuildImGuiOverlay() {
                     const int maxHiZMipLevel = static_cast<int>(hiZMipCount) - 1;
                     int selectedHiZMipLevel = BE1::Clamp(r_hiZDebugPreviewMipLevel.Get(), 0, maxHiZMipLevel);
 
-                    ImGui::SetNextItemWidth(fontSize * 12.0f);
                     if (ImGui::SliderInt("Mip Level", &selectedHiZMipLevel, 0, maxHiZMipLevel)) {
                         r_hiZDebugPreviewMipLevel.Set(selectedHiZMipLevel);
                     } else if (selectedHiZMipLevel != r_hiZDebugPreviewMipLevel.Get()) {
@@ -1200,61 +1181,54 @@ void App::BuildImGuiOverlay() {
 
             if (roundedCollapsingHeader("Temporal AA##TemporalAAHeader")) {
                 bool taa = r_taa.Get();
-                if (ImGui::Checkbox("TAA", &taa)) {
+                if (ImGui::Checkbox("Enabled##TAA", &taa)) {
                     r_taa.Set(taa);
                 }
 
                 bool taaJitter = r_taaJitter.Get();
-                if (ImGui::Checkbox("TAA jitter", &taaJitter)) {
+                if (ImGui::Checkbox("Jitter", &taaJitter)) {
                     r_taaJitter.Set(taaJitter);
                 }
 
                 int taaJitterSampleCount = r_taaJitterSampleCount.Get();
-                ImGui::SetNextItemWidth(fontSize * 12.0f);
-                if (ImGui::SliderInt("TAA jitter samples", &taaJitterSampleCount, r_taaJitterSampleCount.GetMinValue(), r_taaJitterSampleCount.GetMaxValue())) {
+                if (ImGui::SliderInt("Jitter samples", &taaJitterSampleCount, r_taaJitterSampleCount.GetMinValue(), r_taaJitterSampleCount.GetMaxValue())) {
                     r_taaJitterSampleCount.Set(taaJitterSampleCount);
                 }
 
                 float taaHistoryWeight = r_taaHistoryWeight.Get();
-                ImGui::SetNextItemWidth(fontSize * 12.0f);
-                if (ImGui::SliderFloat("TAA history weight", &taaHistoryWeight, r_taaHistoryWeight.GetMinValue(), r_taaHistoryWeight.GetMaxValue(), "%.3f")) {
+                if (ImGui::SliderFloat("History weight##TAA", &taaHistoryWeight, r_taaHistoryWeight.GetMinValue(), r_taaHistoryWeight.GetMaxValue(), "%.3f")) {
                     r_taaHistoryWeight.Set(taaHistoryWeight);
                 }
 
                 float taaColorBoxSigma = r_taaColorBoxSigma.Get();
-                ImGui::SetNextItemWidth(fontSize * 12.0f);
-                if (ImGui::SliderFloat("TAA color box sigma", &taaColorBoxSigma, r_taaColorBoxSigma.GetMinValue(), r_taaColorBoxSigma.GetMaxValue(), "%.3f")) {
+                if (ImGui::SliderFloat("Color box sigma", &taaColorBoxSigma, r_taaColorBoxSigma.GetMinValue(), r_taaColorBoxSigma.GetMaxValue(), "%.3f")) {
                     r_taaColorBoxSigma.Set(taaColorBoxSigma);
                 }
 
                 float taaSubpixelWeight = r_taaSubpixelWeight.Get();
-                ImGui::SetNextItemWidth(fontSize * 12.0f);
-                if (ImGui::SliderFloat("TAA subpixel weight", &taaSubpixelWeight, r_taaSubpixelWeight.GetMinValue(), r_taaSubpixelWeight.GetMaxValue(), "%.3f")) {
+                if (ImGui::SliderFloat("Subpixel weight", &taaSubpixelWeight, r_taaSubpixelWeight.GetMinValue(), r_taaSubpixelWeight.GetMaxValue(), "%.3f")) {
                     r_taaSubpixelWeight.Set(taaSubpixelWeight);
                 }
 
                 float taaLuminanceWeight = r_taaLuminanceWeight.Get();
-                ImGui::SetNextItemWidth(fontSize * 12.0f);
-                if (ImGui::SliderFloat("TAA luminance weight", &taaLuminanceWeight, r_taaLuminanceWeight.GetMinValue(), r_taaLuminanceWeight.GetMaxValue(), "%.3f")) {
+                if (ImGui::SliderFloat("Luminance weight", &taaLuminanceWeight, r_taaLuminanceWeight.GetMinValue(), r_taaLuminanceWeight.GetMaxValue(), "%.3f")) {
                     r_taaLuminanceWeight.Set(taaLuminanceWeight);
                 }
 
                 float taaDepthFallbackThreshold = r_taaDepthFallbackThreshold.Get();
-                ImGui::SetNextItemWidth(fontSize * 12.0f);
-                if (ImGui::DragFloat("TAA depth fallback threshold", &taaDepthFallbackThreshold, 0.05f, r_taaDepthFallbackThreshold.GetMinValue(), r_taaDepthFallbackThreshold.GetMaxValue(), "%.3f")) {
+                if (ImGui::DragFloat("Depth fallback limit", &taaDepthFallbackThreshold, 0.05f, r_taaDepthFallbackThreshold.GetMinValue(), r_taaDepthFallbackThreshold.GetMaxValue(), "%.3f")) {
                     r_taaDepthFallbackThreshold.Set(taaDepthFallbackThreshold);
                 }
             }
 
             if (roundedCollapsingHeader("Ambient Occlusion##AOHeader")) {
                 int aoMode = r_ao.Get();
-                ImGui::SetNextItemWidth(fontSize * 12.0f);
-                if (ImGui::Combo("Ambient occlusion", &aoMode, "Off\0GTAO\0")) {
+                if (ImGui::Combo("Mode##AO", &aoMode, "Off\0GTAO\0")) {
                     r_ao.Set(aoMode);
                 }
 
                 bool aoMultiBounce = r_aoMultiBounce.Get();
-                if (ImGui::Checkbox("Multi-bounce AO##AO", &aoMultiBounce)) {
+                if (ImGui::Checkbox("Multi-bounce##AO", &aoMultiBounce)) {
                     r_aoMultiBounce.Set(aoMultiBounce);
                 }
                 ImGui::SetItemTooltip("Approximates diffuse interreflection using material color. Applies to material AO even when GTAO is off. Changing this recompiles shaders.");
@@ -1272,19 +1246,16 @@ void App::BuildImGuiOverlay() {
                 }
                 ImGui::SetItemTooltip("Varies AO sampling each frame, even without TAA.");
                 float aoRadius = r_aoRadius.Get();
-                ImGui::SetNextItemWidth(fontSize * 12.0f);
                 if (ImGui::SliderFloat("Radius##AO", &aoRadius, r_aoRadius.GetMinValue(), r_aoRadius.GetMaxValue(), "%.2f m", ImGuiSliderFlags_Logarithmic)) {
                     r_aoRadius.Set(aoRadius);
                 }
                 if (useGTAO) {
                     int gtaoQuality = r_gtaoQuality.Get();
-                    ImGui::SetNextItemWidth(fontSize * 12.0f);
                     if (ImGui::Combo("Quality##GTAO", &gtaoQuality, "Low\0Medium\0High\0Ultra\0")) {
                         r_gtaoQuality.Set(gtaoQuality);
                     }
 
                     int gtaoDenoisePasses = r_gtaoDenoisePasses.Get();
-                    ImGui::SetNextItemWidth(fontSize * 12.0f);
                     if (ImGui::SliderInt("Denoise passes##GTAO", &gtaoDenoisePasses, r_gtaoDenoisePasses.GetMinValue(), r_gtaoDenoisePasses.GetMaxValue())) {
                         r_gtaoDenoisePasses.Set(gtaoDenoisePasses);
                     }
@@ -1295,43 +1266,36 @@ void App::BuildImGuiOverlay() {
                     }
 
                     float gtaoPower = r_gtaoPower.Get();
-                    ImGui::SetNextItemWidth(fontSize * 12.0f);
                     if (ImGui::SliderFloat("Power##GTAO", &gtaoPower, r_gtaoPower.GetMinValue(), r_gtaoPower.GetMaxValue(), "%.2f")) {
                         r_gtaoPower.Set(gtaoPower);
                     }
 
                     int gtaoDebug = r_gtaoDebug.Get();
-                    ImGui::SetNextItemWidth(fontSize * 12.0f);
                     if (ImGui::Combo("Debug source##GTAO", &gtaoDebug, "Off\0Final AO\0Raw visibility\0Edges\0Depth mip 0\0Depth mip 1\0Depth mip 2\0Depth mip 3\0Depth mip 4\0")) {
                         r_gtaoDebug.Set(gtaoDebug);
                     }
 
                     float gtaoFalloffRange = r_gtaoFalloffRange.Get();
-                    ImGui::SetNextItemWidth(fontSize * 12.0f);
                     if (ImGui::SliderFloat("Falloff range##GTAO", &gtaoFalloffRange, r_gtaoFalloffRange.GetMinValue(), r_gtaoFalloffRange.GetMaxValue(), "%.3f")) {
                         r_gtaoFalloffRange.Set(gtaoFalloffRange);
                     }
 
                     float gtaoRadiusMultiplier = r_gtaoRadiusMultiplier.Get();
-                    ImGui::SetNextItemWidth(fontSize * 12.0f);
                     if (ImGui::SliderFloat("Radius multiplier##GTAO", &gtaoRadiusMultiplier, r_gtaoRadiusMultiplier.GetMinValue(), r_gtaoRadiusMultiplier.GetMaxValue(), "%.3f")) {
                         r_gtaoRadiusMultiplier.Set(gtaoRadiusMultiplier);
                     }
 
                     float gtaoSampleDistributionPower = r_gtaoSampleDistributionPower.Get();
-                    ImGui::SetNextItemWidth(fontSize * 12.0f);
                     if (ImGui::SliderFloat("Sample distribution##GTAO", &gtaoSampleDistributionPower, r_gtaoSampleDistributionPower.GetMinValue(), r_gtaoSampleDistributionPower.GetMaxValue(), "%.2f")) {
                         r_gtaoSampleDistributionPower.Set(gtaoSampleDistributionPower);
                     }
 
                     float gtaoThinOccluderCompensation = r_gtaoThinOccluderCompensation.Get();
-                    ImGui::SetNextItemWidth(fontSize * 12.0f);
                     if (ImGui::SliderFloat("Thin occluder compensation##GTAO", &gtaoThinOccluderCompensation, r_gtaoThinOccluderCompensation.GetMinValue(), r_gtaoThinOccluderCompensation.GetMaxValue(), "%.2f")) {
                         r_gtaoThinOccluderCompensation.Set(gtaoThinOccluderCompensation);
                     }
 
                     float gtaoDepthMipSamplingOffset = r_gtaoDepthMipSamplingOffset.Get();
-                    ImGui::SetNextItemWidth(fontSize * 12.0f);
                     if (ImGui::SliderFloat("Depth mip offset##GTAO", &gtaoDepthMipSamplingOffset, r_gtaoDepthMipSamplingOffset.GetMinValue(), r_gtaoDepthMipSamplingOffset.GetMaxValue(), "%.2f")) {
                         r_gtaoDepthMipSamplingOffset.Set(gtaoDepthMipSamplingOffset);
                     }
@@ -1345,9 +1309,8 @@ void App::BuildImGuiOverlay() {
                     r_shadows2.Set(shadows);
                 }
 
-                ImGui::SetNextItemWidth(fontSize * 12.0f);
                 int shadowQuality = r_shadowMapQuality2.Get();
-                if (ImGui::Combo("Shadow map quality##Shadows", &shadowQuality,
+                if (ImGui::Combo("Quality##Shadows", &shadowQuality,
                     "1 comparison\0"
                     "5 comparisons\0"
                     "9 comparisons\0"
@@ -1366,7 +1329,6 @@ void App::BuildImGuiOverlay() {
                 if (ImGui::BeginTabBar("ShadowTabs")) {
                     if (ImGui::BeginTabItem("Cascaded Shadow Map")) {
                         ImGui::BeginDisabled(shadowQuality != 3);
-                        ImGui::SetNextItemWidth(fontSize * 12.0f);
                         float filterRadius = r_csmFilterRadius.Get();
                         if (ImGui::SliderFloat("Poisson filter radius", &filterRadius,
                             r_csmFilterRadius.GetMinValue(), r_csmFilterRadius.GetMaxValue(), "%.4f", ImGuiSliderFlags_AlwaysClamp)) {
@@ -1375,7 +1337,6 @@ void App::BuildImGuiOverlay() {
                         ImGui::SetItemTooltip("Q3 filter radius at 1024x1024. The effective texel radius scales with CSM resolution.");
                         ImGui::EndDisabled();
 
-                        ImGui::SetNextItemWidth(fontSize * 12.0f);
                         if (ImGui::BeginCombo("Resolution##Shadows", r_csmResolution.GetString())) {
                             static constexpr int resolutions[] = { 256, 512, 1024, 2048, 4096 };
                             const int currentResolution = r_csmResolution.Get();
@@ -1391,20 +1352,17 @@ void App::BuildImGuiOverlay() {
                             ImGui::EndCombo();
                         }
 
-                        ImGui::SetNextItemWidth(fontSize * 12.0f);
                         int cascadeCount = r_csmCount.Get();
                         if (ImGui::SliderInt("Cascade count##Shadows", &cascadeCount,
                             r_csmCount.GetMinValue(), r_csmCount.GetMaxValue(), "%d", ImGuiSliderFlags_AlwaysClamp)) {
                             r_csmCount.Set(cascadeCount);
                         }
 
-                        ImGui::SetNextItemWidth(fontSize * 12.0f);
                         float distance = r_csmMaxDistance.Get();
                         if (ImGui::DragFloat("Max distance##Shadows", &distance, 1.0f, 0.0f, 1000000.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp)) {
                             r_csmMaxDistance.Set(distance);
                         }
 
-                        ImGui::SetNextItemWidth(fontSize * 12.0f);
                         float distributionExponent = r_csmDistributionExponent.Get();
                         if (ImGui::SliderFloat("Distribution exponent##Shadows", &distributionExponent,
                             r_csmDistributionExponent.GetMinValue(), r_csmDistributionExponent.GetMaxValue(), "%.2f", ImGuiSliderFlags_AlwaysClamp)) {
@@ -1412,7 +1370,6 @@ void App::BuildImGuiOverlay() {
                         }
                         ImGui::SetItemTooltip("Ratio of successive cascade lengths. 1 gives uniform splits, 3 gives 1:3:9:27 for four cascades.");
 
-                        ImGui::SetNextItemWidth(fontSize * 12.0f);
                         float blendFraction = r_csmBlendFraction.Get();
                         if (ImGui::SliderFloat("Blend fraction##Shadows", &blendFraction,
                             r_csmBlendFraction.GetMinValue(), r_csmBlendFraction.GetMaxValue(), "%.2f", ImGuiSliderFlags_AlwaysClamp)) {
@@ -1430,13 +1387,11 @@ void App::BuildImGuiOverlay() {
                             "Volumetric fog changes patterns only when its own history is valid.");
                         ImGui::EndDisabled();
 
-                        ImGui::SetNextItemWidth(fontSize * 12.0f);
                         float fadeFraction = r_csmFadeFraction.Get();
                         if (ImGui::SliderFloat("Distance fade fraction", &fadeFraction, 0.01f, 1.0f, "%.2f")) {
                             r_csmFadeFraction.Set(fadeFraction);
                         }
 
-                        ImGui::SetNextItemWidth(fontSize * 12.0f);
                         float normalBias = r_csmReceiverNormalBias.Get();
                         if (ImGui::SliderFloat("Receiver normal bias##Shadows", &normalBias,
                             r_csmReceiverNormalBias.GetMinValue(), r_csmReceiverNormalBias.GetMaxValue(), "%.3f texels", ImGuiSliderFlags_AlwaysClamp)) {
@@ -1444,21 +1399,18 @@ void App::BuildImGuiOverlay() {
                         }
                         ImGui::SetItemTooltip("r_csmReceiverNormalBias\nMaximum CSM normal offset in shadow texels.");
 
-                        ImGui::SetNextItemWidth(fontSize * 12.0f);
                         float constantBiasFraction = r_csmConstantDepthBiasFraction.Get();
                         if (ImGui::DragFloat("Constant bias (fraction)##Shadows", &constantBiasFraction, 0.000005f, 0.0f, 0.0f, "%.8f")) {
                             r_csmConstantDepthBiasFraction.Set(constantBiasFraction);
                         }
                         ImGui::SetItemTooltip("r_csmConstantDepthBiasFraction\nCSM depth bias relative to cascade 0's depth range.");
 
-                        ImGui::SetNextItemWidth(fontSize * 12.0f);
                         float slopeBias = r_csmSlopeScaledDepthBias.Get();
                         if (ImGui::DragFloat("Slope-scaled depth bias##Shadows", &slopeBias, 0.05f, 0.0f, 0.0f, "%.2f")) {
                             r_csmSlopeScaledDepthBias.Set(slopeBias);
                         }
                         ImGui::SetItemTooltip("r_csmSlopeScaledDepthBias\nDepth slope multiplier for CSM bias.");
 
-                        ImGui::SetNextItemWidth(fontSize * 12.0f);
                         int debugMode = r_shadowDebug.Get();
                         if (ImGui::Combo("Debug view##Shadows", &debugMode, "Off\0Visibility\0Coverage\0")) {
                             r_shadowDebug.Set(debugMode);
@@ -1472,7 +1424,6 @@ void App::BuildImGuiOverlay() {
                         selectedCascade = BE1::Clamp(selectedCascade, 0, previewCascadeCount - 1);
 
                         if (previewCascadeCount > 1) {
-                            ImGui::SetNextItemWidth(fontSize * 12.0f);
                             ImGui::SliderInt("Cascade##ShadowMapDepth", &selectedCascade, 0, previewCascadeCount - 1);
                         }
 
@@ -1485,7 +1436,6 @@ void App::BuildImGuiOverlay() {
 
                     if (ImGui::BeginTabItem("Shadow Atlas")) {
                         ImGui::BeginDisabled(shadowQuality != 3);
-                        ImGui::SetNextItemWidth(fontSize * 12.0f);
                         float localFilterRadius = r_shadowMapFilterRadius.Get();
                         if (ImGui::SliderFloat("Poisson filter radius", &localFilterRadius,
                             r_shadowMapFilterRadius.GetMinValue(), r_shadowMapFilterRadius.GetMaxValue(), "%.3f texels", ImGuiSliderFlags_AlwaysClamp)) {
@@ -1494,8 +1444,7 @@ void App::BuildImGuiOverlay() {
                         ImGui::SetItemTooltip("r_shadowMapFilterRadius\nPoint/Spot Q3 maximum sample radius in texels at 1024 resolution. Scales with usable tile resolution.\nA wider spot cone produces a wider world-space filter at the same depth.");
                         ImGui::EndDisabled();
 
-                        ImGui::SetNextItemWidth(fontSize * 12.0f);
-                        if (ImGui::BeginCombo("Atlas size##ShadowAtlas", r_shadowAtlasSize.GetString())) {
+                        if (ImGui::BeginCombo("Size##ShadowAtlas", r_shadowAtlasSize.GetString())) {
                             static constexpr int atlasSizes[] = { 1024, 2048, 4096, 8192 };
                             const int currentSize = r_shadowAtlasSize.Get();
                             for (int atlasSize : atlasSizes) {
@@ -1511,7 +1460,6 @@ void App::BuildImGuiOverlay() {
                         }
                         ImGui::SetItemTooltip("r_shadowAtlasSize\nAtlas side length in texels. Uses power-of-two sizes; other values are rounded down.");
 
-                        ImGui::SetNextItemWidth(fontSize * 12.0f);
                         if (ImGui::BeginCombo("Max tile resolution##ShadowAtlas", r_shadowAtlasMaxTileResolution.GetString())) {
                             static constexpr int tileResolutions[] = { 64, 128, 256, 512, 1024, 2048 };
                             const int currentResolution = r_shadowAtlasMaxTileResolution.Get();
@@ -1529,15 +1477,13 @@ void App::BuildImGuiOverlay() {
                         ImGui::SetItemTooltip("r_shadowAtlasMaxTileResolution\nMaximum tile resolution including border. Applies per face for Point lights. Limited by atlas size; non-power-of-two values are rounded down.");
 
                         int maxShadowViews = r_shadowAtlasMaxViews.Get();
-                        ImGui::SetNextItemWidth(fontSize * 12.0f);
-                        if (ImGui::SliderInt("Max shadow views##ShadowAtlas", &maxShadowViews,
+                        if (ImGui::SliderInt("Max views##ShadowAtlas", &maxShadowViews,
                             r_shadowAtlasMaxViews.GetMinValue(), r_shadowAtlasMaxViews.GetMaxValue(), "%d", ImGuiSliderFlags_AlwaysClamp)) {
                             r_shadowAtlasMaxViews.Set(maxShadowViews);
                         }
                         ImGui::SetItemTooltip("r_shadowAtlasMaxViews\nMaximum shadow views per camera. Spot uses 1 view, Point uses 6. 0 disables local shadows. Ctrl+click to enter a value.");
 
                         float projectedSizeScaleSpot = r_shadowMapProjectedSizeScaleSpot.Get();
-                        ImGui::SetNextItemWidth(fontSize * 12.0f);
                         if (ImGui::SliderFloat("Spot projected size scale##ShadowAtlas", &projectedSizeScaleSpot,
                             r_shadowMapProjectedSizeScaleSpot.GetMinValue(), r_shadowMapProjectedSizeScaleSpot.GetMaxValue(), "%.3f", ImGuiSliderFlags_AlwaysClamp)) {
                             r_shadowMapProjectedSizeScaleSpot.Set(projectedSizeScaleSpot);
@@ -1545,7 +1491,6 @@ void App::BuildImGuiOverlay() {
                         ImGui::SetItemTooltip("r_shadowMapProjectedSizeScaleSpot\nScales projected light size when selecting Spot shadow resolution. Higher values request higher resolutions.");
 
                         float projectedSizeScalePoint = r_shadowMapProjectedSizeScalePoint.Get();
-                        ImGui::SetNextItemWidth(fontSize * 12.0f);
                         if (ImGui::SliderFloat("Point projected size scale##ShadowAtlas", &projectedSizeScalePoint,
                             r_shadowMapProjectedSizeScalePoint.GetMinValue(), r_shadowMapProjectedSizeScalePoint.GetMaxValue(), "%.3f", ImGuiSliderFlags_AlwaysClamp)) {
                             r_shadowMapProjectedSizeScalePoint.Set(projectedSizeScalePoint);
@@ -1560,7 +1505,6 @@ void App::BuildImGuiOverlay() {
 
                         ImGui::BeginDisabled(!shadowLoadBalancing);
                         int updateMinProjectedSize = r_shadowMapUpdateMinProjectedSize.Get();
-                        ImGui::SetNextItemWidth(fontSize * 12.0f);
                         if (ImGui::SliderInt("Every-frame size##ShadowAtlas", &updateMinProjectedSize,
                             r_shadowMapUpdateMinProjectedSize.GetMinValue(), r_shadowMapUpdateMinProjectedSize.GetMaxValue(), "%d px", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp)) {
                             r_shadowMapUpdateMinProjectedSize.Set(updateMinProjectedSize);
@@ -1579,14 +1523,13 @@ void App::BuildImGuiOverlay() {
 
             if (roundedCollapsingHeader("Screen Space Reflection##SSRHeader")) {
                 bool ssr = r_ssr.Get();
-                if (ImGui::Checkbox("Screen-space reflections", &ssr)) {
+                if (ImGui::Checkbox("Enabled##SSR", &ssr)) {
                     r_ssr.Set(ssr);
                 }
 
                 ImGui::BeginDisabled(!ssr);
 
                 int ssrResolutionMode = r_ssrResolutionMode.Get();
-                ImGui::SetNextItemWidth(fontSize * 12.0f);
                 if (ImGui::Combo("Resolution##SSR", &ssrResolutionMode, "Full\0Half (1/2)\0Quarter (1/4)\0")) {
                     r_ssrResolutionMode.Set(ssrResolutionMode);
                 }
@@ -1598,7 +1541,6 @@ void App::BuildImGuiOverlay() {
                 }
 
                 int ssrDebug = r_ssrDebug.Get();
-                ImGui::SetNextItemWidth(fontSize * 12.0f);
                 if (ImGui::Combo("Debug output##SSR", &ssrDebug, "Off\0Raw reflection\0Upsampled reflection\0Trace status\0History UV\0Confidence\0Iterations\0")) {
                     r_ssrDebug.Set(ssrDebug);
                 }
@@ -1611,19 +1553,16 @@ void App::BuildImGuiOverlay() {
                 ImGui::EndDisabled();
 
                 int ssrTraceMaxIterations = r_ssrTraceMaxIterations.Get();
-                ImGui::SetNextItemWidth(fontSize * 12.0f);
                 if (ImGui::SliderInt("Trace max iterations", &ssrTraceMaxIterations, r_ssrTraceMaxIterations.GetMinValue(), r_ssrTraceMaxIterations.GetMaxValue())) {
                     r_ssrTraceMaxIterations.Set(ssrTraceMaxIterations);
                 }
 
                 float ssrTraceThickness = r_ssrTraceThickness.Get();
-                ImGui::SetNextItemWidth(fontSize * 12.0f);
                 if (ImGui::SliderFloat("Trace thickness", &ssrTraceThickness, r_ssrTraceThickness.GetMinValue(), r_ssrTraceThickness.GetMaxValue(), "%.2f m")) {
                     r_ssrTraceThickness.Set(ssrTraceThickness);
                 }
 
                 float ssrRayRoughnessScale = r_ssrRayRoughnessScale.Get();
-                ImGui::SetNextItemWidth(fontSize * 12.0f);
                 if (ImGui::SliderFloat("Ray roughness scale", &ssrRayRoughnessScale,
                     r_ssrRayRoughnessScale.GetMinValue(), r_ssrRayRoughnessScale.GetMaxValue(), "%.2f")) {
                     r_ssrRayRoughnessScale.Set(ssrRayRoughnessScale);
@@ -1631,19 +1570,16 @@ void App::BuildImGuiOverlay() {
                 ImGui::SetItemTooltip("Distributes GGX roughness between stochastic ray directions and cone filtering. 0 uses mirror rays; 0.71 is an even split.");
 
                 float ssrScreenEdgeFade = r_ssrScreenEdgeFade.Get();
-                ImGui::SetNextItemWidth(fontSize * 12.0f);
                 if (ImGui::SliderFloat("Screen-edge fade", &ssrScreenEdgeFade, r_ssrScreenEdgeFade.GetMinValue(), r_ssrScreenEdgeFade.GetMaxValue(), "%.3f")) {
                     r_ssrScreenEdgeFade.Set(ssrScreenEdgeFade);
                 }
 
                 float ssrRoughnessFadeStart = r_ssrRoughnessFadeStart.Get();
                 float ssrRoughnessFadeEnd = r_ssrRoughnessFadeEnd.Get();
-                ImGui::SetNextItemWidth(fontSize * 12.0f);
                 if (ImGui::SliderFloat("Roughness fade start", &ssrRoughnessFadeStart, r_ssrRoughnessFadeStart.GetMinValue(), ssrRoughnessFadeEnd, "%.2f")) {
                     r_ssrRoughnessFadeStart.Set(ssrRoughnessFadeStart);
                 }
 
-                ImGui::SetNextItemWidth(fontSize * 12.0f);
                 if (ImGui::SliderFloat("Roughness fade end", &ssrRoughnessFadeEnd, r_ssrRoughnessFadeEnd.GetMinValue(), r_ssrRoughnessFadeEnd.GetMaxValue(), "%.2f")) {
                     r_ssrRoughnessFadeEnd.Set(ssrRoughnessFadeEnd);
                     if (r_ssrRoughnessFadeStart.Get() > ssrRoughnessFadeEnd) {
@@ -1658,8 +1594,7 @@ void App::BuildImGuiOverlay() {
 
                 ImGui::BeginDisabled(!ssrTemporal);
                 float ssrTemporalHistoryWeight = r_ssrTemporalHistoryWeight.Get();
-                ImGui::SetNextItemWidth(fontSize * 12.0f);
-                if (ImGui::SliderFloat("Temporal history weight", &ssrTemporalHistoryWeight, r_ssrTemporalHistoryWeight.GetMinValue(), r_ssrTemporalHistoryWeight.GetMaxValue(), "%.2f")) {
+                if (ImGui::SliderFloat("History weight##SSR", &ssrTemporalHistoryWeight, r_ssrTemporalHistoryWeight.GetMinValue(), r_ssrTemporalHistoryWeight.GetMaxValue(), "%.2f")) {
                     r_ssrTemporalHistoryWeight.Set(ssrTemporalHistoryWeight);
                 }
                 ImGui::EndDisabled();
@@ -1670,7 +1605,6 @@ void App::BuildImGuiOverlay() {
             if (roundedCollapsingHeader("Fog##VolumetricFogHeader")) {
                 ImGui::PushID("VolumetricFog");
                 float fogAnisotropy = r_fogAnisotropy.Get();
-                ImGui::SetNextItemWidth(fontSize * 12.0f);
                 if (ImGui::SliderFloat("Anisotropy (g)", &fogAnisotropy,
                     r_fogAnisotropy.GetMinValue(), r_fogAnisotropy.GetMaxValue(), "%.2f", ImGuiSliderFlags_AlwaysClamp)) {
                     r_fogAnisotropy.Set(fogAnisotropy);
@@ -1684,7 +1618,6 @@ void App::BuildImGuiOverlay() {
                 ImGui::SetItemTooltip("Render fog media with froxel volumes. Height fog remains analytic when disabled.");
 
                 ImGui::BeginDisabled(!vfogEnabled);
-                ImGui::PushItemWidth(fontSize * 12.0f);
 
                 int vfogTileBaseSize = r_vfogTileBaseSize.Get();
                 if (ImGui::SliderInt("Tile base size", &vfogTileBaseSize,
@@ -1778,22 +1711,20 @@ void App::BuildImGuiOverlay() {
                 }
                 ImGui::EndDisabled();
 
-                ImGui::PopItemWidth();
                 ImGui::EndDisabled();
                 ImGui::PopID();
             }
 
             if (roundedCollapsingHeader("Post Process##RenderPostProcessHeader")) {
                 bool postProcessing = !r_skipPostProcess.Get();
-                if (ImGui::Checkbox("Post processing", &postProcessing)) {
+                if (ImGui::Checkbox("Enabled##PostProcess", &postProcessing)) {
                     r_skipPostProcess.Set(!postProcessing);
                 }
 
                 if (ImGui::BeginTabBar("PostProcessTabs")) {
                     if (ImGui::BeginTabItem("Bloom")) {
                         int bloomMode = r_bloom.Get();
-                        ImGui::SetNextItemWidth(fontSize * 12.0f);
-                        if (ImGui::Combo("Bloom", &bloomMode,
+                        if (ImGui::Combo("Mode", &bloomMode,
                             "Off\0"
                             "Pyramid\0"
                             "Convolution\0")) {
@@ -1805,20 +1736,17 @@ void App::BuildImGuiOverlay() {
 
                         if (useBloom) {
                             float bloomThreshold = r_bloomThreshold.Get();
-                            ImGui::SetNextItemWidth(fontSize * 12.0f);
-                            if (ImGui::SliderFloat("Bloom threshold", &bloomThreshold, r_bloomThreshold.GetMinValue(), r_bloomThreshold.GetMaxValue(), "%.2f")) {
+                            if (ImGui::SliderFloat("Threshold", &bloomThreshold, r_bloomThreshold.GetMinValue(), r_bloomThreshold.GetMaxValue(), "%.2f")) {
                                 r_bloomThreshold.Set(bloomThreshold);
                             }
 
                             float bloomIntensity = r_bloomIntensity.Get();
-                            ImGui::SetNextItemWidth(fontSize * 12.0f);
-                            if (ImGui::SliderFloat("Bloom intensity", &bloomIntensity, r_bloomIntensity.GetMinValue(), r_bloomIntensity.GetMaxValue(), "%.3f")) {
+                            if (ImGui::SliderFloat("Intensity", &bloomIntensity, r_bloomIntensity.GetMinValue(), r_bloomIntensity.GetMaxValue(), "%.3f")) {
                                 r_bloomIntensity.Set(bloomIntensity);
                             }
 
                             float bloomDirtIntensity = r_bloomDirtIntensity.Get();
-                            ImGui::SetNextItemWidth(fontSize * 12.0f);
-                            if (ImGui::SliderFloat("Bloom dirt intensity", &bloomDirtIntensity,
+                            if (ImGui::SliderFloat("Dirt intensity", &bloomDirtIntensity,
                                 r_bloomDirtIntensity.GetMinValue(), r_bloomDirtIntensity.GetMaxValue(), "%.3f")) {
                                 r_bloomDirtIntensity.Set(bloomDirtIntensity);
                             }
@@ -1826,41 +1754,35 @@ void App::BuildImGuiOverlay() {
 
                         if (usePyramidBloom) {
                             int pyramidBloomPrefilterQuality = r_pyramidBloomPrefilterQuality.Get();
-                            ImGui::SetNextItemWidth(fontSize * 12.0f);
-                            if (ImGui::Combo("Bloom prefilter quality", &pyramidBloomPrefilterQuality,
+                            if (ImGui::Combo("Prefilter quality", &pyramidBloomPrefilterQuality,
                                 "Rotated Grid 5 Tap\0"
                                 "Jimenez 13 Tap\0")) {
                                 r_pyramidBloomPrefilterQuality.Set(pyramidBloomPrefilterQuality);
                             }
 
                             int pyramidBloomMipCount = r_pyramidBloomMipCount.Get();
-                            ImGui::SetNextItemWidth(fontSize * 12.0f);
-                            if (ImGui::SliderInt("Bloom mip count", &pyramidBloomMipCount,
+                            if (ImGui::SliderInt("Mip count", &pyramidBloomMipCount,
                                 r_pyramidBloomMipCount.GetMinValue(), r_pyramidBloomMipCount.GetMaxValue(), "%d", ImGuiSliderFlags_AlwaysClamp)) {
                                 r_pyramidBloomMipCount.Set(pyramidBloomMipCount);
                             }
 
                             float pyramidBloomScatter = r_pyramidBloomScatter.Get();
-                            ImGui::SetNextItemWidth(fontSize * 12.0f);
-                            if (ImGui::SliderFloat("Bloom scatter", &pyramidBloomScatter, r_pyramidBloomScatter.GetMinValue(), r_pyramidBloomScatter.GetMaxValue(), "%.3f")) {
+                            if (ImGui::SliderFloat("Scatter", &pyramidBloomScatter, r_pyramidBloomScatter.GetMinValue(), r_pyramidBloomScatter.GetMaxValue(), "%.3f")) {
                                 r_pyramidBloomScatter.Set(pyramidBloomScatter);
                             }
 
                             float pyramidBloomPrefilterRadius = r_pyramidBloomPrefilterRadius.Get();
-                            ImGui::SetNextItemWidth(fontSize * 12.0f);
-                            if (ImGui::SliderFloat("Bloom prefilter radius", &pyramidBloomPrefilterRadius, r_pyramidBloomPrefilterRadius.GetMinValue(), r_pyramidBloomPrefilterRadius.GetMaxValue(), "%.2f")) {
+                            if (ImGui::SliderFloat("Prefilter radius##Pyramid", &pyramidBloomPrefilterRadius, r_pyramidBloomPrefilterRadius.GetMinValue(), r_pyramidBloomPrefilterRadius.GetMaxValue(), "%.2f")) {
                                 r_pyramidBloomPrefilterRadius.Set(pyramidBloomPrefilterRadius);
                             }
 
                             float pyramidBloomDownsampleRadius = r_pyramidBloomDownsampleRadius.Get();
-                            ImGui::SetNextItemWidth(fontSize * 12.0f);
-                            if (ImGui::SliderFloat("Bloom downsample radius", &pyramidBloomDownsampleRadius, r_pyramidBloomDownsampleRadius.GetMinValue(), r_pyramidBloomDownsampleRadius.GetMaxValue(), "%.2f")) {
+                            if (ImGui::SliderFloat("Downsample radius", &pyramidBloomDownsampleRadius, r_pyramidBloomDownsampleRadius.GetMinValue(), r_pyramidBloomDownsampleRadius.GetMaxValue(), "%.2f")) {
                                 r_pyramidBloomDownsampleRadius.Set(pyramidBloomDownsampleRadius);
                             }
 
                             float pyramidBloomUpsampleRadius = r_pyramidBloomUpsampleRadius.Get();
-                            ImGui::SetNextItemWidth(fontSize * 12.0f);
-                            if (ImGui::SliderFloat("Bloom upsample radius", &pyramidBloomUpsampleRadius, r_pyramidBloomUpsampleRadius.GetMinValue(), r_pyramidBloomUpsampleRadius.GetMaxValue(), "%.2f")) {
+                            if (ImGui::SliderFloat("Upsample radius", &pyramidBloomUpsampleRadius, r_pyramidBloomUpsampleRadius.GetMinValue(), r_pyramidBloomUpsampleRadius.GetMaxValue(), "%.2f")) {
                                 r_pyramidBloomUpsampleRadius.Set(pyramidBloomUpsampleRadius);
                             }
                         }
@@ -1869,8 +1791,7 @@ void App::BuildImGuiOverlay() {
                             static constexpr int convolutionBloomFFTMaxSizeOptions[] = { 256, 512, 1024 };
                             int convolutionBloomFFTMaxSize = r_convolutionBloomFFTMaxSize.Get();
                             int convolutionBloomFFTMaxSizeIndex = convolutionBloomFFTMaxSize <= 256 ? 0 : (convolutionBloomFFTMaxSize <= 512 ? 1 : 2);
-                            ImGui::SetNextItemWidth(fontSize * 12.0f);
-                            if (ImGui::Combo("Bloom FFT max size", &convolutionBloomFFTMaxSizeIndex,
+                            if (ImGui::Combo("FFT max size", &convolutionBloomFFTMaxSizeIndex,
                                 "256\0"
                                 "512\0"
                                 "1024\0")) {
@@ -1878,15 +1799,13 @@ void App::BuildImGuiOverlay() {
                             }
 
                             float convolutionBloomPrefilterRadius = r_convolutionBloomPrefilterRadius.Get();
-                            ImGui::SetNextItemWidth(fontSize * 12.0f);
-                            if (ImGui::SliderFloat("Bloom prefilter radius", &convolutionBloomPrefilterRadius, r_convolutionBloomPrefilterRadius.GetMinValue(), r_convolutionBloomPrefilterRadius.GetMaxValue(), "%.2f")) {
+                            if (ImGui::SliderFloat("Prefilter radius##Convolution", &convolutionBloomPrefilterRadius, r_convolutionBloomPrefilterRadius.GetMinValue(), r_convolutionBloomPrefilterRadius.GetMaxValue(), "%.2f")) {
                                 r_convolutionBloomPrefilterRadius.Set(convolutionBloomPrefilterRadius);
                             }
 
                             int convolutionBloomKernelSource = app_convolutionBloomKernelSource.Get();
                             const char *currentKernelSourceName = convolutionBloomKernelSource == static_cast<int>(App::ConvolutionBloomKernelSource::GenerateFromAperture) ? "From Aperture" : "Preset";
-                            ImGui::SetNextItemWidth(fontSize * 12.0f);
-                            if (ImGui::BeginCombo("Bloom kernel source", currentKernelSourceName)) {
+                            if (ImGui::BeginCombo("Kernel source", currentKernelSourceName)) {
                                 const bool presetSelected = convolutionBloomKernelSource == static_cast<int>(App::ConvolutionBloomKernelSource::Preset);
                                 if (ImGui::Selectable("Preset", presetSelected)) {
                                     if (!presetSelected) {
@@ -1913,8 +1832,7 @@ void App::BuildImGuiOverlay() {
                             if (convolutionBloomKernelSource == static_cast<int>(App::ConvolutionBloomKernelSource::Preset)) {
                                 char currentKernelName[32];
                                 GetConvolutionBloomKernelPresetName(app_convolutionBloomKernelPreset.Get(), currentKernelName, sizeof(currentKernelName));
-                                ImGui::SetNextItemWidth(fontSize * 12.0f);
-                                if (ImGui::BeginCombo("Bloom kernel preset", currentKernelName)) {
+                                if (ImGui::BeginCombo("Kernel preset", currentKernelName)) {
                                     for (int kernelPreset = 0; kernelPreset < App::ConvolutionBloomKernelPresetCount; ++kernelPreset) {
                                         char kernelName[32];
                                         GetConvolutionBloomKernelPresetName(kernelPreset, kernelName, sizeof(kernelName));
@@ -1933,8 +1851,7 @@ void App::BuildImGuiOverlay() {
                                 }
                             } else if (convolutionBloomKernelSource == static_cast<int>(App::ConvolutionBloomKernelSource::GenerateFromAperture)) {
                                 int convolutionBloomAperturePreset = app_convolutionBloomAperturePreset.Get();
-                                ImGui::SetNextItemWidth(fontSize * 12.0f);
-                                if (ImGui::Combo("Bloom aperture preset", &convolutionBloomAperturePreset,
+                                if (ImGui::Combo("Aperture preset", &convolutionBloomAperturePreset,
                                     "Triangle\0"
                                     "Square\0"
                                     "Horz Rectangle\0"
@@ -1961,26 +1878,22 @@ void App::BuildImGuiOverlay() {
                             }
 
                             float convolutionBloomKernelRotation = r_convolutionBloomKernelRotation.Get();
-                            ImGui::SetNextItemWidth(fontSize * 12.0f);
-                            if (ImGui::SliderFloat("Bloom kernel rotation", &convolutionBloomKernelRotation, -180.0f, 180.0f, "%.1f deg")) {
+                            if (ImGui::SliderFloat("Kernel rotation", &convolutionBloomKernelRotation, -180.0f, 180.0f, "%.1f deg")) {
                                 r_convolutionBloomKernelRotation.Set(convolutionBloomKernelRotation);
                             }
 
                             float convolutionBloomKernelScale = r_convolutionBloomKernelScale.Get();
-                            ImGui::SetNextItemWidth(fontSize * 12.0f);
-                            if (ImGui::SliderFloat("Bloom kernel scale", &convolutionBloomKernelScale, r_convolutionBloomKernelScale.GetMinValue(), r_convolutionBloomKernelScale.GetMaxValue(), "%.3f")) {
+                            if (ImGui::SliderFloat("Kernel scale", &convolutionBloomKernelScale, r_convolutionBloomKernelScale.GetMinValue(), r_convolutionBloomKernelScale.GetMaxValue(), "%.3f")) {
                                 r_convolutionBloomKernelScale.Set(convolutionBloomKernelScale);
                             }
 
                             float convolutionBloomKernelGain = r_convolutionBloomKernelGain.Get();
-                            ImGui::SetNextItemWidth(fontSize * 12.0f);
-                            if (ImGui::SliderFloat("Bloom kernel gain", &convolutionBloomKernelGain, r_convolutionBloomKernelGain.GetMinValue(), r_convolutionBloomKernelGain.GetMaxValue(), "%.4f")) {
+                            if (ImGui::SliderFloat("Kernel gain", &convolutionBloomKernelGain, r_convolutionBloomKernelGain.GetMinValue(), r_convolutionBloomKernelGain.GetMaxValue(), "%.4f")) {
                                 r_convolutionBloomKernelGain.Set(convolutionBloomKernelGain);
                             }
 
                             float convolutionBloomPaddingTrim = r_convolutionBloomPaddingTrim.Get();
-                            ImGui::SetNextItemWidth(fontSize * 12.0f);
-                            if (ImGui::SliderFloat("Bloom padding trim", &convolutionBloomPaddingTrim, r_convolutionBloomPaddingTrim.GetMinValue(), r_convolutionBloomPaddingTrim.GetMaxValue(), "%.3f")) {
+                            if (ImGui::SliderFloat("Padding trim", &convolutionBloomPaddingTrim, r_convolutionBloomPaddingTrim.GetMinValue(), r_convolutionBloomPaddingTrim.GetMaxValue(), "%.3f")) {
                                 r_convolutionBloomPaddingTrim.Set(convolutionBloomPaddingTrim);
                             }
 
@@ -1988,15 +1901,13 @@ void App::BuildImGuiOverlay() {
                                 bool regenerateConvolutionBloomKernel = false;
 
                                 float convolutionBloomApertureScale = r_convolutionBloomApertureScale.Get();
-                                ImGui::SetNextItemWidth(fontSize * 12.0f);
-                                if (ImGui::SliderFloat("Bloom aperture scale", &convolutionBloomApertureScale, r_convolutionBloomApertureScale.GetMinValue(), r_convolutionBloomApertureScale.GetMaxValue(), "%.3f")) {
+                                if (ImGui::SliderFloat("Aperture scale", &convolutionBloomApertureScale, r_convolutionBloomApertureScale.GetMinValue(), r_convolutionBloomApertureScale.GetMaxValue(), "%.3f")) {
                                     r_convolutionBloomApertureScale.Set(convolutionBloomApertureScale);
                                 }
                                 regenerateConvolutionBloomKernel |= ImGui::IsItemDeactivatedAfterEdit();
 
                                 float convolutionBloomDispersionAmount = r_convolutionBloomDispersionAmount.Get();
-                                ImGui::SetNextItemWidth(fontSize * 12.0f);
-                                if (ImGui::SliderFloat("Bloom dispersion amount", &convolutionBloomDispersionAmount, r_convolutionBloomDispersionAmount.GetMinValue(), r_convolutionBloomDispersionAmount.GetMaxValue(), "%.3f")) {
+                                if (ImGui::SliderFloat("Dispersion amount", &convolutionBloomDispersionAmount, r_convolutionBloomDispersionAmount.GetMinValue(), r_convolutionBloomDispersionAmount.GetMaxValue(), "%.3f")) {
                                     r_convolutionBloomDispersionAmount.Set(convolutionBloomDispersionAmount);
                                 }
                                 regenerateConvolutionBloomKernel |= ImGui::IsItemDeactivatedAfterEdit();
@@ -2012,7 +1923,7 @@ void App::BuildImGuiOverlay() {
 
                     if (ImGui::BeginTabItem("Tone Mapping")) {
                         bool toneMapping = r_toneMapping.Get();
-                        if (ImGui::Checkbox("Tone mapping", &toneMapping)) {
+                        if (ImGui::Checkbox("Enabled", &toneMapping)) {
                             r_toneMapping.Set(toneMapping);
                         }
 
@@ -2022,8 +1933,7 @@ void App::BuildImGuiOverlay() {
                             ImGui::SetItemTooltip("Uses Filmic GT below %g nits of output peak luminance, otherwise GT7.", GT7_SDR_PAPER_WHITE_NITS);
                         } else {
                             int toneMapOp = BE1::Clamp(r_toneMapOp.Get(), static_cast<int>(ToneMappingOperator::Linear), static_cast<int>(ToneMappingOperator::ACESFitted));
-                            ImGui::SetNextItemWidth(fontSize * 12.0f);
-                            if (ImGui::Combo("Tone map operator", &toneMapOp,
+                            if (ImGui::Combo("Operator", &toneMapOp,
                                 "Linear\0"
                                 "Exponential\0"
                                 "Logarithmic\0"
@@ -2046,40 +1956,34 @@ void App::BuildImGuiOverlay() {
 
                         float luminanceLogMin = r_toneMapLuminanceLogMin.Get();
                         float luminanceLogMax = r_toneMapLuminanceLogMax.Get();
-                        ImGui::SetNextItemWidth(fontSize * 12.0f);
                         if (ImGui::DragFloatRange2("Luminance log2 range", &luminanceLogMin, &luminanceLogMax, 0.05f, -16.0f, 16.0f, "Min: %.2f", "Max: %.2f")) {
                             r_toneMapLuminanceLogMin.Set(luminanceLogMin);
                             r_toneMapLuminanceLogMax.Set(BE1::Max(luminanceLogMax, luminanceLogMin + 0.0001f));
                         }
 
                         float luminanceAdaptationRate = r_toneMapLuminanceAdaptationRate.Get();
-                        ImGui::SetNextItemWidth(fontSize * 12.0f);
                         if (ImGui::SliderFloat("Luminance adaptation rate", &luminanceAdaptationRate, r_toneMapLuminanceAdaptationRate.GetMinValue(), r_toneMapLuminanceAdaptationRate.GetMaxValue(), "%.2f")) {
                             r_toneMapLuminanceAdaptationRate.Set(luminanceAdaptationRate);
                         }
 
                         float middleGray = r_toneMapMiddleGray.Get();
-                        ImGui::SetNextItemWidth(fontSize * 12.0f);
                         if (ImGui::SliderFloat("Middle gray", &middleGray, r_toneMapMiddleGray.GetMinValue(), r_toneMapMiddleGray.GetMaxValue(), "%.3f")) {
                             r_toneMapMiddleGray.Set(middleGray);
                         }
 
                         float exposureCompensation = r_toneMapExposureCompensation.Get();
-                        ImGui::SetNextItemWidth(fontSize * 12.0f);
                         if (ImGui::SliderFloat("Exposure compensation", &exposureCompensation, r_toneMapExposureCompensation.GetMinValue(), r_toneMapExposureCompensation.GetMaxValue(), "%.2f EV")) {
                             r_toneMapExposureCompensation.Set(exposureCompensation);
                         }
 
                         float minExposureEV = r_toneMapMinExposureEV.Get();
                         float maxExposureEV = r_toneMapMaxExposureEV.Get();
-                        ImGui::SetNextItemWidth(fontSize * 12.0f);
                         if (ImGui::DragFloatRange2("Auto exposure EV range", &minExposureEV, &maxExposureEV, 0.05f, r_toneMapMinExposureEV.GetMinValue(), r_toneMapMaxExposureEV.GetMaxValue(), "Min: %.2f EV", "Max: %.2f EV")) {
                             r_toneMapMinExposureEV.Set(minExposureEV);
                             r_toneMapMaxExposureEV.Set(BE1::Max(maxExposureEV, minExposureEV));
                         }
 
                         float whiteBalanceTemperature = r_whiteBalanceTemperature.Get();
-                        ImGui::SetNextItemWidth(fontSize * 12.0f);
                         if (ImGui::SliderFloat("White balance temperature", &whiteBalanceTemperature, r_whiteBalanceTemperature.GetMinValue(), r_whiteBalanceTemperature.GetMaxValue(), "%.0f K")) {
                             r_whiteBalanceTemperature.Set(whiteBalanceTemperature);
                         }
@@ -2089,39 +1993,35 @@ void App::BuildImGuiOverlay() {
 
                     if (ImGui::BeginTabItem("Color Grading")) {
                         bool colorGrading = r_colorGrading.Get();
-                        if (ImGui::Checkbox("Color grading", &colorGrading)) {
+                        if (ImGui::Checkbox("Enabled", &colorGrading)) {
                             r_colorGrading.Set(colorGrading);
                         }
 
                         bool colorGradingLUTChanged = false;
 
                         float colorGradingSaturation = r_colorGradingSaturation.Get();
-                        ImGui::SetNextItemWidth(fontSize * 12.0f);
-                        if (ImGui::SliderFloat("Color grading saturation", &colorGradingSaturation,
+                        if (ImGui::SliderFloat("Saturation", &colorGradingSaturation,
                             r_colorGradingSaturation.GetMinValue(), r_colorGradingSaturation.GetMaxValue(), "%.3f")) {
                             r_colorGradingSaturation.Set(colorGradingSaturation);
                             colorGradingLUTChanged = true;
                         }
 
                         float colorGradingContrast = r_colorGradingContrast.Get();
-                        ImGui::SetNextItemWidth(fontSize * 12.0f);
-                        if (ImGui::SliderFloat("Color grading contrast", &colorGradingContrast,
+                        if (ImGui::SliderFloat("Contrast", &colorGradingContrast,
                             r_colorGradingContrast.GetMinValue(), r_colorGradingContrast.GetMaxValue(), "%.3f")) {
                             r_colorGradingContrast.Set(colorGradingContrast);
                             colorGradingLUTChanged = true;
                         }
 
                         float colorGradingGamma = r_colorGradingGamma.Get();
-                        ImGui::SetNextItemWidth(fontSize * 12.0f);
-                        if (ImGui::SliderFloat("Color grading gamma", &colorGradingGamma,
+                        if (ImGui::SliderFloat("Gamma", &colorGradingGamma,
                             r_colorGradingGamma.GetMinValue(), r_colorGradingGamma.GetMaxValue(), "%.3f")) {
                             r_colorGradingGamma.Set(colorGradingGamma);
                             colorGradingLUTChanged = true;
                         }
 
                         float colorGradingGain = r_colorGradingGain.Get();
-                        ImGui::SetNextItemWidth(fontSize * 12.0f);
-                        if (ImGui::SliderFloat("Color grading gain", &colorGradingGain,
+                        if (ImGui::SliderFloat("Gain", &colorGradingGain,
                             r_colorGradingGain.GetMinValue(), r_colorGradingGain.GetMaxValue(), "%.3f")) {
                             r_colorGradingGain.Set(colorGradingGain);
                             colorGradingLUTChanged = true;
@@ -2132,8 +2032,7 @@ void App::BuildImGuiOverlay() {
                             r_colorGradingTintG.Get(),
                             r_colorGradingTintB.Get()
                         };
-                        ImGui::SetNextItemWidth(fontSize * 12.0f);
-                        if (ImGui::ColorEdit3("Color tint", colorGradingTint, ImGuiColorEditFlags_Float | ImGuiColorEditFlags_HDR)) {
+                        if (ImGui::ColorEdit3("Tint", colorGradingTint, ImGuiColorEditFlags_Float | ImGuiColorEditFlags_HDR)) {
                             colorGradingTint[0] = BE1::Clamp(colorGradingTint[0], r_colorGradingTintR.GetMinValue(), r_colorGradingTintR.GetMaxValue());
                             colorGradingTint[1] = BE1::Clamp(colorGradingTint[1], r_colorGradingTintG.GetMinValue(), r_colorGradingTintG.GetMaxValue());
                             colorGradingTint[2] = BE1::Clamp(colorGradingTint[2], r_colorGradingTintB.GetMinValue(), r_colorGradingTintB.GetMaxValue());
@@ -2152,19 +2051,16 @@ void App::BuildImGuiOverlay() {
 
                     if (ImGui::BeginTabItem("Image Effects")) {
                         float lensDistortion = r_lensDistortion.Get();
-                        ImGui::SetNextItemWidth(fontSize * 12.0f);
                         if (ImGui::SliderFloat("Lens distortion", &lensDistortion, r_lensDistortion.GetMinValue(), r_lensDistortion.GetMaxValue(), "%.3f")) {
                             r_lensDistortion.Set(lensDistortion);
                         }
 
                         float chromaticAberration = r_chromaticAberration.Get();
-                        ImGui::SetNextItemWidth(fontSize * 12.0f);
                         if (ImGui::SliderFloat("Chromatic aberration", &chromaticAberration, r_chromaticAberration.GetMinValue(), r_chromaticAberration.GetMaxValue(), "%.2f px")) {
                             r_chromaticAberration.Set(chromaticAberration);
                         }
 
                         float vignette = r_vignette.Get();
-                        ImGui::SetNextItemWidth(fontSize * 12.0f);
                         if (ImGui::SliderFloat("Vignette", &vignette, r_vignette.GetMinValue(), r_vignette.GetMaxValue(), "%.3f")) {
                             r_vignette.Set(vignette);
                         }
@@ -2183,6 +2079,7 @@ void App::BuildImGuiOverlay() {
 
             ImGui::EndTabItem();
         }
+        ImGui::PopItemWidth();
 
         if (ImGui::BeginTabItem("Physics")) {
             if (physicsWorld) {

@@ -553,16 +553,14 @@ void SceneSkinnedMesh::BuildImGuiSkyAtmosphere() {
         return;
     }
     ImGui::PushID("SkyAtmosphere");
-    const float fontSize = ImGui::GetFontSize();
     const float toDegrees = 180.0f / BE1::Math::Pi;
     static const AtmosphereSettings defaultAtmosphere;
     SkyAtmosphere::Desc settings = skyAtmosphere->GetDesc();
     AtmosphereSettings &atmosphere = settings.atmosphere;
 
-    const auto slider = [fontSize](const char *label, float &value, float minimum, float maximum,
+    const auto slider = [](const char *label, float &value, float minimum, float maximum,
         const char *format, const char *tooltip, float displayScale = 1.0f) {
         float displayed = value * displayScale;
-        ImGui::SetNextItemWidth(fontSize * 12.0f);
         const bool changed = ImGui::SliderFloat(label, &displayed, minimum, maximum, format, ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoRoundToFormat);
         ImGui::SetItemTooltip("%s", tooltip);
         if (changed) {
@@ -583,7 +581,6 @@ void SceneSkinnedMesh::BuildImGuiSkyAtmosphere() {
     bool changed = ImGui::Checkbox("Enabled", &settings.enabled);
     changed |= ImGui::Checkbox("Sun multiple scattering", &settings.sunMSEnabled);
     ImGui::SetItemTooltip("Includes light scattered more than once. Turn off to compare with single scattering.");
-    ImGui::SetNextItemWidth(fontSize * 12.0f);
     changed |= ImGui::ColorEdit3("Ground albedo", atmosphere.groundAlbedo.Ptr(), ImGuiColorEditFlags_Float);
     ImGui::SetItemTooltip("Linear RGB reflectance of the planet's Lambertian ground, from 0 to 1. Adds reflected sunlight to atmospheric multiple scattering.");
 
@@ -591,13 +588,11 @@ void SceneSkinnedMesh::BuildImGuiSkyAtmosphere() {
     ImGui::SetItemTooltip("Mirror the sky below the horizon in the scene and in environment captures.");
     ImGui::BeginDisabled(!settings.enabled || !settings.extendSkyBelowHorizon);
     constexpr float minFadeWidth = SkyAtmosphere::Desc::MinHorizonFadeWidth;
-    ImGui::SetNextItemWidth(fontSize * 12.0f);
     if (ImGui::DragFloat("Sky extension", &settings.horizonExtensionAngle, 0.1f, 0.0f, 90.0f - minFadeWidth, "%.1f deg", ImGuiSliderFlags_AlwaysClamp)) {
         settings.horizonFadeEndAngle = BE1::Max(settings.horizonFadeEndAngle, settings.horizonExtensionAngle + minFadeWidth);
         changed = true;
     }
     ImGui::SetItemTooltip("Angle below the horizon where the mirrored sky starts fading out.");
-    ImGui::SetNextItemWidth(fontSize * 12.0f);
     if (ImGui::DragFloat("Fade end", &settings.horizonFadeEndAngle, 0.1f, minFadeWidth, 90.0f, "%.1f deg", ImGuiSliderFlags_AlwaysClamp)) {
         settings.horizonExtensionAngle = BE1::Min(settings.horizonExtensionAngle, settings.horizonFadeEndAngle - minFadeWidth);
         changed = true;
@@ -610,14 +605,13 @@ void SceneSkinnedMesh::BuildImGuiSkyAtmosphere() {
     changed |= ImGui::Checkbox("Aerial Perspective", &settings.apEnabled);
     ImGui::SetItemTooltip("Applies atmospheric scattering and extinction between the camera and mesh surfaces.");
     ImGui::BeginDisabled(!settings.enabled || !settings.apEnabled);
-    ImGui::SetNextItemWidth(fontSize * 12.0f);
-    changed |= ImGui::SliderFloat("AP Start Distance", &settings.apStartDistance, 0.0f, 10000.0f, "%.1f m", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
+    changed |= ImGui::SliderFloat("Start distance", &settings.apStartDistance, 0.0f, 10000.0f, "%.1f m", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
     ImGui::SetItemTooltip("Distance from the camera where atmospheric scattering and extinction start. 0 m starts at the camera.");
-    changed |= slider("AP Optical Depth Scale", settings.apOpticalDepthScale, 0.0f, 3.0f, "%.2f x",
+    changed |= slider("Optical depth scale", settings.apOpticalDepthScale, 0.0f, 3.0f, "%.2f x",
         "Higher values make distant surfaces look hazier. 1x uses the unscaled optical depth. 0x disables aerial perspective.");
     ImGui::EndDisabled();
     changed |= ImGui::Checkbox("Sun disk", &settings.drawSunDisk);
-    changed |= slider("Sun disk angular radius", settings.sunDiskAngularRadius, 0.05f, 2.0f, "%.3f deg",
+    changed |= slider("Sun angular radius", settings.sunDiskAngularRadius, 0.05f, 2.0f, "%.3f deg",
         "Apparent radius of the sun. A larger disk has lower surface brightness at the same illuminance.", toDegrees);
     changed |= slider("Sun disk EV", settings.sunDiskExposureEV, -16.0f, 16.0f, "%.2f EV",
         "Adjusts the sun disk brightness before bloom and tone mapping. +1 EV doubles its luminance. Scene lighting uses the light's illuminance.");
@@ -668,8 +662,6 @@ void SceneSkinnedMesh::BuildImGuiSkyAtmosphere() {
 }
 
 void SceneSkinnedMesh::BuildImGui() {
-    const float itemWidth = ImGui::GetFontSize() * 17.0f;
-
     ImGui::Text("Skinned Mesh");
 
     if (gameObjects.IsEmpty()) {
@@ -692,11 +684,9 @@ void SceneSkinnedMesh::BuildImGui() {
 
     ImGui::Spacing();
 
-    ImGui::SetNextItemWidth(itemWidth);
     ImGui::SliderInt("Count X##Objects", &imguiObjectCountX, 1, MaxObjectCountPerAxis, "%d", ImGuiSliderFlags_AlwaysClamp);
     const bool applyObjectCountX = ImGui::IsItemDeactivatedAfterEdit();
 
-    ImGui::SetNextItemWidth(itemWidth);
     ImGui::SliderInt("Count Y##Objects", &imguiObjectCountY, 1, MaxObjectCountPerAxis, "%d", ImGuiSliderFlags_AlwaysClamp);
     const bool applyObjectCountY = ImGui::IsItemDeactivatedAfterEdit();
 
@@ -711,7 +701,6 @@ void SceneSkinnedMesh::BuildImGui() {
         playing = !playing;
     }
 
-    ImGui::SetNextItemWidth(itemWidth);
     ImGui::SliderFloat("Playback Speed", &playbackSpeed, 0.0f, 2.0f, "%.2fx");
 
     ImGui::Checkbox("Show Bounds", &showBounds);
@@ -720,7 +709,6 @@ void SceneSkinnedMesh::BuildImGui() {
     ImGui::TextUnformatted("Animation Update Rate");
 
     int updateMode = static_cast<int>(animationUpdateMode);
-    ImGui::SetNextItemWidth(itemWidth);
     if (ImGui::Combo("Mode##AnimationUpdate", &updateMode, "Disabled\0Fixed interval\0Distance based\0")) {
         animationUpdateMode = static_cast<AnimationUpdateMode>(updateMode);
         pendingAnimationUpdateRateChange = true;
@@ -728,7 +716,6 @@ void SceneSkinnedMesh::BuildImGui() {
 
     if (animationUpdateMode == AnimationUpdateMode::FixedInterval) {
         int intervalIndex = CountTrailingZeros(static_cast<uint32_t>(animationUpdateFixedInterval));
-        ImGui::SetNextItemWidth(itemWidth);
         if (ImGui::Combo("Interval##AnimationUpdate", &intervalIndex, "Every frame\0Every 2 frames\0Every 4 frames\0Every 8 frames\0")) {
             animationUpdateFixedInterval = static_cast<uint8_t>(1u << intervalIndex);
             pendingAnimationUpdateRateChange = true;
@@ -743,7 +730,6 @@ void SceneSkinnedMesh::BuildImGui() {
             // 인접한 경계와 최소 0.1m 간격을 두어 거리 설정을 오름차순으로 유지한다.
             const float minDistance = thresholdIndex > 0 ? animationUpdateDistanceThresholds[thresholdIndex - 1] + 0.1f : 0.1f;
             const float maxDistance = thresholdIndex + 1 < AnimationUpdateDistanceThresholdCount ? animationUpdateDistanceThresholds[thresholdIndex + 1] - 0.1f : 2000.0f;
-            ImGui::SetNextItemWidth(itemWidth);
             if (ImGui::DragFloat(distanceLabels[thresholdIndex], &animationUpdateDistanceThresholds[thresholdIndex], 0.5f, minDistance, maxDistance, "%.1f m", ImGuiSliderFlags_AlwaysClamp)) {
                 pendingAnimationUpdateRateChange = true;
             }
@@ -772,22 +758,18 @@ void SceneSkinnedMesh::BuildImGui() {
     bool directionalLightLightingChanged = false;
     bool directionalLightDirectionChanged = false;
 
-    ImGui::SetNextItemWidth(itemWidth);
     if (ImGui::SliderFloat("Azimuth##DirectionalLight", &directionalLightAzimuth, 0.0f, 360.0f, "%.1f deg")) {
         directionalLightDirectionChanged = true;
     }
 
-    ImGui::SetNextItemWidth(itemWidth);
     if (ImGui::SliderFloat("Elevation##DirectionalLight", &directionalLightElevation, -90.0f, 90.0f, "%.1f deg")) {
         directionalLightDirectionChanged = true;
     }
 
-    ImGui::SetNextItemWidth(itemWidth);
     if (ImGui::ColorEdit3("Color##DirectionalLight", directionalLight.linearColor.Ptr(), ImGuiColorEditFlags_Float)) {
         directionalLightLightingChanged = true;
     }
 
-    ImGui::SetNextItemWidth(itemWidth);
     if (ImGui::DragFloat("Illuminance##DirectionalLight", &directionalLight.intensity, BE1::Max(directionalLight.intensity * 0.01f, 0.01f), 0.0f, 200000.0f, "%.3f lux", ImGuiSliderFlags_AlwaysClamp)) {
         directionalLightLightingChanged = true;
     }
@@ -808,7 +790,6 @@ void SceneSkinnedMesh::BuildImGui() {
         bool enabled = currentDesc.enabled;
         float intensity = currentDesc.intensity;
         BE1::Color3 linearColor = currentDesc.linearColor;
-        const float envLightItemWidth = ImGui::GetFontSize() * 17.0f;
 
         ImGui::Separator();
         ImGui::TextUnformatted("Environment Light");
@@ -817,13 +798,10 @@ void SceneSkinnedMesh::BuildImGui() {
         const bool enabledChanged = ImGui::Checkbox("Enabled", &enabled);
         ImGui::BeginDisabled(!enabled);
 
-        ImGui::SetNextItemWidth(envLightItemWidth);
         bool lightingChanged = ImGui::SliderFloat("Intensity", &intensity, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
 
-        ImGui::SetNextItemWidth(envLightItemWidth);
         lightingChanged |= ImGui::ColorEdit3("Color", linearColor.Ptr(), ImGuiColorEditFlags_Float);
 
-        ImGui::SetNextItemWidth(envLightItemWidth);
         const bool rotationChanged = ImGui::SliderFloat("Rotation", &envLightRotation, 0.0f, 360.0f, "%.1f deg", ImGuiSliderFlags_AlwaysClamp);
 
         ImGui::EndDisabled();
@@ -850,7 +828,6 @@ void SceneSkinnedMesh::BuildImGui() {
         ImGui::Separator();
         ImGui::TextUnformatted("Height Fog");
         ImGui::PushID("HeightFog");
-        ImGui::PushItemWidth(ImGui::GetFontSize() * 17.0f);
 
         bool changed = ImGui::Checkbox("Enabled", &desc.enabled);
         ImGui::BeginDisabled(!desc.enabled);
@@ -878,7 +855,6 @@ void SceneSkinnedMesh::BuildImGui() {
         if (changed) {
             renderWorld->UpdateHeightFog(desc);
         }
-        ImGui::PopItemWidth();
         ImGui::PopID();
     }
 }

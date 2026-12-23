@@ -116,7 +116,7 @@ static bool IsMaterialPropertyVisible(Material *material, const ShaderPropertyDe
     return true;
 }
 
-static void DrawMaterialProperties(Material *material, float itemWidth) {
+static void DrawMaterialProperties(Material *material) {
     const SharedPtr<ShaderTemplate> &shaderTemplate = material->GetShaderTemplate();
     if (!shaderTemplate) {
         return;
@@ -147,7 +147,6 @@ static void DrawMaterialProperties(Material *material, float itemWidth) {
         case BE1::Variant::Type::Int: {
             int value = propertyValue->As<int>();
             const BE1::Array<BE1::Str> &enumValues = propertyDesc.GetEnum();
-            ImGui::SetNextItemWidth(itemWidth);
             if (enumValues.Count() > 0) {
                 const char *previewValue = value >= 0 && value < enumValues.Count() ? enumValues[value].c_str() : "";
                 if (ImGui::BeginCombo(propertyDesc.GetLabel(), previewValue)) {
@@ -173,7 +172,6 @@ static void DrawMaterialProperties(Material *material, float itemWidth) {
         }
         case BE1::Variant::Type::Float: {
             float value = propertyValue->As<float>();
-            ImGui::SetNextItemWidth(itemWidth);
             const bool changed = propertyDesc.IsRanged()
                 ? ImGui::SliderFloat(propertyDesc.GetLabel(), &value, propertyDesc.GetMinValue(), propertyDesc.GetMaxValue(), "%.3f")
                 : ImGui::InputFloat(propertyDesc.GetLabel(), &value);
@@ -184,7 +182,6 @@ static void DrawMaterialProperties(Material *material, float itemWidth) {
         }
         case BE1::Variant::Type::Color3: {
             BE1::Color3 color = propertyValue->As<BE1::Color3>();
-            ImGui::SetNextItemWidth(itemWidth);
             if (ImGui::ColorEdit3(propertyDesc.GetLabel(), color.Ptr(), ImGuiColorEditFlags_Float)) {
                 material->SetPropertyValue(propertyIndex, color);
             }
@@ -192,7 +189,6 @@ static void DrawMaterialProperties(Material *material, float itemWidth) {
         }
         case BE1::Variant::Type::Color4: {
             BE1::Color4 color = propertyValue->As<BE1::Color4>();
-            ImGui::SetNextItemWidth(itemWidth);
             if (ImGui::ColorEdit4(propertyDesc.GetLabel(), color.Ptr(), ImGuiColorEditFlags_Float)) {
                 material->SetPropertyValue(propertyIndex, color);
             }
@@ -205,7 +201,6 @@ static void DrawMaterialProperties(Material *material, float itemWidth) {
                 texturePath = "<none>";
             }
 
-            ImGui::SetNextItemWidth(itemWidth);
             ImGui::InputText(propertyDesc.GetLabel(), &texturePath[0], texturePath.Length() + 1,
                 ImGuiInputTextFlags_ReadOnly | ImGuiInputTextFlags_ElideLeft);
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_ForTooltip)) {
@@ -222,12 +217,10 @@ static void DrawMaterialProperties(Material *material, float itemWidth) {
 }
 
 void SceneMaterialBall::BuildImGui() {
-    const float itemWidth = ImGui::GetFontSize() * 17.0f;
-
     ImGui::Text("Materials");
 
     if (testMaterial) {
-        DrawMaterialProperties(testMaterial.get(), itemWidth);
+        DrawMaterialProperties(testMaterial.get());
     } else {
         ImGui::TextDisabled("Material is unavailable.");
     }
@@ -245,22 +238,18 @@ void SceneMaterialBall::BuildImGui() {
     bool directionalLightLightingChanged = false;
     bool directionalLightDirectionChanged = false;
 
-    ImGui::SetNextItemWidth(itemWidth);
     if (ImGui::SliderFloat("Azimuth##DirectionalLight", &directionalLightAzimuth, 0.0f, 360.0f, "%.1f deg")) {
         directionalLightDirectionChanged = true;
     }
 
-    ImGui::SetNextItemWidth(itemWidth);
     if (ImGui::SliderFloat("Elevation##DirectionalLight", &directionalLightElevation, -90.0f, 90.0f, "%.1f deg")) {
         directionalLightDirectionChanged = true;
     }
 
-    ImGui::SetNextItemWidth(itemWidth);
     if (ImGui::ColorEdit3("Color##DirectionalLight", directionalLight.linearColor.Ptr(), ImGuiColorEditFlags_Float)) {
         directionalLightLightingChanged = true;
     }
 
-    ImGui::SetNextItemWidth(itemWidth);
     if (ImGui::DragFloat("Illuminance##DirectionalLight", &directionalLight.intensity, BE1::Max(directionalLight.intensity * 0.01f, 0.01f), 0.0f, 200000.0f, "%.3f lux", ImGuiSliderFlags_AlwaysClamp)) {
         directionalLightLightingChanged = true;
     }
@@ -281,7 +270,6 @@ void SceneMaterialBall::BuildImGui() {
         bool enabled = currentDesc.enabled;
         float intensity = currentDesc.intensity;
         BE1::Color3 linearColor = currentDesc.linearColor;
-        const float envLightItemWidth = ImGui::GetFontSize() * 17.0f;
 
         ImGui::Separator();
         ImGui::TextUnformatted("Environment Light");
@@ -290,13 +278,10 @@ void SceneMaterialBall::BuildImGui() {
         const bool enabledChanged = ImGui::Checkbox("Enabled", &enabled);
         ImGui::BeginDisabled(!enabled);
 
-        ImGui::SetNextItemWidth(envLightItemWidth);
         bool lightingChanged = ImGui::SliderFloat("Intensity", &intensity, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
 
-        ImGui::SetNextItemWidth(envLightItemWidth);
         lightingChanged |= ImGui::ColorEdit3("Color", linearColor.Ptr(), ImGuiColorEditFlags_Float);
 
-        ImGui::SetNextItemWidth(envLightItemWidth);
         const bool rotationChanged = ImGui::SliderFloat("Rotation", &envLightRotation, 0.0f, 360.0f, "%.1f deg", ImGuiSliderFlags_AlwaysClamp);
 
         ImGui::EndDisabled();

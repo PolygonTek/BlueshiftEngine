@@ -247,7 +247,7 @@ void SceneOcean::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsWorld)
     HeightFog::Desc fogDesc;
     fogDesc.baseHeight = oceanDesc.surface.height;
     fogDesc.heightFalloff = 0.04f;
-    fogDesc.medium.baseExtinction = 0.0006f;
+    fogDesc.medium.baseExtinction = 0.0004f;
     fogDesc.medium.scatteringAlbedo = float3(0.76f, 0.88f, 1.0f);
     renderWorld->AddHeightFog(fogDesc);
 }
@@ -368,16 +368,14 @@ void SceneOcean::BuildImGuiSkyAtmosphere() {
         return;
     }
     ImGui::PushID("SkyAtmosphere");
-    const float fontSize = ImGui::GetFontSize();
     const float toDegrees = 180.0f / BE1::Math::Pi;
     static const AtmosphereSettings defaultAtmosphere;
     SkyAtmosphere::Desc settings = skyAtmosphere->GetDesc();
     AtmosphereSettings &atmosphere = settings.atmosphere;
 
-    const auto slider = [fontSize](const char *label, float &value, float minimum, float maximum,
+    const auto slider = [](const char *label, float &value, float minimum, float maximum,
         const char *format, const char *tooltip, float displayScale = 1.0f) {
         float displayed = value * displayScale;
-        ImGui::SetNextItemWidth(fontSize * 12.0f);
         const bool changed = ImGui::SliderFloat(label, &displayed, minimum, maximum, format, ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoRoundToFormat);
         ImGui::SetItemTooltip("%s", tooltip);
         if (changed) {
@@ -398,7 +396,6 @@ void SceneOcean::BuildImGuiSkyAtmosphere() {
     bool changed = ImGui::Checkbox("Enabled", &settings.enabled);
     changed |= ImGui::Checkbox("Sun multiple scattering", &settings.sunMSEnabled);
     ImGui::SetItemTooltip("Includes light scattered more than once. Turn off to compare with single scattering.");
-    ImGui::SetNextItemWidth(fontSize * 12.0f);
     changed |= ImGui::ColorEdit3("Ground albedo", atmosphere.groundAlbedo.Ptr(), ImGuiColorEditFlags_Float);
     ImGui::SetItemTooltip("Linear RGB reflectance of the planet's Lambertian ground, from 0 to 1. Adds reflected sunlight to atmospheric multiple scattering.");
 
@@ -406,13 +403,11 @@ void SceneOcean::BuildImGuiSkyAtmosphere() {
     ImGui::SetItemTooltip("Mirror the sky below the horizon in the scene and in environment captures.");
     ImGui::BeginDisabled(!settings.enabled || !settings.extendSkyBelowHorizon);
     constexpr float minFadeWidth = SkyAtmosphere::Desc::MinHorizonFadeWidth;
-    ImGui::SetNextItemWidth(fontSize * 12.0f);
     if (ImGui::DragFloat("Sky extension", &settings.horizonExtensionAngle, 0.1f, 0.0f, 90.0f - minFadeWidth, "%.1f deg", ImGuiSliderFlags_AlwaysClamp)) {
         settings.horizonFadeEndAngle = BE1::Max(settings.horizonFadeEndAngle, settings.horizonExtensionAngle + minFadeWidth);
         changed = true;
     }
     ImGui::SetItemTooltip("Angle below the horizon where the mirrored sky starts fading out.");
-    ImGui::SetNextItemWidth(fontSize * 12.0f);
     if (ImGui::DragFloat("Fade end", &settings.horizonFadeEndAngle, 0.1f, minFadeWidth, 90.0f, "%.1f deg", ImGuiSliderFlags_AlwaysClamp)) {
         settings.horizonExtensionAngle = BE1::Min(settings.horizonExtensionAngle, settings.horizonFadeEndAngle - minFadeWidth);
         changed = true;
@@ -425,20 +420,19 @@ void SceneOcean::BuildImGuiSkyAtmosphere() {
     changed |= ImGui::Checkbox("Aerial Perspective", &settings.apEnabled);
     ImGui::SetItemTooltip("Applies atmospheric scattering and extinction between the camera and ocean or mesh surfaces.");
     ImGui::BeginDisabled(!settings.enabled || !settings.apEnabled);
-    ImGui::SetNextItemWidth(fontSize * 12.0f);
-    changed |= ImGui::SliderFloat("AP Start Distance", &settings.apStartDistance, 0.0f, 10000.0f, "%.1f m", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
+    changed |= ImGui::SliderFloat("Start distance", &settings.apStartDistance, 0.0f, 10000.0f, "%.1f m", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
     ImGui::SetItemTooltip("Distance from the camera where atmospheric scattering and extinction start. 0 m starts at the camera.");
-    changed |= slider("AP Optical Depth Scale", settings.apOpticalDepthScale, 0.0f, 3.0f, "%.2f x",
+    changed |= slider("Optical depth scale", settings.apOpticalDepthScale, 0.0f, 3.0f, "%.2f x",
         "Higher values make distant surfaces look hazier. 1x uses the unscaled optical depth. 0x disables aerial perspective.");
     ImGui::EndDisabled();
     changed |= ImGui::Checkbox("Sun disk", &settings.drawSunDisk);
-    changed |= slider("Sun disk angular radius", settings.sunDiskAngularRadius, 0.05f, 2.0f, "%.3f deg",
+    changed |= slider("Sun angular radius", settings.sunDiskAngularRadius, 0.05f, 2.0f, "%.3f deg",
         "Apparent radius of the sun. A larger disk has lower surface brightness at the same illuminance.", toDegrees);
     changed |= slider("Sun disk EV", settings.sunDiskExposureEV, -16.0f, 16.0f, "%.2f EV",
         "Adjusts the sun disk brightness before bloom and tone mapping. +1 EV doubles its luminance. Scene lighting uses the light's illuminance.");
 
     changed |= ImGui::Checkbox("Moon disk", &settings.drawMoonDisk);
-    changed |= slider("Moon disk angular radius", settings.moonDiskAngularRadius, 0.05f, 2.0f, "%.3f deg",
+    changed |= slider("Moon angular radius", settings.moonDiskAngularRadius, 0.05f, 2.0f, "%.3f deg",
         "Apparent radius of the moon. A larger disk has lower surface brightness at the same illuminance.", toDegrees);
     changed |= slider("Moon disk EV", settings.moonDiskExposureEV, -16.0f, 16.0f, "%.2f EV",
         "Adjusts the moon disk brightness before bloom and tone mapping. +1 EV doubles its luminance. Scene lighting uses the light's illuminance.");
@@ -490,7 +484,6 @@ void SceneOcean::BuildImGuiTimeOfDay() {
         return;
     }
     ImGui::PushID("TimeOfDay");
-    ImGui::PushItemWidth(ImGui::GetFontSize() * 17.0f);
 
     bool playing = timeOfDay.IsPlaying();
     if (ImGui::Checkbox("Play", &playing)) {
@@ -512,7 +505,6 @@ void SceneOcean::BuildImGuiTimeOfDay() {
     }
     ImGui::SetItemTooltip("Game seconds per real second. Negative values run the clock backward.");
 
-    ImGui::PopItemWidth();
     ImGui::PopID();
 }
 
@@ -526,12 +518,9 @@ void SceneOcean::BuildImGuiDirectionalLight(const char *label, GameLight &light)
     }
 
     ImGui::BeginDisabled(!enabled);
-    const float itemWidth = ImGui::GetFontSize() * 17.0f;
 
-    ImGui::SetNextItemWidth(itemWidth);
     bool lightingChanged = ImGui::ColorEdit3("Color", light.linearColor.Ptr(), ImGuiColorEditFlags_Float);
 
-    ImGui::SetNextItemWidth(itemWidth);
     if (ImGui::DragFloat("Illuminance", &light.intensity, BE1::Max(light.intensity * 0.01f, 0.01f), 0.0f, 200000.0f, "%.3f lux", ImGuiSliderFlags_AlwaysClamp)) {
         lightingChanged = true;
     }
@@ -574,26 +563,22 @@ void SceneOcean::BuildImGui() {
     GpuOceanSurface::Settings &surfaceSettings = oceanSettings.surface;
     bool oceanSettingsChanged = false;
     bool oceanCascadeSettingsChanged = false;
-    const float itemWidth = fontSize * 12.0f;
 
     ImGui::TextUnformatted("Ocean");
 
     static const char *fftSizeNames[] = { "256", "512", "1024", "2048" };
     int fftSizeIndex = static_cast<int>(simulationSettings.fftSize);
-    ImGui::SetNextItemWidth(itemWidth);
     if (ImGui::Combo("FFT size", &fftSizeIndex, fftSizeNames, COUNT_OF(fftSizeNames))) {
         simulationSettings.fftSize = static_cast<GpuFFT::FFTSize>(fftSizeIndex);
         simulationSettings.InitCascades(simulationSettings.cascades[0].patchSize, simulationSettings.cascadeBeta);
         oceanSettingsChanged = true;
     }
 
-    ImGui::SetNextItemWidth(itemWidth);
     if (ImGui::SliderFloat("Displacement scale", &simulationSettings.displacementScale, 0.0f, 5.0f, "%.3f")) {
         simulationSettings.displacementScale = BE1::Max(simulationSettings.displacementScale, 0.0f);
         oceanSettingsChanged = true;
     }
 
-    ImGui::SetNextItemWidth(itemWidth);
     if (ImGui::SliderFloat("Choppiness", &simulationSettings.choppiness, 0.0f, 5.0f, "%.3f")) {
         oceanSettingsChanged = true;
     }
@@ -602,7 +587,6 @@ void SceneOcean::BuildImGui() {
         oceanSettingsChanged = true;
     }
 
-    ImGui::SetNextItemWidth(itemWidth);
     if (ImGui::SliderFloat("Time scale", &simulationSettings.timeScale, 0.0f, 10.0f, "%.3f")) {
         oceanSettingsChanged = true;
     }
@@ -610,87 +594,73 @@ void SceneOcean::BuildImGui() {
     if (roundedCollapsingHeader("Spectrum##OceanSpectrumHeader")) {
         static const char *spectrumModelNames[] = { "Phillips", "TMA" };
         int spectrumModelIndex = static_cast<int>(simulationSettings.spectrumModel);
-        ImGui::SetNextItemWidth(itemWidth);
-        if (ImGui::Combo("Spectrum model", &spectrumModelIndex, spectrumModelNames, COUNT_OF(spectrumModelNames))) {
+        if (ImGui::Combo("Model", &spectrumModelIndex, spectrumModelNames, COUNT_OF(spectrumModelNames))) {
             simulationSettings.spectrumModel = static_cast<GpuOcean::SpectrumModel>(spectrumModelIndex);
             oceanSettingsChanged = true;
         }
 
         if (simulationSettings.spectrumModel == GpuOcean::SpectrumModel::Phillips) {
-            ImGui::SetNextItemWidth(itemWidth);
-            if (ImGui::DragFloat("Spectrum scale", &simulationSettings.phillips.spectrumScale, 0.00001f, 0.0f, 0.01f, "%.6f")) {
+            if (ImGui::DragFloat("Scale##Phillips", &simulationSettings.phillips.spectrumScale, 0.00001f, 0.0f, 0.01f, "%.6f")) {
                 simulationSettings.phillips.spectrumScale = BE1::Max(simulationSettings.phillips.spectrumScale, 0.0f);
                 oceanSettingsChanged = true;
             }
 
-            ImGui::SetNextItemWidth(itemWidth);
             if (ImGui::SliderFloat("Opposite wave damping", &simulationSettings.phillips.oppositeWaveDamping, 0.0f, 1.0f, "%.3f")) {
                 oceanSettingsChanged = true;
             }
         } else {
-            ImGui::SetNextItemWidth(itemWidth);
-            if (ImGui::DragFloat("Spectrum scale", &simulationSettings.tma.spectrumScale, 0.01f, 0.0f, 100.0f, "%.4f")) {
+            if (ImGui::DragFloat("Scale##TMA", &simulationSettings.tma.spectrumScale, 0.01f, 0.0f, 100.0f, "%.4f")) {
                 simulationSettings.tma.spectrumScale = BE1::Max(simulationSettings.tma.spectrumScale, 0.0f);
                 oceanSettingsChanged = true;
             }
 
             float fetchKilometers = simulationSettings.tma.fetch * 0.001f;
-            ImGui::SetNextItemWidth(itemWidth);
             if (ImGui::DragFloat("Fetch", &fetchKilometers, 1.0f, 0.1f, 1000.0f, "%.1f km")) {
                 simulationSettings.tma.fetch = BE1::Max(fetchKilometers, 0.1f) * 1000.0f;
                 oceanSettingsChanged = true;
             }
 
-            ImGui::SetNextItemWidth(itemWidth);
             if (ImGui::SliderFloat("Peak enhancement (gamma)", &simulationSettings.tma.peakEnhancement, 1.0f, 7.0f, "%.2f")) {
                 oceanSettingsChanged = true;
             }
 
             static const char *directionalSpreadModelNames[] = { "Positive cosine squared", "Hasselmann", "Donelan-Banner", "Mitsuyasu" };
             int directionalSpreadModelIndex = static_cast<int>(simulationSettings.tma.directionalSpreadModel);
-            ImGui::SetNextItemWidth(itemWidth);
             if (ImGui::Combo("Directional model", &directionalSpreadModelIndex, directionalSpreadModelNames, COUNT_OF(directionalSpreadModelNames))) {
                 simulationSettings.tma.directionalSpreadModel = static_cast<GpuOcean::DirectionalSpreadModel>(directionalSpreadModelIndex);
                 oceanSettingsChanged = true;
             }
 
             if (simulationSettings.tma.directionalSpreadModel == GpuOcean::DirectionalSpreadModel::Hasselmann) {
-                ImGui::SetNextItemWidth(itemWidth);
                 if (ImGui::SliderFloat("Swell", &simulationSettings.tma.swell, 0.0f, 1.0f, "%.3f")) {
                     oceanSettingsChanged = true;
                 }
             }
 
-            ImGui::SetNextItemWidth(itemWidth);
             if (ImGui::SliderFloat("Isotropic mix", &simulationSettings.tma.spread, 0.0f, 1.0f, "%.3f")) {
                 oceanSettingsChanged = true;
             }
         }
 
         float windDirectionDegrees = simulationSettings.windDirection.ToAngle() * BE1::Math::MulRadianToDegree;
-        ImGui::SetNextItemWidth(itemWidth);
         if (ImGui::SliderFloat("Wind direction (from)", &windDirectionDegrees, -180.0f, 180.0f, "%.1f deg")) {
             simulationSettings.windDirection.SetFromAngle(windDirectionDegrees * BE1::Math::MulDegreeToRadian);
             oceanSettingsChanged = true;
         }
 
-        ImGui::SetNextItemWidth(itemWidth);
         if (ImGui::SliderFloat("Wind speed", &simulationSettings.windSpeed, 0.01f, 60.0f, "%.2f m/s")) {
             oceanSettingsChanged = true;
         }
 
-        ImGui::SetNextItemWidth(itemWidth);
         if (ImGui::SliderFloat("Gravity", &simulationSettings.gravity, 1.0f, 20.0f, "%.2f m/s^2")) {
             oceanSettingsChanged = true;
         }
 
-        ImGui::SetNextItemWidth(itemWidth);
         if (ImGui::DragFloat("Depth", &simulationSettings.depth, 1.0f, 0.01f, 10000.0f, "%.2f m")) {
             simulationSettings.depth = BE1::Max(simulationSettings.depth, 0.01f);
             oceanSettingsChanged = true;
         }
 
-        ImGui::SetNextItemWidth(itemWidth);
         if (ImGui::SliderFloat("Small wave damping", &simulationSettings.smallWaveDamping, 0.0f, 0.5f, "%.4f m")) {
             oceanSettingsChanged = true;
         }
@@ -698,23 +668,20 @@ void SceneOcean::BuildImGui() {
 
     if (roundedCollapsingHeader("Cascades##OceanCascadesHeader")) {
         int cascadeCount = static_cast<int>(simulationSettings.cascadeCount);
-        ImGui::SetNextItemWidth(itemWidth);
-        if (ImGui::SliderInt("Cascade count", &cascadeCount, 1, static_cast<int>(GpuOcean::MaxCascadeCount), "%d", ImGuiSliderFlags_AlwaysClamp)) {
+        if (ImGui::SliderInt("Count", &cascadeCount, 1, static_cast<int>(GpuOcean::MaxCascadeCount), "%d", ImGuiSliderFlags_AlwaysClamp)) {
             simulationSettings.cascadeCount = static_cast<uint32_t>(cascadeCount);
             oceanCascadeSettingsChanged = true;
         }
         ImGui::SetItemTooltip("Changing the count redistributes wavelength bands and resets foam history.");
 
         float largestCascadePatchSize = simulationSettings.cascades[0].patchSize;
-        ImGui::SetNextItemWidth(itemWidth);
-        if (ImGui::DragFloat("Largest cascade patch size", &largestCascadePatchSize, 1.0f, 0.01f, 100000.0f, "%.2f m")) {
+        if (ImGui::DragFloat("Largest patch size", &largestCascadePatchSize, 1.0f, 0.01f, 100000.0f, "%.2f m")) {
             largestCascadePatchSize = BE1::Max(largestCascadePatchSize, 0.01f);
             oceanCascadeSettingsChanged = true;
         }
 
         ImGui::BeginDisabled(simulationSettings.cascadeCount == 1);
-        ImGui::SetNextItemWidth(itemWidth);
-        if (ImGui::SliderFloat("Cascade beta", &simulationSettings.cascadeBeta, 0.01f, 1.0f, "%.3f")) {
+        if (ImGui::SliderFloat("Beta", &simulationSettings.cascadeBeta, 0.01f, 1.0f, "%.3f")) {
             oceanCascadeSettingsChanged = true;
         }
         ImGui::EndDisabled();
@@ -724,8 +691,7 @@ void SceneOcean::BuildImGui() {
             oceanSettingsChanged = true;
         }
 
-        ImGui::SetNextItemWidth(itemWidth);
-        if (ImGui::DragFloat("Cascade fade scale", &surfaceSettings.cascadeFadeScale, 0.1f, 0.01f, 100.0f, "%.2f")) {
+        if (ImGui::DragFloat("Fade scale", &surfaceSettings.cascadeFadeScale, 0.1f, 0.01f, 100.0f, "%.2f")) {
             surfaceSettings.cascadeFadeScale = BE1::Max(surfaceSettings.cascadeFadeScale, 0.01f);
             oceanSettingsChanged = true;
         }
@@ -736,12 +702,10 @@ void SceneOcean::BuildImGui() {
             ImGui::PushID(static_cast<int>(cascadeIndex));
             GpuOcean::CascadeDesc &cascadeDesc = simulationSettings.cascades[cascadeIndex];
             if (ImGui::TreeNodeEx("CascadeSettings", ImGuiTreeNodeFlags_DefaultOpen, "Cascade %u (%.2f m)", cascadeIndex, cascadeDesc.patchSize)) {
-                ImGui::SetNextItemWidth(itemWidth);
                 if (ImGui::InputScalar("Random seed", ImGuiDataType_U32, &cascadeDesc.randomSeed, &seedStep, &seedFastStep, "%u")) {
                     oceanSettingsChanged = true;
                 }
 
-                ImGui::SetNextItemWidth(itemWidth);
                 if (ImGui::DragFloat("Update rate", &simulationSettings.cascadeSettings[cascadeIndex].updateRate, 0.5f, 1.0f, 240.0f, "%.1f Hz")) {
                     simulationSettings.cascadeSettings[cascadeIndex].updateRate = BE1::Max(simulationSettings.cascadeSettings[cascadeIndex].updateRate, 1.0f);
                     oceanSettingsChanged = true;
@@ -753,84 +717,71 @@ void SceneOcean::BuildImGui() {
     }
 
     if (roundedCollapsingHeader("Surface##OceanSurfaceHeader")) {
-        ImGui::SetNextItemWidth(itemWidth);
-        if (ImGui::DragFloat("Surface height", &surfaceSettings.height, 0.1f, -10000.0f, 10000.0f, "%.2f m")) {
+        if (ImGui::DragFloat("Height", &surfaceSettings.height, 0.1f, -10000.0f, 10000.0f, "%.2f m")) {
             oceanSettingsChanged = true;
         }
 
-        ImGui::SetNextItemWidth(itemWidth);
-        if (ImGui::DragFloat("Surface grid spacing", &surfaceSettings.clipmap.baseSpacing, 0.05f, 0.01f, 100.0f, "%.2f m")) {
+        if (ImGui::DragFloat("Grid spacing", &surfaceSettings.clipmap.baseSpacing, 0.05f, 0.01f, 100.0f, "%.2f m")) {
             surfaceSettings.clipmap.baseSpacing = BE1::Max(surfaceSettings.clipmap.baseSpacing, 0.01f);
             oceanSettingsChanged = true;
         }
 
         int clipmapLevels = static_cast<int>(surfaceSettings.clipmap.levelCount);
-        ImGui::SetNextItemWidth(itemWidth);
-        if (ImGui::SliderInt("Surface clipmap levels", &clipmapLevels, 1, GeometryClipmap::MaxLevelCount)) {
+        if (ImGui::SliderInt("Clipmap levels", &clipmapLevels, 1, GeometryClipmap::MaxLevelCount)) {
             surfaceSettings.clipmap.levelCount = static_cast<uint32_t>(clipmapLevels);
             oceanSettingsChanged = true;
         }
 
         static const char *patchResolutionNames[] = { "16", "32", "64", "128" };
         int patchResolutionIndex = static_cast<int>(GeometryClipmap::GetResolutionIndex(surfaceSettings.clipmap.patchCellCount));
-        ImGui::SetNextItemWidth(itemWidth);
-        if (ImGui::Combo("Surface patch cells", &patchResolutionIndex, patchResolutionNames, COUNT_OF(patchResolutionNames))) {
+        if (ImGui::Combo("Patch cells", &patchResolutionIndex, patchResolutionNames, COUNT_OF(patchResolutionNames))) {
             surfaceSettings.clipmap.patchCellCount = GeometryClipmap::MinPatchCellCount << patchResolutionIndex;
             oceanSettingsChanged = true;
         }
-        ImGui::SetNextItemWidth(itemWidth);
-        oceanSettingsChanged |= ImGui::SliderFloat("Surface morph width", &surfaceSettings.clipmap.morphWidth, 0.05f, 0.75f, "%.2f");
+        oceanSettingsChanged |= ImGui::SliderFloat("Morph width", &surfaceSettings.clipmap.morphWidth, 0.05f, 0.75f, "%.2f");
         const float finestWidth = 4.0f * surfaceSettings.clipmap.patchCellCount * surfaceSettings.clipmap.baseSpacing;
         const float surfaceWidth = finestWidth * static_cast<float>(1u << (surfaceSettings.clipmap.levelCount - 1));
         ImGui::Text("Finest level: %.0f m / Surface: %.0f m", finestWidth, surfaceWidth);
 
         oceanSettingsChanged |= ImGui::Checkbox("Wireframe", &surfaceSettings.wireframe);
-        oceanSettingsChanged |= ImGui::Checkbox("Surface frustum culling", &surfaceSettings.frustumCulling);
+        oceanSettingsChanged |= ImGui::Checkbox("Frustum culling", &surfaceSettings.frustumCulling);
 
         ImGui::BeginDisabled(!surfaceSettings.frustumCulling);
-        ImGui::SetNextItemWidth(itemWidth);
-        if (ImGui::DragFloat("Surface max displacement", &surfaceSettings.maxDisplacement, 0.1f, 0.0f, 1000.0f, "%.2f m")) {
+        if (ImGui::DragFloat("Max displacement", &surfaceSettings.maxDisplacement, 0.1f, 0.0f, 1000.0f, "%.2f m")) {
             surfaceSettings.maxDisplacement = BE1::Max(surfaceSettings.maxDisplacement, 0.0f);
             oceanSettingsChanged = true;
         }
         ImGui::EndDisabled();
 
-        ImGui::SetNextItemWidth(itemWidth);
-        if (ImGui::SliderFloat("Surface roughness", &surfaceSettings.roughness, 0.02f, 1.0f, "%.3f")) {
+        if (ImGui::SliderFloat("Roughness", &surfaceSettings.roughness, 0.02f, 1.0f, "%.3f")) {
             oceanSettingsChanged = true;
         }
 
-        ImGui::SetNextItemWidth(itemWidth);
         if (ImGui::ColorEdit3("Water color", surfaceSettings.waterColor.Ptr(), ImGuiColorEditFlags_Float)) {
             oceanSettingsChanged = true;
         }
 
         oceanSettingsChanged |= ImGui::Checkbox("Refraction", &surfaceSettings.refractionEnabled);
         ImGui::BeginDisabled(!surfaceSettings.refractionEnabled);
-        ImGui::SetNextItemWidth(itemWidth);
         if (ImGui::DragFloat("Refraction distance", &surfaceSettings.refractionDistance, 0.1f, 0.01f, 1000.0f, "%.2f m")) {
             surfaceSettings.refractionDistance = BE1::Max(surfaceSettings.refractionDistance, 0.01f);
             oceanSettingsChanged = true;
         }
-        ImGui::SetNextItemWidth(itemWidth);
         if (ImGui::DragFloat("Absorption distance", &surfaceSettings.absorptionDistance, 0.1f, 0.01f, 10000.0f, "%.2f m")) {
             surfaceSettings.absorptionDistance = BE1::Max(surfaceSettings.absorptionDistance, 0.01f);
             oceanSettingsChanged = true;
         }
         ImGui::EndDisabled();
 
-        ImGui::SetNextItemWidth(itemWidth);
         if (ImGui::ColorEdit3("Scatter color", surfaceSettings.scatterColor.Ptr(), ImGuiColorEditFlags_Float)) {
             oceanSettingsChanged = true;
         }
 
-        ImGui::SetNextItemWidth(itemWidth);
         if (ImGui::DragFloat("Scatter height", &surfaceSettings.scatterHeight, 0.05f, 0.01f, 1000.0f, "%.2f m")) {
             surfaceSettings.scatterHeight = BE1::Max(surfaceSettings.scatterHeight, 0.01f);
             oceanSettingsChanged = true;
         }
 
-        ImGui::SetNextItemWidth(itemWidth);
         if (ImGui::SliderFloat("Fresnel F0", &surfaceSettings.fresnelF0, 0.0f, 1.0f, "%.3f")) {
             oceanSettingsChanged = true;
         }
@@ -840,18 +791,15 @@ void SceneOcean::BuildImGui() {
         oceanSettingsChanged |= ImGui::Checkbox("Enabled##OceanFoamEnabled", &simulationSettings.foamEnabled);
 
         ImGui::BeginDisabled(!simulationSettings.foamEnabled);
-        ImGui::SetNextItemWidth(itemWidth);
-        if (ImGui::ColorEdit3("Foam color", surfaceSettings.foamColor.Ptr(), ImGuiColorEditFlags_Float)) {
+        if (ImGui::ColorEdit3("Color", surfaceSettings.foamColor.Ptr(), ImGuiColorEditFlags_Float)) {
             oceanSettingsChanged = true;
         }
 
-        ImGui::SetNextItemWidth(itemWidth);
         if (ImGui::DragFloat("Detail map size", &surfaceSettings.foamDetailMapSize, 0.1f, 0.01f, 1000.0f, "%.2f m")) {
             surfaceSettings.foamDetailMapSize = BE1::Max(surfaceSettings.foamDetailMapSize, 0.01f);
             oceanSettingsChanged = true;
         }
 
-        ImGui::SetNextItemWidth(itemWidth);
         if (ImGui::SliderFloat("Detail strength", &surfaceSettings.foamDetailStrength, 0.0f, 1.0f, "%.3f")) {
             oceanSettingsChanged = true;
         }
@@ -861,18 +809,15 @@ void SceneOcean::BuildImGui() {
             const GpuOcean::CascadeDesc &cascadeDesc = simulationSettings.cascades[cascadeIndex];
             GpuOcean::CascadeSettings &cascadeSettings = simulationSettings.cascadeSettings[cascadeIndex];
             if (ImGui::TreeNodeEx("FoamCascadeSettings", ImGuiTreeNodeFlags_DefaultOpen, "Cascade %u (%.2f m)", cascadeIndex, cascadeDesc.patchSize)) {
-                ImGui::SetNextItemWidth(itemWidth);
                 if (ImGui::SliderFloat("Threshold", &cascadeSettings.foamThreshold, -1.0f, 1.0f, "%.3f")) {
                     oceanSettingsChanged = true;
                 }
 
-                ImGui::SetNextItemWidth(itemWidth);
                 if (ImGui::DragFloat("Generation rate", &cascadeSettings.foamGenerationRate, 0.05f, 0.0f, 20.0f, "%.3f 1/s")) {
                     cascadeSettings.foamGenerationRate = BE1::Max(cascadeSettings.foamGenerationRate, 0.0f);
                     oceanSettingsChanged = true;
                 }
 
-                ImGui::SetNextItemWidth(itemWidth);
                 if (ImGui::DragFloat("Half-life", &cascadeSettings.foamHalfLife, 0.01f, 0.01f, 60.0f, "%.3f s")) {
                     cascadeSettings.foamHalfLife = BE1::Max(cascadeSettings.foamHalfLife, 0.01f);
                     oceanSettingsChanged = true;
@@ -911,16 +856,13 @@ void SceneOcean::BuildImGui() {
         static int selectedDebugField = static_cast<int>(DebugField::Displacement);
         static int selectedDebugCascade = 0;
 
-        ImGui::SetNextItemWidth(itemWidth);
         ImGui::Combo("Texture##OceanDebugTexture", &selectedDebugTexture, debugTextureNames, COUNT_OF(debugTextureNames));
 
         selectedDebugCascade = BE1::Clamp(selectedDebugCascade, 0, static_cast<int>(simulationSettings.cascadeCount) - 1);
-        ImGui::SetNextItemWidth(itemWidth);
         ImGui::SliderInt("Cascade##OceanDebugCascade", &selectedDebugCascade, 0, static_cast<int>(simulationSettings.cascadeCount) - 1, "%d", ImGuiSliderFlags_AlwaysClamp);
 
         const DebugTexture debugTextureType = static_cast<DebugTexture>(selectedDebugTexture);
         if (debugTextureType == DebugTexture::Fields) {
-            ImGui::SetNextItemWidth(itemWidth);
             ImGui::Combo("Field##OceanDebugField", &selectedDebugField, debugFieldNames, COUNT_OF(debugFieldNames));
         }
 
@@ -995,7 +937,6 @@ void SceneOcean::BuildImGui() {
         bool enabled = currentDesc.enabled;
         float intensity = currentDesc.intensity;
         BE1::Color3 linearColor = currentDesc.linearColor;
-        const float envLightItemWidth = ImGui::GetFontSize() * 17.0f;
 
         ImGui::Separator();
         ImGui::TextUnformatted("Environment Light");
@@ -1004,13 +945,10 @@ void SceneOcean::BuildImGui() {
         const bool enabledChanged = ImGui::Checkbox("Enabled", &enabled);
         ImGui::BeginDisabled(!enabled);
 
-        ImGui::SetNextItemWidth(envLightItemWidth);
         bool lightingChanged = ImGui::SliderFloat("Intensity", &intensity, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
 
-        ImGui::SetNextItemWidth(envLightItemWidth);
         lightingChanged |= ImGui::ColorEdit3("Color", linearColor.Ptr(), ImGuiColorEditFlags_Float);
 
-        ImGui::SetNextItemWidth(envLightItemWidth);
         const bool rotationChanged = ImGui::SliderFloat("Rotation", &envLightRotation, 0.0f, 360.0f, "%.1f deg", ImGuiSliderFlags_AlwaysClamp);
 
         ImGui::EndDisabled();
@@ -1037,7 +975,6 @@ void SceneOcean::BuildImGui() {
         ImGui::Separator();
         ImGui::TextUnformatted("Height Fog");
         ImGui::PushID("HeightFog");
-        ImGui::PushItemWidth(fontSize * 17.0f);
 
         bool changed = ImGui::Checkbox("Enabled", &desc.enabled);
         ImGui::BeginDisabled(!desc.enabled);
@@ -1065,7 +1002,6 @@ void SceneOcean::BuildImGui() {
         if (changed) {
             renderWorld->UpdateHeightFog(desc);
         }
-        ImGui::PopItemWidth();
         ImGui::PopID();
     }
 }

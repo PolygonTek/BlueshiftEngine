@@ -153,7 +153,6 @@ void ScenePlanet::UpdateSunDirection() {
 #ifdef ENABLE_IMGUI
 void ScenePlanet::BuildImGui() {
     ImGui::PushID("Planet");
-    ImGui::PushItemWidth(ImGui::GetFontSize() * 13.0f);
     constexpr auto flags = ImGuiSliderFlags_AlwaysClamp;
 
     ImGui::SeparatorText("Planet");
@@ -173,7 +172,7 @@ void ScenePlanet::BuildImGui() {
     ImGui::SetItemTooltip("Render a lit sphere with surface depth. Turn it off to see the ground from the SkyView LUT.");
     ImGui::EndDisabled();
 
-    const bool radiusChanged = ImGui::SliderFloat("Planet radius", &planetRadiusKm, 0.1f, 5.0f, "%.2f km", flags);
+    const bool radiusChanged = ImGui::SliderFloat("Radius", &planetRadiusKm, 0.1f, 5.0f, "%.2f km", flags);
     bool profileChanged = radiusChanged;
     profileChanged |= ImGui::SliderFloat("Atmosphere thickness", &atmosphereThicknessPercent, 1.0f, 25.0f, "%.1f%%", flags);
     ImGui::SetItemTooltip("Atmosphere thickness as a percentage of the planet radius.\nRescales the Earth profile at constant vertical optical depth.");
@@ -207,9 +206,9 @@ void ScenePlanet::BuildImGui() {
     changed |= ImGui::Checkbox("Aerial Perspective", &skyDesc.apEnabled);
     ImGui::SetItemTooltip("Apply scattering and extinction between the camera and the ground mesh. Select the AP mode under Render > Sky Atmosphere.");
     ImGui::BeginDisabled(!skyDesc.apEnabled);
-    changed |= ImGui::SliderFloat("AP Start Distance", &skyDesc.apStartDistance, 0.0f, 10000.0f, "%.1f m", flags | ImGuiSliderFlags_Logarithmic);
+    changed |= ImGui::SliderFloat("Start distance", &skyDesc.apStartDistance, 0.0f, 10000.0f, "%.1f m", flags | ImGuiSliderFlags_Logarithmic);
     ImGui::SetItemTooltip("Distance from the camera, including any travel through space before entering the atmosphere.");
-    changed |= ImGui::SliderFloat("AP Optical Depth Scale", &skyDesc.apOpticalDepthScale, 0.0f, 3.0f, "%.2f x", flags);
+    changed |= ImGui::SliderFloat("Optical depth scale", &skyDesc.apOpticalDepthScale, 0.0f, 3.0f, "%.2f x", flags);
     ImGui::SetItemTooltip("Higher values make distant surfaces look hazier. 1x uses the unscaled optical depth. 0x disables aerial perspective.");
     ImGui::EndDisabled();
     ImGui::EndDisabled();
@@ -228,7 +227,6 @@ void ScenePlanet::BuildImGui() {
         }
     }
 
-    ImGui::PopItemWidth();
     ImGui::PopID();
 }
 #endif

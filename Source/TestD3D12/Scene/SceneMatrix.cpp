@@ -395,20 +395,15 @@ void SceneMatrix::UpdateDirectionalLightDirection() {
 
 #ifdef ENABLE_IMGUI
 void SceneMatrix::BuildImGui() {
-    const float itemWidth = ImGui::GetFontSize() * 17.0f;
-
     ImGui::Text("Objects (%i)", gameObjects.Count());
-    ImGui::Checkbox("Animate Objects", &animateObjects);
+    ImGui::Checkbox("Animate##Objects", &animateObjects);
 
-    ImGui::SetNextItemWidth(itemWidth);
     ImGui::SliderInt("Count X##Objects", &imguiObjectCountX, 1, 50);
     const bool applyObjectCountX = ImGui::IsItemDeactivatedAfterEdit();
 
-    ImGui::SetNextItemWidth(itemWidth);
     ImGui::SliderInt("Count Y##Objects", &imguiObjectCountY, 1, 50);
     const bool applyObjectCountY = ImGui::IsItemDeactivatedAfterEdit();
 
-    ImGui::SetNextItemWidth(itemWidth);
     ImGui::SliderInt("Count Z##Objects", &imguiObjectCountZ, 1, 50);
     const bool applyObjectCountZ = ImGui::IsItemDeactivatedAfterEdit();
 
@@ -419,9 +414,8 @@ void SceneMatrix::BuildImGui() {
 
     ImGui::Spacing();
     ImGui::Text("Point Lights (%i)", gameLights.Count());
-    ImGui::Checkbox("Animate Lights", &animateLights);
+    ImGui::Checkbox("Animate##Lights", &animateLights);
 
-    ImGui::SetNextItemWidth(itemWidth);
     if (ImGui::DragFloat("Intensity##PointLights", &pointLightIntensity, BE1::Max(pointLightIntensity * 0.01f, 0.01f), 0.0f, 100000.0f, "%.3f cd", ImGuiSliderFlags_AlwaysClamp)) {
         UpdatePointLightIntensity();
     }
@@ -439,15 +433,12 @@ void SceneMatrix::BuildImGui() {
         }
     }
 
-    ImGui::SetNextItemWidth(itemWidth);
     ImGui::SliderInt("Count X##Lights", &imguiLightCountX, 1, 50);
     const bool applyLightCountX = ImGui::IsItemDeactivatedAfterEdit();
 
-    ImGui::SetNextItemWidth(itemWidth);
     ImGui::SliderInt("Count Y##Lights", &imguiLightCountY, 1, 50);
     const bool applyLightCountY = ImGui::IsItemDeactivatedAfterEdit();
 
-    ImGui::SetNextItemWidth(itemWidth);
     ImGui::SliderInt("Count Z##Lights", &imguiLightCountZ, 1, 50);
     const bool applyLightCountZ = ImGui::IsItemDeactivatedAfterEdit();
 
@@ -469,22 +460,18 @@ void SceneMatrix::BuildImGui() {
     bool directionalLightLightingChanged = false;
     bool directionalLightDirectionChanged = false;
 
-    ImGui::SetNextItemWidth(itemWidth);
     if (ImGui::SliderFloat("Azimuth##DirectionalLight", &directionalLightAzimuth, 0.0f, 360.0f, "%.1f deg")) {
         directionalLightDirectionChanged = true;
     }
 
-    ImGui::SetNextItemWidth(itemWidth);
     if (ImGui::SliderFloat("Elevation##DirectionalLight", &directionalLightElevation, -90.0f, 90.0f, "%.1f deg")) {
         directionalLightDirectionChanged = true;
     }
 
-    ImGui::SetNextItemWidth(itemWidth);
     if (ImGui::ColorEdit3("Color##DirectionalLight", directionalLight.linearColor.Ptr(), ImGuiColorEditFlags_Float)) {
         directionalLightLightingChanged = true;
     }
 
-    ImGui::SetNextItemWidth(itemWidth);
     if (ImGui::DragFloat("Illuminance##DirectionalLight", &directionalLight.intensity, BE1::Max(directionalLight.intensity * 0.01f, 0.01f), 0.0f, 200000.0f, "%.3f lux", ImGuiSliderFlags_AlwaysClamp)) {
         directionalLightLightingChanged = true;
     }
@@ -505,7 +492,6 @@ void SceneMatrix::BuildImGui() {
         bool enabled = currentDesc.enabled;
         float intensity = currentDesc.intensity;
         BE1::Color3 linearColor = currentDesc.linearColor;
-        const float envLightItemWidth = ImGui::GetFontSize() * 17.0f;
 
         ImGui::Separator();
         ImGui::TextUnformatted("Environment Light");
@@ -514,13 +500,10 @@ void SceneMatrix::BuildImGui() {
         const bool enabledChanged = ImGui::Checkbox("Enabled", &enabled);
         ImGui::BeginDisabled(!enabled);
 
-        ImGui::SetNextItemWidth(envLightItemWidth);
         bool lightingChanged = ImGui::SliderFloat("Intensity", &intensity, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
 
-        ImGui::SetNextItemWidth(envLightItemWidth);
         lightingChanged |= ImGui::ColorEdit3("Color", linearColor.Ptr(), ImGuiColorEditFlags_Float);
 
-        ImGui::SetNextItemWidth(envLightItemWidth);
         const bool rotationChanged = ImGui::SliderFloat("Rotation", &envLightRotation, 0.0f, 360.0f, "%.1f deg", ImGuiSliderFlags_AlwaysClamp);
 
         ImGui::EndDisabled();

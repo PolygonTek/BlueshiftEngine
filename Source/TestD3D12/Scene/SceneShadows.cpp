@@ -173,8 +173,6 @@ void SceneShadows::Update(uint64_t elapsedUsec) {
 
 #ifdef ENABLE_IMGUI
 static void BuildLightControls(RenderWorld *renderWorld, GameLight &light, bool &enabled, float *pitch = nullptr, float *yaw = nullptr) {
-    const float itemWidth = ImGui::GetFontSize() * 17.0f;
-
     if (ImGui::Checkbox("Enabled", &enabled)) {
         enabled = light.SetEnabled(renderWorld, enabled);
     }
@@ -186,23 +184,19 @@ static void BuildLightControls(RenderWorld *renderWorld, GameLight &light, bool 
     bool shapeChanged = false;
     bool shadowChanged = false;
 
-    ImGui::SetNextItemWidth(itemWidth);
     if (ImGui::DragFloat3("Position", light.origin.Ptr(), BE1::Max(light.range * 0.002f, 0.001f), 0.0f, 0.0f, "%.3f")) {
         transformChanged = true;
     }
 
-    ImGui::SetNextItemWidth(itemWidth);
     if (ImGui::DragFloat("Range", &light.range, BE1::Max(light.range * 0.002f, 0.001f), RenderLight::MinLightSize, 10000.0f, "%.3f m", ImGuiSliderFlags_AlwaysClamp)) {
         shapeChanged = true;
     }
 
     if (light.type == RenderLight::Type::Spot) {
         assert(pitch && yaw);
-        ImGui::SetNextItemWidth(itemWidth);
         if (ImGui::SliderFloat("Pitch", pitch, -90.0f, 90.0f, "%.1f deg", ImGuiSliderFlags_AlwaysClamp)) {
             transformChanged = true;
         }
-        ImGui::SetNextItemWidth(itemWidth);
         if (ImGui::SliderFloat("Yaw", yaw, -180.0f, 180.0f, "%.1f deg", ImGuiSliderFlags_AlwaysClamp)) {
             transformChanged = true;
         }
@@ -210,33 +204,27 @@ static void BuildLightControls(RenderWorld *renderWorld, GameLight &light, bool 
             light.axis = BE1::Angles(0.0f, *pitch, *yaw).ToMat3();
         }
 
-        ImGui::SetNextItemWidth(itemWidth);
         if (ImGui::SliderFloat("Outer Cone Angle", &light.outerConeAngle, RenderLight::MinSpotOuterConeAngle, RenderLight::MaxSpotOuterConeAngle, "%.1f deg", ImGuiSliderFlags_AlwaysClamp)) {
             light.innerConeAngle = BE1::Min(light.innerConeAngle, light.outerConeAngle - RenderLight::MinSpotConeAngleGap);
             shapeChanged = true;
         }
-        ImGui::SetNextItemWidth(itemWidth);
         if (ImGui::SliderFloat("Inner Cone Angle", &light.innerConeAngle, 0.0f, light.outerConeAngle - RenderLight::MinSpotConeAngleGap, "%.1f deg", ImGuiSliderFlags_AlwaysClamp)) {
             shapeChanged = true;
         }
     }
 
-    ImGui::SetNextItemWidth(itemWidth);
     if (ImGui::ColorEdit3("Color", light.linearColor.Ptr(), ImGuiColorEditFlags_Float)) {
         lightingChanged = true;
     }
 
-    ImGui::SetNextItemWidth(itemWidth);
     if (ImGui::DragFloat("Intensity", &light.intensity, BE1::Max(light.intensity * 0.01f, 0.01f), 0.0f, 100000.0f, "%.3f cd", ImGuiSliderFlags_AlwaysClamp)) {
         lightingChanged = true;
     }
 
-    ImGui::SetNextItemWidth(itemWidth);
     if (ImGui::DragFloat("Shadow Constant Bias", &light.shadowConstantBias, 0.01f, 0.0f, FLT_MAX, "%.2f texels", ImGuiSliderFlags_AlwaysClamp)) {
         shadowChanged = true;
     }
 
-    ImGui::SetNextItemWidth(itemWidth);
     if (ImGui::DragFloat("Shadow Normal Bias", &light.shadowNormalBias, 0.01f, 0.0f, FLT_MAX, "%.2f texels", ImGuiSliderFlags_AlwaysClamp)) {
         shadowChanged = true;
     }
@@ -272,7 +260,6 @@ void SceneShadows::BuildBoxFogControls(int handle, const char *label) {
     ImGui::TextUnformatted(label);
     ImGui::PushID(label);
     LocalFogVolume::Desc desc = volume->GetDesc();
-    ImGui::PushItemWidth(ImGui::GetFontSize() * 17.0f);
 
     bool changed = ImGui::Checkbox("Enabled", &desc.enabled);
     ImGui::BeginDisabled(!desc.enabled);
@@ -304,7 +291,7 @@ void SceneShadows::BuildBoxFogControls(int handle, const char *label) {
         }
     }
     const char *maskName = maskIndex >= 0 ? fogMaskTextures[maskIndex].displayName.c_str() : (desc.maskTexture ? desc.maskTexture->GetName() : "None");
-    if (ImGui::BeginCombo("Fog mask", maskName)) {
+    if (ImGui::BeginCombo("Mask", maskName)) {
         if (ImGui::Selectable("None", !desc.maskTexture) && desc.maskTexture) {
             desc.maskTexture.reset();
             changed = true;
@@ -350,16 +337,15 @@ void SceneShadows::BuildBoxFogControls(int handle, const char *label) {
     ImGui::EndDisabled();
     ImGui::EndDisabled();
 
-    changed |= ImGui::SliderFloat("Height fog falloff", &desc.heightFogFalloff, 0.0f, 200.0f, "%.3f /m", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
+    changed |= ImGui::SliderFloat("Height falloff", &desc.heightFogFalloff, 0.0f, 200.0f, "%.3f /m", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
     ImGui::SetItemTooltip("Above the reference plane, density halves every 1 / falloff meters upward along world Z. Density stays constant below it. 0 disables height falloff.");
-    changed |= ImGui::DragFloat("Height fog offset", &desc.heightFogOffset, 0.01f, 0.0f, 0.0f, "%.3f m");
+    changed |= ImGui::DragFloat("Height offset", &desc.heightFogOffset, 0.01f, 0.0f, 0.0f, "%.3f m");
     ImGui::SetItemTooltip("Height where density starts decreasing, relative to the volume center along world Z. Positive values raise the reference plane.");
     ImGui::EndDisabled();
 
     if (changed) {
         renderWorld->UpdateLocalFogVolume(handle, desc);
     }
-    ImGui::PopItemWidth();
     ImGui::PopID();
 }
 
@@ -390,7 +376,6 @@ void SceneShadows::BuildImGui() {
         bool enabled = currentDesc.enabled;
         float intensity = currentDesc.intensity;
         BE1::Color3 linearColor = currentDesc.linearColor;
-        const float envLightItemWidth = ImGui::GetFontSize() * 17.0f;
 
         ImGui::Separator();
         ImGui::TextUnformatted("Environment Light");
@@ -399,13 +384,10 @@ void SceneShadows::BuildImGui() {
         const bool enabledChanged = ImGui::Checkbox("Enabled", &enabled);
         ImGui::BeginDisabled(!enabled);
 
-        ImGui::SetNextItemWidth(envLightItemWidth);
         bool lightingChanged = ImGui::SliderFloat("Intensity", &intensity, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
 
-        ImGui::SetNextItemWidth(envLightItemWidth);
         lightingChanged |= ImGui::ColorEdit3("Color", linearColor.Ptr(), ImGuiColorEditFlags_Float);
 
-        ImGui::SetNextItemWidth(envLightItemWidth);
         const bool rotationChanged = ImGui::SliderFloat("Rotation", &envLightRotation, 0.0f, 360.0f, "%.1f deg", ImGuiSliderFlags_AlwaysClamp);
 
         ImGui::EndDisabled();
@@ -432,7 +414,6 @@ void SceneShadows::BuildImGui() {
         ImGui::Separator();
         ImGui::TextUnformatted("Height Fog");
         ImGui::PushID("HeightFog");
-        ImGui::PushItemWidth(ImGui::GetFontSize() * 17.0f);
 
         bool changed = ImGui::Checkbox("Enabled", &desc.enabled);
         ImGui::BeginDisabled(!desc.enabled);
@@ -460,7 +441,6 @@ void SceneShadows::BuildImGui() {
         if (changed) {
             renderWorld->UpdateHeightFog(desc);
         }
-        ImGui::PopItemWidth();
         ImGui::PopID();
     }
 

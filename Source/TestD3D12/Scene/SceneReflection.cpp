@@ -167,8 +167,6 @@ void SceneReflection::UpdateDirectionalLightDirection() {
 
 #ifdef ENABLE_IMGUI
 void SceneReflection::BuildImGui() {
-    const float itemWidth = ImGui::GetFontSize() * 17.0f;
-
     ImGui::Text("SSR reflection test");
     ImGui::Checkbox("Rotate Objects", &rotateObjects);
 
@@ -188,7 +186,6 @@ void SceneReflection::BuildImGui() {
             break;
         }
     }
-    ImGui::SetNextItemWidth(itemWidth);
     if (ImGui::Combo("Rendering Mode", &renderingModeIndex, "Opaque\0AlphaCutoff\0Dithered\0Blend\0")) {
         for (const auto &material : objectMaterials) {
             if (material && material != materialManager.whiteLitMaterial) {
@@ -204,7 +201,6 @@ void SceneReflection::BuildImGui() {
         const RenderObject *renderObject = renderWorld && renderObjectHandle >= 0 ? renderWorld->GetRenderObject(renderObjectHandle) : nullptr;
         if (renderObject) {
             float fadeOpacity = renderObject->GetFadeOpacity();
-            ImGui::SetNextItemWidth(itemWidth);
             if (ImGui::SliderFloat(fadeLabels[objectIndex], &fadeOpacity, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp)) {
                 renderWorld->UpdateRenderObjectFadeOpacity(renderObjectHandle, fadeOpacity);
             }
@@ -219,7 +215,6 @@ void SceneReflection::BuildImGui() {
         const ShaderTemplate::PropertyValue *baseColorValue = material->GetPropertyValue(baseColorPropertyIndex);
         if (baseColorValue && baseColorValue->GetType() == BE1::Variant::Type::Color4) {
             BE1::Color4 baseColor = baseColorValue->As<BE1::Color4>();
-            ImGui::SetNextItemWidth(itemWidth);
             if (ImGui::SliderFloat(alphaLabels[objectIndex], &baseColor.a, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp)) {
                 material->SetPropertyValue(baseColorPropertyIndex, baseColor);
             }
@@ -236,7 +231,6 @@ void SceneReflection::BuildImGui() {
         const ShaderTemplate::PropertyValue *baseColorValue = planeMaterial->GetPropertyValue(baseColorPropertyIndex);
         if (baseColorValue && baseColorValue->GetType() == BE1::Variant::Type::Color4) {
             BE1::Color4 baseColor = baseColorValue->As<BE1::Color4>();
-            ImGui::SetNextItemWidth(itemWidth);
             if (ImGui::ColorEdit3("Base Color", baseColor.Ptr(), ImGuiColorEditFlags_Float)) {
                 planeMaterial->SetPropertyValue(baseColorPropertyIndex, baseColor);
             }
@@ -246,7 +240,6 @@ void SceneReflection::BuildImGui() {
         const ShaderTemplate::PropertyValue *metallicValue = planeMaterial->GetPropertyValue(metallicPropertyIndex);
         if (metallicValue && metallicValue->GetType() == BE1::Variant::Type::Float) {
             float metallic = metallicValue->As<float>();
-            ImGui::SetNextItemWidth(itemWidth);
             if (ImGui::SliderFloat("Metallic", &metallic, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp)) {
                 planeMaterial->SetPropertyValue(metallicPropertyIndex, metallic);
             }
@@ -256,7 +249,6 @@ void SceneReflection::BuildImGui() {
         const ShaderTemplate::PropertyValue *roughnessValue = planeMaterial->GetPropertyValue(roughnessPropertyIndex);
         if (roughnessValue && roughnessValue->GetType() == BE1::Variant::Type::Float) {
             float roughness = roughnessValue->As<float>();
-            ImGui::SetNextItemWidth(itemWidth);
             if (ImGui::SliderFloat("Roughness", &roughness, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp)) {
                 planeMaterial->SetPropertyValue(roughnessPropertyIndex, roughness);
             }
@@ -280,22 +272,18 @@ void SceneReflection::BuildImGui() {
     bool directionalLightLightingChanged = false;
     bool directionalLightDirectionChanged = false;
 
-    ImGui::SetNextItemWidth(itemWidth);
     if (ImGui::SliderFloat("Azimuth##DirectionalLight", &directionalLightAzimuth, 0.0f, 360.0f, "%.1f deg")) {
         directionalLightDirectionChanged = true;
     }
 
-    ImGui::SetNextItemWidth(itemWidth);
     if (ImGui::SliderFloat("Elevation##DirectionalLight", &directionalLightElevation, -90.0f, 90.0f, "%.1f deg")) {
         directionalLightDirectionChanged = true;
     }
 
-    ImGui::SetNextItemWidth(itemWidth);
     if (ImGui::ColorEdit3("Color##DirectionalLight", directionalLight.linearColor.Ptr(), ImGuiColorEditFlags_Float)) {
         directionalLightLightingChanged = true;
     }
 
-    ImGui::SetNextItemWidth(itemWidth);
     if (ImGui::DragFloat("Illuminance##DirectionalLight", &directionalLight.intensity, BE1::Max(directionalLight.intensity * 0.01f, 0.01f), 0.0f, 200000.0f, "%.3f lux", ImGuiSliderFlags_AlwaysClamp)) {
         directionalLightLightingChanged = true;
     }
@@ -316,7 +304,6 @@ void SceneReflection::BuildImGui() {
         bool enabled = currentDesc.enabled;
         float intensity = currentDesc.intensity;
         BE1::Color3 linearColor = currentDesc.linearColor;
-        const float envLightItemWidth = ImGui::GetFontSize() * 17.0f;
 
         ImGui::Separator();
         ImGui::TextUnformatted("Environment Light");
@@ -325,13 +312,10 @@ void SceneReflection::BuildImGui() {
         const bool enabledChanged = ImGui::Checkbox("Enabled", &enabled);
         ImGui::BeginDisabled(!enabled);
 
-        ImGui::SetNextItemWidth(envLightItemWidth);
         bool lightingChanged = ImGui::SliderFloat("Intensity", &intensity, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
 
-        ImGui::SetNextItemWidth(envLightItemWidth);
         lightingChanged |= ImGui::ColorEdit3("Color", linearColor.Ptr(), ImGuiColorEditFlags_Float);
 
-        ImGui::SetNextItemWidth(envLightItemWidth);
         const bool rotationChanged = ImGui::SliderFloat("Rotation", &envLightRotation, 0.0f, 360.0f, "%.1f deg", ImGuiSliderFlags_AlwaysClamp);
 
         ImGui::EndDisabled();
