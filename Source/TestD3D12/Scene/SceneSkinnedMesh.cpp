@@ -774,6 +774,11 @@ void SceneSkinnedMesh::BuildImGui() {
         directionalLightLightingChanged = true;
     }
 
+    if (ImGui::SliderFloat("Fog scattering intensity##DirectionalLight", &directionalLight.fogScatteringIntensity, 0.0f, 4.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp)) {
+        renderWorld->UpdateRenderLightFogScatteringIntensity(directionalLight.renderLightHandle, directionalLight.fogScatteringIntensity);
+    }
+    ImGui::SetItemTooltip("Scales this light's direct contribution to fog. 0 disables it, 1 keeps the original brightness.\nSurface lighting and sky brightness stay unchanged.");
+
     if (directionalLightDirectionChanged) {
         UpdateDirectionalLightDirection();
         renderWorld->UpdateRenderLightTransform(directionalLight.renderLightHandle, directionalLight.origin, directionalLight.axis);

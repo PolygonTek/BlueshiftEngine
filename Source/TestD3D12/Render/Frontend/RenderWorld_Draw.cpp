@@ -1733,6 +1733,7 @@ FrameLight *RenderWorld::RegisterFrameLight(RenderFrame *frame, RenderLight *ren
     frameLight->origin = renderLight->desc.origin;
     frameLight->range = renderLight->desc.range;
     frameLight->intensityRGB = renderLight->intensityRGB;
+    frameLight->fogScatteringIntensity = renderLight->desc.fogScatteringIntensity;
     frameLight->zNear = renderLight->desc.zNear;
     frameLight->shadowConstantBias = renderLight->desc.shadowConstantBias;
     frameLight->shadowNormalBias = renderLight->desc.shadowNormalBias;
@@ -2434,7 +2435,7 @@ void RenderWorld::FindFrameLights(RenderFrame *frame, RenderCamera *renderCamera
         } else {
             // 보이는 메시와 겹치지 않아도 포그 영역에 영향을 주는 라이트는 유지한다.
             bool affectsVFog = false;
-            if (hasVFogLightScattering) {
+            if (hasVFogLightScattering && renderLight->desc.fogScatteringIntensity > 0.0f) {
                 affectsVFog = cameraDesc.orthogonal
                     ? renderLight->IsIntersectOBB(frameCamera->fog.volumetric.receiverBox)
                     : renderLight->IsIntersectFrustum(frameCamera->fog.volumetric.receiverFrustum);

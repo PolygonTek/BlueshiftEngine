@@ -36,6 +36,10 @@ void RenderLight::Update(const RenderLight::Desc &src, Desc::UpdateFlag updateFl
         UpdateLighting(src.linearColor, src.intensity);
     }
 
+    if (BE1::HasFlag(updateFlags, Desc::UpdateFlag::FogScatteringIntensity)) {
+        UpdateFogScatteringIntensity(src.fogScatteringIntensity);
+    }
+
     if (BE1::HasFlag(updateFlags, Desc::UpdateFlag::Shadow)) {
         UpdateShadow(src.shadowConstantBias, src.shadowNormalBias);
     }
@@ -129,6 +133,12 @@ void RenderLight::UpdateLighting(const BE1::Color3 &linearColor, float intensity
     desc.intensity = BE1::Math::IsFinite(intensity) ? BE1::Max(intensity, 0.0f) : 0.0f;
 
     intensityRGB = linearColor.ScaledToLuminance(desc.intensity);
+}
+
+void RenderLight::UpdateFogScatteringIntensity(float fogScatteringIntensity) {
+    assert(BE1::Math::IsFinite(fogScatteringIntensity) && fogScatteringIntensity >= 0.0f);
+
+    desc.fogScatteringIntensity = BE1::Math::IsFinite(fogScatteringIntensity) ? BE1::Max(fogScatteringIntensity, 0.0f) : 0.0f;
 }
 
 void RenderLight::UpdateShadow(float shadowConstantBias, float shadowNormalBias) {

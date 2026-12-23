@@ -102,7 +102,7 @@ CVAR(float, r_csmSlopeScaledDepthBias, 1.0f, 0, "Depth slope multiplier for CSM 
 
 // Fog (Common)
 CVAR_MINMAX(float, r_fogNearDepth, 0.0f, 0, "start depth for analytic height fog and volumetric fog (-view Z, meters)", 0.0f, 10000.0f);
-CVAR_MINMAX(float, r_fogAnisotropy, 0.2f, 0, "shared Henyey-Greenstein anisotropy for height fog and local fog volumes", -0.9f, 0.9f);
+CVAR_MINMAX(float, r_fogAnisotropy, 0.3f, 0, "shared Henyey-Greenstein anisotropy for height fog and local fog volumes", -0.9f, 0.9f);
 
 // Volumetric fog
 CVAR(bool, r_vfog, true, 0, "enable volumetric fog on opaque surfaces and sky");

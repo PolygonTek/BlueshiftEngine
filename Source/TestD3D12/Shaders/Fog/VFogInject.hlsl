@@ -149,6 +149,7 @@ void AccumulateVFogLocalLight(uint packedLightRef, float3 worldPos, float3 wo, f
     const uint lightType = packedLightRef & ShaderLightType::Mask;
     const uint lightIndex = packedLightRef >> ShaderLightType::BitCount;
     float3 lightVector, lightIntensity;
+    float fogScatteringIntensity;
     float inverseRadiusSquared;
     uint shadowIndexAndFlags;
 
@@ -157,12 +158,14 @@ void AccumulateVFogLocalLight(uint packedLightRef, float3 worldPos, float3 wo, f
         const ShaderPointLight pointLight = GetShaderPointLightTable(frameConstants.shaderPointLightTableIndex)[lightIndex];
         lightVector = worldPos - pointLight.origin;
         lightIntensity = pointLight.intensityRGB;
+        fogScatteringIntensity = pointLight.fogScatteringIntensity;
         inverseRadiusSquared = pointLight.invRadiusSquared;
         shadowIndexAndFlags = pointLight.shadowIndexAndFlags;
     } else if (lightType == ShaderLightType::Spot) {
         spotLight = GetShaderSpotLightTable(frameConstants.shaderSpotLightTableIndex)[lightIndex];
         lightVector = worldPos - spotLight.origin;
         lightIntensity = spotLight.intensityRGB;
+        fogScatteringIntensity = spotLight.fogScatteringIntensity;
         inverseRadiusSquared = spotLight.invRadiusSquared;
         shadowIndexAndFlags = spotLight.shadowIndexAndFlags;
     } else {
@@ -170,7 +173,7 @@ void AccumulateVFogLocalLight(uint packedLightRef, float3 worldPos, float3 wo, f
     }
 
     const float distanceSquared = dot(lightVector, lightVector);
-    if (distanceSquared <= FLT_MIN || !any(lightIntensity > 0.0f)) {
+    if (fogScatteringIntensity <= 0.0f || distanceSquared <= FLT_MIN || !any(lightIntensity > 0.0f)) {
         return;
     }
 
@@ -194,7 +197,7 @@ void AccumulateVFogLocalLight(uint packedLightRef, float3 worldPos, float3 wo, f
     if (useShadows && shadowIndex != ShaderLocalShadowIndexInvalid && (lightFlags & requiredShadowFlags) == requiredShadowFlags) {
         shadow = lightType == ShaderLightType::Point ? SamplePointShadowVisibility(shadowIndex, shadowSampling, worldPos, -wi) : SampleSpotShadowVisibility(shadowIndex, shadowSampling, worldPos, -wi);
     }
-    VFogAccumulateScatteringSource(lightIntensity, shadow * attenuation, dot(wi, wo), media);
+    VFogAccumulateScatteringSource(lightIntensity, shadow * attenuation * fogScatteringIntensity, dot(wi, wo), media);
 }
 
 // 프록셀 history 를 재투영해 산란/발광 source 와 소멸계수를 RGBA 로 temporal 누적한다.
@@ -330,13 +333,13 @@ void AccumulateVFogSceneLighting(uint3 id, VFogFroxelSample sample, float2 cente
     for (uint i = 0; i < cameraConstants.GetDirectionalLightCount(); ++i) {
         const ShaderDirectionalLight light = cameraConstants.directionalLights[i];
         [branch]
-        if (any(light.intensityRGB > 0.0f)) {
+        if (light.fogScatteringIntensity > 0.0f && any(light.intensityRGB > 0.0f)) {
             const float3 directionalRadiance = GetDirectionalLightIlluminance(light, sample.worldPos);
             [branch]
             if (any(directionalRadiance > 0.0f)) {
                 const bool shadowed = useShadows && i == cameraConstants.shadowedDirectionalLightIndex && (light.flags & ShaderLightFlag::CastVolumetricShadows) != 0;
                 const float shadow = shadowed ? SampleDirectionalShadowVisibility(shadowSampling, sample.worldPos) : 1.0f;
-                VFogAccumulateScatteringSource(directionalRadiance, shadow, dot(light.direction, wo), media);
+                VFogAccumulateScatteringSource(directionalRadiance, shadow * light.fogScatteringIntensity, dot(light.direction, wo), media);
             }
         }
     }

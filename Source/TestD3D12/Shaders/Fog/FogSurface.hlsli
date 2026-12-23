@@ -60,7 +60,11 @@ float4 FogSampleScene(float2 rasterUV, float depth, uint fogFlags, uint integrat
                 [loop]
                 for (uint i = 0; i < cameraConstants.GetDirectionalLightCount(); ++i) {
                     const ShaderDirectionalLight light = cameraConstants.directionalLights[i];
-                    directionalInscattering += GetDirectionalLightIlluminance(light, worldPos) * HenyeyGreensteinPhase(dot(light.direction, -ray.direction), cameraConstants.fogAnisotropy);
+                    [branch]
+                    if (light.fogScatteringIntensity > 0.0f) {
+                        const float phase = HenyeyGreensteinPhase(dot(light.direction, -ray.direction), cameraConstants.fogAnisotropy);
+                        directionalInscattering += GetDirectionalLightIlluminance(light, worldPos) * (phase * light.fogScatteringIntensity);
+                    }
                 }
             }
             const float4 farFog = HeightFogIntegrate(ray, startDepth, endDepth, cameraConstants, directionalInscattering);

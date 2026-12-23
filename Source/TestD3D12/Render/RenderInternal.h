@@ -724,6 +724,7 @@ struct FrameLight {
     float                           zNear;
 
     BE1::Color3                     intensityRGB;                   ///< Luminance-normalized RGB times intensity: Directional lux, Point/Spot cd
+    float                           fogScatteringIntensity;         ///< 안개에 산란되는 이 광원의 직사광 배율.
 
     float                           viewZMin;                       ///< Minimum positive-forward linear view Z
     float                           viewZMax;                       ///< Maximum positive-forward linear view Z

@@ -189,6 +189,7 @@ void ShaderLightTable::Build(const FrameLight &frameLight, ShaderPointLight &sha
     shaderLight.invRadiusSquared = invRadius * invRadius;
     shaderLight.intensityRGB = float3(frameLight.intensityRGB);
     shaderLight.shadowIndexAndFlags = PackShaderLocalShadowIndexAndFlags(frameLight);
+    shaderLight.fogScatteringIntensity = frameLight.fogScatteringIntensity;
 }
 
 void ShaderLightTable::Build(const FrameLight &frameLight, ShaderSpotLight &shaderLight) const {
@@ -202,4 +203,5 @@ void ShaderLightTable::Build(const FrameLight &frameLight, ShaderSpotLight &shad
     shaderLight.intensityRGB = float3(frameLight.intensityRGB);
     shaderLight.invCosConeDifference = frameLight.spotInvCosConeDifference;
     shaderLight.shadowIndexAndFlags = PackShaderLocalShadowIndexAndFlags(frameLight);
+    shaderLight.fogScatteringIntensity = frameLight.fogScatteringIntensity;
 }

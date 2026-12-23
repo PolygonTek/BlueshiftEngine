@@ -426,6 +426,7 @@ void RenderBackend::UploadCameraConstants(const ShaderCSMData *csmData, const Sh
             horizonHalfWidth = lightTransmittance.groundRadius * sinAngularRadius;
         }
         directionalLight.atmosphereHorizonHalfWidth = horizonHalfWidth;
+        directionalLight.fogScatteringIntensity = frameLight->fogScatteringIntensity;
     }
 }
 

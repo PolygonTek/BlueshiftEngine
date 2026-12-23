@@ -46,6 +46,7 @@ bool GameLight::SetEnabled(RenderWorld *renderWorld, bool enabled) {
     desc.shadowNormalBias = shadowNormalBias;
     desc.linearColor = linearColor;
     desc.intensity = intensity;
+    desc.fogScatteringIntensity = fogScatteringIntensity;
 
     renderLightHandle = renderWorld->AddRenderLight(desc);
     return renderLightHandle >= 0;

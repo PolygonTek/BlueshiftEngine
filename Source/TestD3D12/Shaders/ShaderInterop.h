@@ -99,7 +99,7 @@ namespace ShaderShadowDebugMode {
     static const uint CascadeCoverage = 2;
 }
 
-static const uint ShaderMaxOrdinaryDirectionalLights = 6;
+static const uint ShaderMaxOrdinaryDirectionalLights = 2;
 static const uint ShaderMaxDirectionalLightsPerView = AtmosphereMaxLights + ShaderMaxOrdinaryDirectionalLights;
 static const uint ShaderCSMCascadeMaxCount = 4;
 
@@ -136,7 +136,7 @@ namespace ShaderCameraFlag {
     static const uint SurfaceFogMask = UseVFog | UseHeightFog | UseAerialPerspective;
 }
 
-// Bits 12..15 encode the number of populated CameraConstants::directionalLights slots (0..8).
+// Bits 12..15 encode the number of populated CameraConstants::directionalLights slots (0..4).
 static const uint ShaderCameraDirectionalLightCountShift = 12;
 static const uint ShaderCameraDirectionalLightCountMask = 0xFu;
 
@@ -186,10 +186,13 @@ struct ShaderDirectionalLight {
     uint flags;
     float3 intensityRGB; // Luminance-normalized RGB times normal illuminance (lux).
     float atmosphereHorizonHalfWidth; // Sun/Moon horizon transition half-width (km), or zero to skip atmospheric attenuation.
+    float fogScatteringIntensity;
+    float3 padding;
 };
 
 #ifdef __cplusplus
-static_assert(sizeof(ShaderDirectionalLight) == 32, "ShaderDirectionalLight must match the HLSL constant-buffer layout");
+static_assert(offsetof(ShaderDirectionalLight, fogScatteringIntensity) == 32, "Directional fog intensity must start a new constant-buffer register");
+static_assert(sizeof(ShaderDirectionalLight) == 48, "ShaderDirectionalLight must match the HLSL constant-buffer layout");
 #endif
 
 struct ShaderPointLight {
@@ -199,10 +202,11 @@ struct ShaderPointLight {
     float invRadiusSquared;
     float3 intensityRGB; // Luminance-normalized RGB times luminous intensity (cd).
     uint shadowIndexAndFlags; // 하위 24비트: 카메라의 local shadow 테이블 인덱스, 상위 8비트: RenderLight::Flag. 하위 인덱스가 ShaderLocalShadowIndexInvalid 이면 shadow 없음.
+    float fogScatteringIntensity;
 };
 
 #ifdef __cplusplus
-static_assert(sizeof(ShaderPointLight) == 64, "ShaderPointLight must remain a tightly packed StructuredBuffer element");
+static_assert(sizeof(ShaderPointLight) == 68, "ShaderPointLight must remain a tightly packed StructuredBuffer element");
 #endif
 
 struct ShaderSpotLight {
@@ -213,10 +217,11 @@ struct ShaderSpotLight {
     float3 intensityRGB; // Luminance-normalized RGB times luminous intensity inside the inner cone (cd).
     float invCosConeDifference;
     uint shadowIndexAndFlags; // 하위 24비트: 카메라의 local shadow 테이블 인덱스, 상위 8비트: RenderLight::Flag. 하위 인덱스가 ShaderLocalShadowIndexInvalid 이면 shadow 없음.
+    float fogScatteringIntensity;
 };
 
 #ifdef __cplusplus
-static_assert(sizeof(ShaderSpotLight) == 52, "ShaderSpotLight must remain a tightly packed StructuredBuffer element");
+static_assert(sizeof(ShaderSpotLight) == 56, "ShaderSpotLight must remain a tightly packed StructuredBuffer element");
 #endif
 
 struct FrameConstants {
@@ -448,7 +453,7 @@ static_assert((ShaderCameraFlag::UseDitheredCSM & (ShaderCameraDirectionalLightC
 static_assert(offsetof(CameraConstants, apRayMarchingParamsTableOffset) == 1184, "AP ray marching parameter table offset must match HLSL");
 static_assert(offsetof(CameraConstants, aerialPerspective) == 1248, "Aerial perspective constants must match the HLSL offset");
 static_assert(offsetof(CameraConstants, directionalLights) == 1264, "Directional light constants must match the HLSL offset");
-static_assert(sizeof(CameraConstants) == 1520, "CameraConstants must match the HLSL constant-buffer layout");
+static_assert(sizeof(CameraConstants) == 1456, "CameraConstants must match the HLSL constant-buffer layout");
 #endif
 
 struct SurfaceDrawParams {

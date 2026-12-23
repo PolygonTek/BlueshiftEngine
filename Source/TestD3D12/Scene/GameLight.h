@@ -36,5 +36,6 @@ public:
     float                       shadowNormalBias = 5.0f;
     BE1::Color3                 linearColor = BE1::Color3::white;   // Linear RGB 색상. 휘도 정규화하며 검정색은 발광하지 않는다.
     float                       intensity = 1.0f;                   // Directional: 수직 입사면 조도 (lux), Point/Spot: 광도 (cd). Spot 은 inner cone 기준.
+    float                       fogScatteringIntensity = 1.0f;      // 안개에 산란되는 이 광원의 직사광 배율.
     int                         renderLightHandle = -1;
 };

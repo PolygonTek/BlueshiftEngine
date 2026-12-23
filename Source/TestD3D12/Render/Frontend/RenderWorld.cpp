@@ -595,6 +595,13 @@ void RenderWorld::UpdateRenderLightLighting(int index, const BE1::Color3 &linear
     }
 }
 
+void RenderWorld::UpdateRenderLightFogScatteringIntensity(int index, float fogScatteringIntensity) {
+    RenderLight *renderLight = GetRenderLightForUpdate(index, "RenderWorld::UpdateRenderLightFogScatteringIntensity");
+    if (renderLight) {
+        renderLight->UpdateFogScatteringIntensity(fogScatteringIntensity);
+    }
+}
+
 void RenderWorld::UpdateRenderLightShadow(int index, float shadowConstantBias, float shadowNormalBias) {
     RenderLight *renderLight = GetRenderLightForUpdate(index, "RenderWorld::UpdateRenderLightShadow");
     if (renderLight) {

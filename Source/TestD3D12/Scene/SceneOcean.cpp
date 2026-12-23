@@ -248,7 +248,7 @@ void SceneOcean::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsWorld)
     fogDesc.baseHeight = oceanDesc.surface.height;
     fogDesc.heightFalloff = 0.04f;
     fogDesc.medium.baseExtinction = 0.0004f;
-    fogDesc.medium.scatteringAlbedo = float3(0.76f, 0.88f, 1.0f);
+    fogDesc.medium.scatteringAlbedo = float3(0.76f, 0.88f, 0.89f);
     renderWorld->AddHeightFog(fogDesc);
 }
 
@@ -528,6 +528,11 @@ void SceneOcean::BuildImGuiDirectionalLight(const char *label, GameLight &light)
     if (lightingChanged) {
         renderWorld->UpdateRenderLightLighting(light.renderLightHandle, light.linearColor, light.intensity);
     }
+
+    if (ImGui::SliderFloat("Fog scattering intensity", &light.fogScatteringIntensity, 0.0f, 4.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp)) {
+        renderWorld->UpdateRenderLightFogScatteringIntensity(light.renderLightHandle, light.fogScatteringIntensity);
+    }
+    ImGui::SetItemTooltip("Scales this light's direct contribution to fog. 0 disables it, 1 keeps the original brightness.\nSurface lighting and sky brightness stay unchanged.");
 
     constexpr uint32_t castShadows = static_cast<uint32_t>(RenderLight::Flag::CastShadows);
     uint32_t flags = static_cast<uint32_t>(light.flags);

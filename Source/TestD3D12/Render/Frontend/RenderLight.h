@@ -59,7 +59,8 @@ public:
             Shape                   = BIT(3),   // type, range, zNear, innerConeAngle, outerConeAngle
             Lighting                = BIT(4),   // linearColor, intensity
             Shadow                  = BIT(5),   // shadowConstantBias, shadowNormalBias
-            AtmosphereRole          = BIT(6)
+            AtmosphereRole          = BIT(6),
+            FogScatteringIntensity  = BIT(7)
         };
 
         friend constexpr std::true_type EnableBitmaskEnum(UpdateFlag) noexcept { return {}; }
@@ -81,6 +82,7 @@ public:
 
         BE1::Color3                 linearColor = BE1::Color3::white;   ///< Linear RGB chromaticity in [0, 1], normalized by luminance; black emits no light
         float                       intensity = 1.0f;                   ///< Finite, nonnegative: Directional normal illuminance in lux; Point/Spot intensity in cd (inside the Spot inner cone)
+        float                       fogScatteringIntensity = 1.0f;      ///< Nonnegative multiplier for direct scattering in volumetric and analytic height fog.
     };
 
     RenderLight() = default;
@@ -136,6 +138,7 @@ private:
     void                            UpdateTransform(const BE1::Vec3 &origin, const BE1::Mat3 &axis);
     void                            UpdateShape(Type type, float range, float zNear, float innerConeAngle, float outerConeAngle);
     void                            UpdateLighting(const BE1::Color3 &linearColor, float intensity);
+    void                            UpdateFogScatteringIntensity(float fogScatteringIntensity);
     void                            UpdateShadow(float shadowConstantBias, float shadowNormalBias);
     void                            UpdateViewMatrix();
     void                            UpdateProjectionAndBounds();
