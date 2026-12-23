@@ -26,7 +26,6 @@
 #include "Render/Material/MaterialManager.h"
 #include "Render/Mesh/MeshInstance.h"
 #include "Render/Mesh/MeshManager.h"
-#include "Render/Texture/TextureManager.h"
 #include "Scene/SceneSkinnedMesh.h"
 
 #ifdef ENABLE_IMGUI
@@ -57,7 +56,8 @@ void SceneSkinnedMesh::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physics
 
     SkyAtmosphere::Desc skyDesc;
     skyDesc.extendSkyBelowHorizon = true;
-    skyDesc.nightSkyTexture = textureManager.GetTexture("EngineTextures/NightSky/starmap_2020_8k.dds", Texture::Flag::HighQuality);
+    skyDesc.horizonExtensionAngle = 0.0f;
+    skyDesc.horizonFadeEndAngle = 15.0f;
     renderWorld->AddSkyAtmosphere(skyDesc);
 
     previousUpdateUsec = 0;
@@ -170,8 +170,6 @@ void SceneSkinnedMesh::Shutdown() {
     pendingAnimationUpdateRateChange = false;
 #ifdef ENABLE_IMGUI
     animationUpdateUsec = 0;
-    disabledNightSkyTexture.reset();
-    nightSkyAngles = BE1::Angles::zero;
     imguiTrianglesPerObject = 0;
     pendingObjectCountChange = false;
 #endif
@@ -552,7 +550,7 @@ void SceneSkinnedMesh::BuildImGuiSkyAtmosphere() {
     if (!skyAtmosphere || !ImGui::CollapsingHeader("Sky Atmosphere")) {
         return;
     }
-    ImGui::PushID("SkyAtmosphere");
+    ImGui::PushID("SceneSkinnedMesh::SkyAtmosphere");
     const float toDegrees = 180.0f / BE1::Math::Pi;
     SkyAtmosphere::Desc settings = skyAtmosphere->GetDesc();
     AtmosphereSettings &atmosphere = settings.atmosphere;
@@ -569,11 +567,6 @@ void SceneSkinnedMesh::BuildImGuiSkyAtmosphere() {
     };
 
     bool changed = ImGui::Checkbox("Enabled", &settings.enabled);
-    changed |= ImGui::Checkbox("Sun multiple scattering", &settings.sunMSEnabled);
-    ImGui::SetItemTooltip("Includes light scattered more than once. Turn off to compare with single scattering.");
-    changed |= ImGui::ColorEdit3("Ground albedo", atmosphere.groundAlbedo.Ptr(), ImGuiColorEditFlags_Float);
-    ImGui::SetItemTooltip("Linear RGB reflectance of the planet's Lambertian ground, from 0 to 1. Adds reflected sunlight to atmospheric multiple scattering.");
-
     changed |= ImGui::Checkbox("Extend sky below horizon", &settings.extendSkyBelowHorizon);
     ImGui::SetItemTooltip("Mirror the sky below the horizon in the scene and in environment captures.");
     ImGui::BeginDisabled(!settings.enabled || !settings.extendSkyBelowHorizon);
@@ -590,74 +583,82 @@ void SceneSkinnedMesh::BuildImGuiSkyAtmosphere() {
     ImGui::SetItemTooltip("Angle below the horizon where the original lower hemisphere is fully restored.");
     ImGui::EndDisabled();
 
+    ImGui::Spacing();
+
     changed |= ImGui::Checkbox("Apply to directional light", &settings.applyToDirectionalLight);
     ImGui::SetItemTooltip("Applies atmospheric attenuation to sunlight and moonlight on mesh surfaces, height fog, and local fog volumes.");
-    changed |= ImGui::Checkbox("Aerial Perspective", &settings.apEnabled);
-    ImGui::SetItemTooltip("Applies atmospheric scattering and extinction between the camera and mesh surfaces.");
-    ImGui::BeginDisabled(!settings.enabled || !settings.apEnabled);
-    changed |= ImGui::SliderFloat("Start distance", &settings.apStartDistance, 0.0f, 10000.0f, "%.1f m", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
-    ImGui::SetItemTooltip("Distance from the camera where atmospheric scattering and extinction start. 0 m starts at the camera.");
-    changed |= slider("Optical depth scale", settings.apOpticalDepthScale, 0.0f, 3.0f, "%.2f x",
-        "Higher values make distant surfaces look hazier. 1x uses the unscaled optical depth. 0x disables aerial perspective.");
-    ImGui::EndDisabled();
-    changed |= ImGui::Checkbox("Sun disk", &settings.drawSunDisk);
-    changed |= slider("Sun angular radius", settings.sunDiskAngularRadius, 0.05f, 2.0f, "%.3f deg",
-        "Apparent radius of the sun. A larger disk has lower surface brightness at the same illuminance.", toDegrees);
-    changed |= slider("Sun disk EV", settings.sunDiskExposureEV, -16.0f, 16.0f, "%.2f EV",
-        "Adjusts the sun disk brightness before bloom and tone mapping. +1 EV doubles its luminance. Scene lighting uses the light's illuminance.");
+    changed |= ImGui::Checkbox("Sun multiple scattering", &settings.sunMSEnabled);
+    ImGui::SetItemTooltip("Includes light scattered more than once. Turn off to compare with single scattering.");
+    changed |= ImGui::ColorEdit3("Ground albedo", atmosphere.groundAlbedo.Ptr(), ImGuiColorEditFlags_Float);
+    ImGui::SetItemTooltip("Linear RGB reflectance of the planet's Lambertian ground, from 0 to 1. Adds reflected sunlight to atmospheric multiple scattering.");
 
-    bool nightSkyEnabled = settings.nightSkyTexture != nullptr;
-    if (ImGui::Checkbox("Night sky", &nightSkyEnabled)) {
-        settings.nightSkyTexture.swap(disabledNightSkyTexture);
-        changed = true;
-    }
-    ImGui::BeginDisabled(!nightSkyEnabled);
-    changed |= slider("Night sky EV", settings.nightSkyExposureEV, -16.0f, 16.0f, "%.2f EV",
-        "Adjusts the panorama brightness. +1 EV doubles its luminance.");
-    bool rotationChanged = slider("Night sky yaw", nightSkyAngles.z, -180.0f, 180.0f, "%.1f deg", "Rotation about the Z axis.");
-    rotationChanged |= slider("Night sky pitch", nightSkyAngles.y, -90.0f, 90.0f, "%.1f deg", "Rotation about the Y axis.");
-    rotationChanged |= slider("Night sky roll", nightSkyAngles.x, -180.0f, 180.0f, "%.1f deg", "Rotation about the X axis.");
-    if (rotationChanged) {
-        settings.nightSkyAxis = nightSkyAngles.ToMat3();
-        changed = true;
-    }
-    ImGui::EndDisabled();
+    ImGui::Spacing();
 
+    constexpr auto sectionFlags = ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_SpanAvailWidth;
     constexpr auto scaleFlags = ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoRoundToFormat | ImGuiSliderFlags_Logarithmic;
 
     // 색과 배율을 따로 편집하여 배율을 0 으로 내려도 기존 색을 유지한다.
-    changed |= ImGui::ColorEdit3(App::FitImGuiItemWidth("Rayleigh scattering color"), atmosphere.rayleighScatteringColor.Ptr(), ImGuiColorEditFlags_Float);
-    ImGui::SetItemTooltip("Linear RGB weights for scattering by air molecules.");
-    changed |= ImGui::SliderFloat(App::FitImGuiItemWidth("Rayleigh scattering scale"), &atmosphere.rayleighScatteringScale, 0.0f, 2.0f, "%.7f /km", scaleFlags);
-    ImGui::SetItemTooltip("Molecular scattering at ground level.");
+    if (ImGui::TreeNodeEx("Rayleigh", sectionFlags)) {
+        changed |= ImGui::ColorEdit3("Scattering color", atmosphere.rayleighScatteringColor.Ptr(), ImGuiColorEditFlags_Float);
+        ImGui::SetItemTooltip("Linear RGB weights for scattering by air molecules.");
+        changed |= ImGui::SliderFloat("Scattering scale", &atmosphere.rayleighScatteringScale, 0.0f, 2.0f, "%.7f /km", scaleFlags);
+        ImGui::SetItemTooltip("Molecular scattering at ground level.");
+        changed |= slider("Scale height", atmosphere.rayleighScaleHeight, 0.1f, 100.0f, "%.2f km",
+            "Altitude increase that reduces molecular density to 1/e of its previous value.");
+        ImGui::TreePop();
+    }
 
-    changed |= ImGui::ColorEdit3("Mie scattering color", atmosphere.mieScatteringColor.Ptr(), ImGuiColorEditFlags_Float);
-    ImGui::SetItemTooltip("Linear RGB weights for light scattered by aerosols.");
-    changed |= ImGui::SliderFloat("Mie scattering scale", &atmosphere.mieScatteringScale, 0.0f, 5.0f, "%.7f /km", scaleFlags);
-    ImGui::SetItemTooltip("Aerosol scattering at ground level.");
+    if (ImGui::TreeNodeEx("Mie", sectionFlags)) {
+        changed |= ImGui::ColorEdit3("Scattering color", atmosphere.mieScatteringColor.Ptr(), ImGuiColorEditFlags_Float);
+        ImGui::SetItemTooltip("Linear RGB weights for light scattered by aerosols.");
+        changed |= ImGui::SliderFloat("Scattering scale", &atmosphere.mieScatteringScale, 0.0f, 5.0f, "%.7f /km", scaleFlags);
+        ImGui::SetItemTooltip("Aerosol scattering at ground level.");
 
-    changed |= ImGui::ColorEdit3("Mie absorption color", atmosphere.mieAbsorptionColor.Ptr(), ImGuiColorEditFlags_Float);
-    ImGui::SetItemTooltip("Higher values remove more light from the corresponding RGB channels.");
-    changed |= ImGui::SliderFloat("Mie absorption scale", &atmosphere.mieAbsorptionScale, 0.0f, 5.0f, "%.7f /km", scaleFlags);
-    ImGui::SetItemTooltip("Aerosol absorption at ground level.");
+        changed |= ImGui::ColorEdit3("Absorption color", atmosphere.mieAbsorptionColor.Ptr(), ImGuiColorEditFlags_Float);
+        ImGui::SetItemTooltip("Higher values remove more light from the corresponding RGB channels.");
+        changed |= ImGui::SliderFloat("Absorption scale", &atmosphere.mieAbsorptionScale, 0.0f, 5.0f, "%.7f /km", scaleFlags);
+        ImGui::SetItemTooltip("Aerosol absorption at ground level.");
+        changed |= slider("Scale height", atmosphere.mieScaleHeight, 0.1f, 100.0f, "%.2f km",
+            "Altitude increase that reduces aerosol density to 1/e of its previous value.");
+        changed |= slider("Phase g", atmosphere.miePhaseG, 0.0f, 0.95f, "%.3f",
+            "Higher values concentrate scattering toward each light source.");
+        ImGui::TreePop();
+    }
 
-    changed |= ImGui::ColorEdit3("Ozone absorption color", atmosphere.ozoneAbsorptionColor.Ptr(), ImGuiColorEditFlags_Float);
-    ImGui::SetItemTooltip("Linear RGB weights for light absorbed by the ozone layer.");
-    changed |= ImGui::SliderFloat("Ozone absorption scale", &atmosphere.ozoneAbsorptionScale, 0.0f, 0.2f, "%.7f /km", scaleFlags);
-    ImGui::SetItemTooltip("Absorption at the center of the ozone layer. The default settings correspond to 300 DU.");
+    if (ImGui::TreeNodeEx("Ozone", sectionFlags)) {
+        changed |= ImGui::ColorEdit3("Absorption color", atmosphere.ozoneAbsorptionColor.Ptr(), ImGuiColorEditFlags_Float);
+        ImGui::SetItemTooltip("Linear RGB weights for light absorbed by the ozone layer.");
+        changed |= ImGui::SliderFloat("Absorption scale", &atmosphere.ozoneAbsorptionScale, 0.0f, 0.2f, "%.7f /km", scaleFlags);
+        ImGui::SetItemTooltip("Absorption at the center of the ozone layer. The default settings correspond to 300 DU.");
+        changed |= slider("Center height", atmosphere.ozoneLayerCenterHeight, 0.0f, 60.0f, "%.2f km",
+            "Altitude of maximum ozone density.");
+        changed |= slider("Half width", atmosphere.ozoneLayerHalfWidth, 0.1f, 20.0f, "%.2f km",
+            "Distance from the layer center to zero density. Changing width also changes the total ozone column.");
+        ImGui::TreePop();
+    }
 
-    changed |= slider("Mie phase g", atmosphere.miePhaseG, 0.0f, 0.95f, "%.3f",
-        "Higher values concentrate scattering toward each light source.");
+    if (ImGui::TreeNodeEx("Aerial Perspective", sectionFlags)) {
+        changed |= ImGui::Checkbox("Enabled", &settings.apEnabled);
+        ImGui::SetItemTooltip("Applies atmospheric scattering and extinction between the camera and mesh surfaces.");
+        ImGui::BeginDisabled(!settings.enabled || !settings.apEnabled);
+        changed |= ImGui::SliderFloat("Start distance", &settings.apStartDistance, 0.0f, 10000.0f, "%.1f m", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
+        ImGui::SetItemTooltip("Distance from the camera where atmospheric scattering and extinction start. 0 m starts at the camera.");
+        changed |= slider("Optical depth scale", settings.apOpticalDepthScale, 0.0f, 5.0f, "%.2f x",
+            "Higher values make distant surfaces look hazier. 1x uses the unscaled optical depth. 0x disables aerial perspective.");
+        ImGui::EndDisabled();
+        ImGui::TreePop();
+    }
 
-    ImGui::SeparatorText("Advanced atmosphere");
-    changed |= slider("Rayleigh scale height", atmosphere.rayleighScaleHeight, 0.1f, 20.0f, "%.2f km",
-        "Altitude increase that reduces molecular density to 1/e of its previous value.");
-    changed |= slider("Mie scale height", atmosphere.mieScaleHeight, 0.1f, 10.0f, "%.2f km",
-        "Altitude increase that reduces aerosol density to 1/e of its previous value.");
-    changed |= slider("Ozone center height", atmosphere.ozoneLayerCenterHeight, 0.0f, 60.0f, "%.2f km",
-        "Altitude of maximum ozone density.");
-    changed |= slider("Ozone half width", atmosphere.ozoneLayerHalfWidth, 0.1f, 40.0f, "%.2f km",
-        "Distance from the layer center to zero density. Changing width also changes the total ozone column.");
+    ImGui::Spacing();
+
+    if (ImGui::TreeNodeEx("Sun disk", sectionFlags)) {
+        changed |= ImGui::Checkbox("Enabled", &settings.drawSunDisk);
+        changed |= slider("Angular radius", settings.sunDiskAngularRadius, 0.05f, 2.0f, "%.3f deg",
+            "Apparent radius of the sun. A larger disk has lower surface brightness at the same illuminance.", toDegrees);
+        changed |= slider("Exposure EV", settings.sunDiskExposureEV, -16.0f, 16.0f, "%.2f EV",
+            "Adjusts the sun disk brightness before bloom and tone mapping. +1 EV doubles its luminance. Scene lighting uses the light's illuminance.");
+        ImGui::TreePop();
+    }
 
     if (changed && !renderWorld->UpdateSkyAtmosphere(settings)) {
         ImGui::TextColored(ImVec4(1.0f, 1.0f, 0.0f, 1.0f), "Atmosphere settings were rejected.");
@@ -750,59 +751,59 @@ void SceneSkinnedMesh::BuildImGui() {
 
     BuildImGuiSkyAtmosphere();
 
-    ImGui::Separator();
-    ImGui::Text("Directional Light");
+    ImGui::PushID("SceneSkinnedMesh");
 
-    if (ImGui::Checkbox("Enabled##DirectionalLight", &directionalLightEnabled)) {
-        directionalLightEnabled = directionalLight.SetEnabled(renderWorld, directionalLightEnabled);
+    if (ImGui::CollapsingHeader("Directional Light")) {
+        if (ImGui::Checkbox("Enabled##DirectionalLight", &directionalLightEnabled)) {
+            directionalLightEnabled = directionalLight.SetEnabled(renderWorld, directionalLightEnabled);
+        }
+
+        ImGui::BeginDisabled(!directionalLightEnabled);
+        ImGui::TextDisabled("Azimuth: 0 = +X, 90 = +Y; Elevation: 0 = horizon");
+
+        bool directionalLightLightingChanged = false;
+        bool directionalLightDirectionChanged = false;
+
+        if (ImGui::SliderFloat("Azimuth##DirectionalLight", &directionalLightAzimuth, 0.0f, 360.0f, "%.1f deg")) {
+            directionalLightDirectionChanged = true;
+        }
+
+        if (ImGui::SliderFloat("Elevation##DirectionalLight", &directionalLightElevation, -90.0f, 90.0f, "%.1f deg")) {
+            directionalLightDirectionChanged = true;
+        }
+
+        if (ImGui::ColorEdit3("Color##DirectionalLight", directionalLight.linearColor.Ptr(), ImGuiColorEditFlags_Float)) {
+            directionalLightLightingChanged = true;
+        }
+
+        if (ImGui::DragFloat("Illuminance##DirectionalLight", &directionalLight.intensity, BE1::Max(directionalLight.intensity * 0.01f, 0.01f), 0.0f, 200000.0f, "%.3f lux", ImGuiSliderFlags_AlwaysClamp)) {
+            directionalLightLightingChanged = true;
+        }
+
+        if (ImGui::SliderFloat(App::FitImGuiItemWidth("Fog scattering intensity##DirectionalLight"), &directionalLight.fogScatteringIntensity, 0.0f, 4.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp)) {
+            renderWorld->UpdateRenderLightFogScatteringIntensity(directionalLight.renderLightHandle, directionalLight.fogScatteringIntensity);
+        }
+        ImGui::SetItemTooltip("Scales this light's direct contribution to fog. 0 disables it, 1 keeps the original brightness.\nSurface lighting and sky brightness stay unchanged.");
+
+        if (directionalLightDirectionChanged) {
+            UpdateDirectionalLightDirection();
+            renderWorld->UpdateRenderLightTransform(directionalLight.renderLightHandle, directionalLight.origin, directionalLight.axis);
+        }
+
+        if (directionalLightLightingChanged) {
+            renderWorld->UpdateRenderLightLighting(directionalLight.renderLightHandle, directionalLight.linearColor, directionalLight.intensity);
+        }
+
+        ImGui::EndDisabled();
     }
 
-    ImGui::BeginDisabled(!directionalLightEnabled);
-    ImGui::TextDisabled("Azimuth: 0 = +X, 90 = +Y; Elevation: 0 = horizon");
-
-    bool directionalLightLightingChanged = false;
-    bool directionalLightDirectionChanged = false;
-
-    if (ImGui::SliderFloat("Azimuth##DirectionalLight", &directionalLightAzimuth, 0.0f, 360.0f, "%.1f deg")) {
-        directionalLightDirectionChanged = true;
-    }
-
-    if (ImGui::SliderFloat("Elevation##DirectionalLight", &directionalLightElevation, -90.0f, 90.0f, "%.1f deg")) {
-        directionalLightDirectionChanged = true;
-    }
-
-    if (ImGui::ColorEdit3("Color##DirectionalLight", directionalLight.linearColor.Ptr(), ImGuiColorEditFlags_Float)) {
-        directionalLightLightingChanged = true;
-    }
-
-    if (ImGui::DragFloat("Illuminance##DirectionalLight", &directionalLight.intensity, BE1::Max(directionalLight.intensity * 0.01f, 0.01f), 0.0f, 200000.0f, "%.3f lux", ImGuiSliderFlags_AlwaysClamp)) {
-        directionalLightLightingChanged = true;
-    }
-
-    if (ImGui::SliderFloat(App::FitImGuiItemWidth("Fog scattering intensity##DirectionalLight"), &directionalLight.fogScatteringIntensity, 0.0f, 4.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp)) {
-        renderWorld->UpdateRenderLightFogScatteringIntensity(directionalLight.renderLightHandle, directionalLight.fogScatteringIntensity);
-    }
-    ImGui::SetItemTooltip("Scales this light's direct contribution to fog. 0 disables it, 1 keeps the original brightness.\nSurface lighting and sky brightness stay unchanged.");
-
-    if (directionalLightDirectionChanged) {
-        UpdateDirectionalLightDirection();
-        renderWorld->UpdateRenderLightTransform(directionalLight.renderLightHandle, directionalLight.origin, directionalLight.axis);
-    }
-
-    if (directionalLightLightingChanged) {
-        renderWorld->UpdateRenderLightLighting(directionalLight.renderLightHandle, directionalLight.linearColor, directionalLight.intensity);
-    }
-
-    ImGui::EndDisabled();
-
-    if (const EnvironmentLight *envLight = renderWorld ? renderWorld->GetEnvironmentLight() : nullptr) {
+    const EnvironmentLight *envLight = renderWorld ? renderWorld->GetEnvironmentLight() : nullptr;
+    if (envLight && ImGui::CollapsingHeader("Environment Light")) {
         const EnvironmentLight::Desc &currentDesc = envLight->GetDesc();
         bool enabled = currentDesc.enabled;
         float intensity = currentDesc.intensity;
         BE1::Color3 linearColor = currentDesc.linearColor;
 
-        ImGui::Separator();
-        ImGui::TextUnformatted("Environment Light");
         ImGui::PushID("EnvironmentLight");
 
         const bool enabledChanged = ImGui::Checkbox("Enabled", &enabled);
@@ -833,10 +834,9 @@ void SceneSkinnedMesh::BuildImGui() {
         }
     }
 
-    if (const HeightFog *fog = renderWorld ? renderWorld->GetHeightFog() : nullptr) {
+    const HeightFog *fog = renderWorld ? renderWorld->GetHeightFog() : nullptr;
+    if (fog && ImGui::CollapsingHeader("Height Fog")) {
         HeightFog::Desc desc = fog->GetDesc();
-        ImGui::Separator();
-        ImGui::TextUnformatted("Height Fog");
         ImGui::PushID("HeightFog");
 
         bool changed = ImGui::Checkbox("Enabled", &desc.enabled);
@@ -867,5 +867,7 @@ void SceneSkinnedMesh::BuildImGui() {
         }
         ImGui::PopID();
     }
+
+    ImGui::PopID();
 }
 #endif

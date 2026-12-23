@@ -31,15 +31,18 @@ struct AtmosphereSettings {
     float                       groundRadius;                   // 행성 중심에서 기준 지표면까지의 반지름 (단위: km)
     float                       topRadius;                      // 행성 중심에서 대기권 바깥 경계까지의 반지름 (단위: km)
     BE1::Vec3                   groundAlbedo;                   // 대표 파장에서의 Lambertian 지표 반사율, 각 성분 [0, 1]
+
     float                       rayleighScaleHeight;            // Rayleigh 산란 높이 스케일 (단위: km)
     BE1::Vec3                   rayleighScatteringColor;        // Rayleigh 산란의 대표 파장별 상대 강도 [0, 1]
     float                       rayleighScatteringScale;        // Color * Scale = 지표면에서의 기준 Rayleigh 산란 계수 (단위: 1/km)
+
     float                       mieScaleHeight;                 // Mie 산란 높이 스케일 (단위: km)
     BE1::Vec3                   mieScatteringColor;             // Mie 산란의 대표 파장별 상대 강도 [0, 1]
     float                       mieScatteringScale;             // Color * Scale = 지표면에서의 기준 Mie 산란 계수 (단위: 1/km)
     BE1::Vec3                   mieAbsorptionColor;             // Mie 흡수의 파장별 상대 강도
     float                       mieAbsorptionScale;             // Color * Scale = 지표면에서의 기준 Mie 흡수 계수 (단위: 1/km)
     float                       miePhaseG;                      // Cornette-Shanks 위상함수의 비등방성 매개변수 (-1 < g < 1)
+
     float                       ozoneLayerCenterHeight;         // 오존 밀도 분포의 중심 고도 (단위: km)
     float                       ozoneLayerHalfWidth;            // 중심 고도에서 밀도가 0 이 되는 거리 (단위: km)
     BE1::Vec3                   ozoneAbsorptionColor;           // 오존 흡수의 파장별 상대 강도 [0, 1]

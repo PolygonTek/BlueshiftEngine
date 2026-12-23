@@ -191,47 +191,77 @@ void ScenePlanet::BuildImGui() {
 
     ImGui::SeparatorText("Sky Atmosphere");
     AtmosphereSettings &atmosphere = skyDesc.atmosphere;
-    constexpr auto scaleFlags = ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoRoundToFormat | ImGuiSliderFlags_Logarithmic;
 
-    // 색과 배율을 따로 편집하여 배율을 0 으로 내려도 기존 색을 유지한다.
-    changed |= ImGui::ColorEdit3(App::FitImGuiItemWidth("Rayleigh scattering color"), atmosphere.rayleighScatteringColor.Ptr(), ImGuiColorEditFlags_Float);
-    ImGui::SetItemTooltip("Linear RGB weights for scattering by air molecules.");
-    changed |= ImGui::SliderFloat(App::FitImGuiItemWidth("Rayleigh scattering scale"), &atmosphere.rayleighScatteringScale, 0.0f, 2.0f, "%.7f /km", scaleFlags);
-    ImGui::SetItemTooltip("Molecular scattering at ground level.");
-
-    changed |= ImGui::ColorEdit3("Mie scattering color", atmosphere.mieScatteringColor.Ptr(), ImGuiColorEditFlags_Float);
-    ImGui::SetItemTooltip("Linear RGB weights for light scattered by aerosols.");
-    changed |= ImGui::SliderFloat("Mie scattering scale", &atmosphere.mieScatteringScale, 0.0f, 5.0f, "%.7f /km", scaleFlags);
-    ImGui::SetItemTooltip("Aerosol scattering at ground level.");
-
-    changed |= ImGui::ColorEdit3("Mie absorption color", atmosphere.mieAbsorptionColor.Ptr(), ImGuiColorEditFlags_Float);
-    ImGui::SetItemTooltip("Higher values remove more light from the corresponding RGB channels.");
-    changed |= ImGui::SliderFloat("Mie absorption scale", &atmosphere.mieAbsorptionScale, 0.0f, 5.0f, "%.7f /km", scaleFlags);
-    ImGui::SetItemTooltip("Aerosol absorption at ground level.");
-
-    changed |= ImGui::ColorEdit3("Ozone absorption color", atmosphere.ozoneAbsorptionColor.Ptr(), ImGuiColorEditFlags_Float);
-    ImGui::SetItemTooltip("Linear RGB weights for light absorbed by the ozone layer.");
-    changed |= ImGui::SliderFloat("Ozone absorption scale", &atmosphere.ozoneAbsorptionScale, 0.0f, 0.2f, "%.7f /km", scaleFlags);
-    ImGui::SetItemTooltip("Absorption at the center of the ozone layer. The default settings correspond to 300 DU.");
-
-    changed |= ImGui::SliderFloat("Mie phase g", &skyDesc.atmosphere.miePhaseG, 0.0f, 0.95f, "%.3f", flags);
-    const bool albedoChanged = ImGui::ColorEdit3("Ground albedo", skyDesc.atmosphere.groundAlbedo.Ptr(), ImGuiColorEditFlags_Float);
-    changed |= albedoChanged;
-    changed |= ImGui::Checkbox("Sun multiple scattering", &skyDesc.sunMSEnabled);
     ImGui::BeginDisabled(!showGround);
     changed |= ImGui::Checkbox("Apply to directional light", &skyDesc.applyToDirectionalLight);
     ImGui::SetItemTooltip("Attenuate the sunlight reaching the ground through the atmosphere.");
-    changed |= ImGui::Checkbox("Aerial Perspective", &skyDesc.apEnabled);
-    ImGui::SetItemTooltip("Apply scattering and extinction between the camera and the ground mesh. Select the AP mode under Render > Sky Atmosphere.");
-    ImGui::BeginDisabled(!skyDesc.apEnabled);
-    changed |= ImGui::SliderFloat("Start distance", &skyDesc.apStartDistance, 0.0f, 10000.0f, "%.1f m", flags | ImGuiSliderFlags_Logarithmic);
-    ImGui::SetItemTooltip("Distance from the camera, including any travel through space before entering the atmosphere.");
-    changed |= ImGui::SliderFloat("Optical depth scale", &skyDesc.apOpticalDepthScale, 0.0f, 3.0f, "%.2f x", flags);
-    ImGui::SetItemTooltip("Higher values make distant surfaces look hazier. 1x uses the unscaled optical depth. 0x disables aerial perspective.");
     ImGui::EndDisabled();
-    ImGui::EndDisabled();
-    changed |= ImGui::Checkbox("Sun disk", &skyDesc.drawSunDisk);
-    changed |= ImGui::SliderFloat("Night sky EV", &skyDesc.nightSkyExposureEV, -16.0f, 16.0f, "%.2f EV", flags);
+    changed |= ImGui::Checkbox("Sun multiple scattering", &skyDesc.sunMSEnabled);
+    const bool albedoChanged = ImGui::ColorEdit3("Ground albedo", skyDesc.atmosphere.groundAlbedo.Ptr(), ImGuiColorEditFlags_Float);
+    changed |= albedoChanged;
+
+    ImGui::Spacing();
+
+    constexpr auto sectionFlags = ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_SpanAvailWidth;
+    constexpr auto scaleFlags = ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoRoundToFormat | ImGuiSliderFlags_Logarithmic;
+
+    // 색과 배율을 따로 편집하여 배율을 0 으로 내려도 기존 색을 유지한다.
+    if (ImGui::TreeNodeEx("Rayleigh", sectionFlags)) {
+        changed |= ImGui::ColorEdit3("Scattering color", atmosphere.rayleighScatteringColor.Ptr(), ImGuiColorEditFlags_Float);
+        ImGui::SetItemTooltip("Linear RGB weights for scattering by air molecules.");
+        changed |= ImGui::SliderFloat("Scattering scale", &atmosphere.rayleighScatteringScale, 0.0f, 2.0f, "%.7f /km", scaleFlags);
+        ImGui::SetItemTooltip("Molecular scattering at ground level.");
+        ImGui::TreePop();
+    }
+
+    if (ImGui::TreeNodeEx("Mie", sectionFlags)) {
+        changed |= ImGui::ColorEdit3("Scattering color", atmosphere.mieScatteringColor.Ptr(), ImGuiColorEditFlags_Float);
+        ImGui::SetItemTooltip("Linear RGB weights for light scattered by aerosols.");
+        changed |= ImGui::SliderFloat("Scattering scale", &atmosphere.mieScatteringScale, 0.0f, 5.0f, "%.7f /km", scaleFlags);
+        ImGui::SetItemTooltip("Aerosol scattering at ground level.");
+
+        changed |= ImGui::ColorEdit3("Absorption color", atmosphere.mieAbsorptionColor.Ptr(), ImGuiColorEditFlags_Float);
+        ImGui::SetItemTooltip("Higher values remove more light from the corresponding RGB channels.");
+        changed |= ImGui::SliderFloat("Absorption scale", &atmosphere.mieAbsorptionScale, 0.0f, 5.0f, "%.7f /km", scaleFlags);
+        ImGui::SetItemTooltip("Aerosol absorption at ground level.");
+        changed |= ImGui::SliderFloat("Phase g", &skyDesc.atmosphere.miePhaseG, 0.0f, 0.95f, "%.3f", flags);
+        ImGui::TreePop();
+    }
+
+    if (ImGui::TreeNodeEx("Ozone", sectionFlags)) {
+        changed |= ImGui::ColorEdit3("Absorption color", atmosphere.ozoneAbsorptionColor.Ptr(), ImGuiColorEditFlags_Float);
+        ImGui::SetItemTooltip("Linear RGB weights for light absorbed by the ozone layer.");
+        changed |= ImGui::SliderFloat("Absorption scale", &atmosphere.ozoneAbsorptionScale, 0.0f, 0.2f, "%.7f /km", scaleFlags);
+        ImGui::SetItemTooltip("Absorption at the center of the ozone layer. The default settings correspond to 300 DU.");
+        ImGui::TreePop();
+    }
+
+    if (ImGui::TreeNodeEx("Aerial Perspective", sectionFlags)) {
+        ImGui::BeginDisabled(!showGround);
+        changed |= ImGui::Checkbox("Enabled", &skyDesc.apEnabled);
+        ImGui::SetItemTooltip("Apply scattering and extinction between the camera and the ground mesh. Select the AP mode under Render > Sky Atmosphere.");
+        ImGui::BeginDisabled(!skyDesc.apEnabled);
+        changed |= ImGui::SliderFloat("Start distance", &skyDesc.apStartDistance, 0.0f, 10000.0f, "%.1f m", flags | ImGuiSliderFlags_Logarithmic);
+        ImGui::SetItemTooltip("Distance from the camera, including any travel through space before entering the atmosphere.");
+        changed |= ImGui::SliderFloat("Optical depth scale", &skyDesc.apOpticalDepthScale, 0.0f, 5.0f, "%.2f x", flags);
+        ImGui::SetItemTooltip("Higher values make distant surfaces look hazier. 1x uses the unscaled optical depth. 0x disables aerial perspective.");
+        ImGui::EndDisabled();
+        ImGui::EndDisabled();
+        ImGui::TreePop();
+    }
+
+    ImGui::Spacing();
+
+    if (ImGui::TreeNodeEx("Sun disk", sectionFlags)) {
+        changed |= ImGui::Checkbox("Enabled", &skyDesc.drawSunDisk);
+        ImGui::TreePop();
+    }
+
+    if (ImGui::TreeNodeEx("Night sky", sectionFlags)) {
+        changed |= ImGui::SliderFloat("Exposure EV", &skyDesc.nightSkyExposureEV, -16.0f, 16.0f, "%.2f EV", flags);
+        ImGui::TreePop();
+    }
+
     if (changed) {
         if (!renderWorld->UpdateSkyAtmosphere(GetScaledSkyDesc())) {
             ImGui::TextColored(ImVec4(1.0f, 1.0f, 0.0f, 1.0f), "Atmosphere settings were rejected.");

@@ -72,6 +72,10 @@ void SceneOcean::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsWorld)
     app.SetCameraPitchYaw(9.0f, initialCameraYaw);
     app.SetCameraDistance(80.0f);
 
+    timeOfDay.SetHour(7.5);
+    timeOfDay.SetTimeScale(60.0);
+    timeOfDay.SetPlaying(true);
+
     sunLight.type = RenderLight::Type::Directional;
     sunLight.atmosphereRole = RenderLight::AtmosphereRole::Sun;
     sunLight.flags = RenderLight::Flag::CastShadows | RenderLight::Flag::CastVolumetricShadows;
@@ -377,7 +381,7 @@ void SceneOcean::BuildImGuiSkyAtmosphere() {
     if (!skyAtmosphere || !ImGui::CollapsingHeader("Sky Atmosphere")) {
         return;
     }
-    ImGui::PushID("SkyAtmosphere");
+    ImGui::PushID("SceneOcean::SkyAtmosphere");
     const float toDegrees = 180.0f / BE1::Math::Pi;
     SkyAtmosphere::Desc settings = skyAtmosphere->GetDesc();
     AtmosphereSettings &atmosphere = settings.atmosphere;
@@ -394,11 +398,6 @@ void SceneOcean::BuildImGuiSkyAtmosphere() {
     };
 
     bool changed = ImGui::Checkbox("Enabled", &settings.enabled);
-    changed |= ImGui::Checkbox("Sun multiple scattering", &settings.sunMSEnabled);
-    ImGui::SetItemTooltip("Includes light scattered more than once. Turn off to compare with single scattering.");
-    changed |= ImGui::ColorEdit3("Ground albedo", atmosphere.groundAlbedo.Ptr(), ImGuiColorEditFlags_Float);
-    ImGui::SetItemTooltip("Linear RGB reflectance of the planet's Lambertian ground, from 0 to 1. Adds reflected sunlight to atmospheric multiple scattering.");
-
     changed |= ImGui::Checkbox("Extend sky below horizon", &settings.extendSkyBelowHorizon);
     ImGui::SetItemTooltip("Mirror the sky below the horizon in the scene and in environment captures.");
     ImGui::BeginDisabled(!settings.enabled || !settings.extendSkyBelowHorizon);
@@ -415,73 +414,104 @@ void SceneOcean::BuildImGuiSkyAtmosphere() {
     ImGui::SetItemTooltip("Angle below the horizon where the original lower hemisphere is fully restored.");
     ImGui::EndDisabled();
 
+    ImGui::Spacing();
+
     changed |= ImGui::Checkbox("Apply to directional light", &settings.applyToDirectionalLight);
     ImGui::SetItemTooltip("Applies atmospheric attenuation to sunlight and moonlight on ocean and mesh surfaces, height fog, and local fog volumes.");
-    changed |= ImGui::Checkbox("Aerial Perspective", &settings.apEnabled);
-    ImGui::SetItemTooltip("Applies atmospheric scattering and extinction between the camera and ocean or mesh surfaces.");
-    ImGui::BeginDisabled(!settings.enabled || !settings.apEnabled);
-    changed |= ImGui::SliderFloat("Start distance", &settings.apStartDistance, 0.0f, 10000.0f, "%.1f m", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
-    ImGui::SetItemTooltip("Distance from the camera where atmospheric scattering and extinction start. 0 m starts at the camera.");
-    changed |= slider("Optical depth scale", settings.apOpticalDepthScale, 0.0f, 3.0f, "%.2f x",
-        "Higher values make distant surfaces look hazier. 1x uses the unscaled optical depth. 0x disables aerial perspective.");
-    ImGui::EndDisabled();
-    changed |= ImGui::Checkbox("Sun disk", &settings.drawSunDisk);
-    changed |= slider("Sun angular radius", settings.sunDiskAngularRadius, 0.05f, 2.0f, "%.3f deg",
-        "Apparent radius of the sun. A larger disk has lower surface brightness at the same illuminance.", toDegrees);
-    changed |= slider("Sun disk EV", settings.sunDiskExposureEV, -16.0f, 16.0f, "%.2f EV",
-        "Adjusts the sun disk brightness before bloom and tone mapping. +1 EV doubles its luminance. Scene lighting uses the light's illuminance.");
+    changed |= ImGui::Checkbox("Sun multiple scattering", &settings.sunMSEnabled);
+    ImGui::SetItemTooltip("Includes light scattered more than once. Turn off to compare with single scattering.");
+    changed |= ImGui::ColorEdit3("Ground albedo", atmosphere.groundAlbedo.Ptr(), ImGuiColorEditFlags_Float);
+    ImGui::SetItemTooltip("Linear RGB reflectance of the planet's Lambertian ground, from 0 to 1. Adds reflected sunlight to atmospheric multiple scattering.");
 
-    changed |= ImGui::Checkbox("Moon disk", &settings.drawMoonDisk);
-    changed |= slider("Moon angular radius", settings.moonDiskAngularRadius, 0.05f, 2.0f, "%.3f deg",
-        "Apparent radius of the moon. A larger disk has lower surface brightness at the same illuminance.", toDegrees);
-    changed |= slider("Moon disk EV", settings.moonDiskExposureEV, -16.0f, 16.0f, "%.2f EV",
-        "Adjusts the moon disk brightness before bloom and tone mapping. +1 EV doubles its luminance. Scene lighting uses the light's illuminance.");
+    ImGui::Spacing();
 
-    bool nightSkyEnabled = settings.nightSkyTexture != nullptr;
-    if (ImGui::Checkbox("Night sky", &nightSkyEnabled)) {
-        settings.nightSkyTexture.swap(disabledNightSkyTexture);
-        changed = true;
-    }
-    ImGui::BeginDisabled(!nightSkyEnabled);
-    changed |= slider("Night sky EV", settings.nightSkyExposureEV, -16.0f, 16.0f, "%.2f EV",
-        "Adjusts the panorama brightness. +1 EV doubles its luminance.");
-    ImGui::EndDisabled();
-
+    constexpr auto sectionFlags = ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_SpanAvailWidth;
     constexpr auto scaleFlags = ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoRoundToFormat | ImGuiSliderFlags_Logarithmic;
 
     // 색과 배율을 따로 편집하여 배율을 0 으로 내려도 기존 색을 유지한다.
-    changed |= ImGui::ColorEdit3(App::FitImGuiItemWidth("Rayleigh scattering color"), atmosphere.rayleighScatteringColor.Ptr(), ImGuiColorEditFlags_Float);
-    ImGui::SetItemTooltip("Linear RGB weights for scattering by air molecules.");
-    changed |= ImGui::SliderFloat(App::FitImGuiItemWidth("Rayleigh scattering scale"), &atmosphere.rayleighScatteringScale, 0.0f, 2.0f, "%.7f /km", scaleFlags);
-    ImGui::SetItemTooltip("Molecular scattering at ground level.");
+    if (ImGui::TreeNodeEx("Rayleigh", sectionFlags)) {
+        changed |= ImGui::ColorEdit3("Scattering color", atmosphere.rayleighScatteringColor.Ptr(), ImGuiColorEditFlags_Float);
+        ImGui::SetItemTooltip("Linear RGB weights for scattering by air molecules.");
+        changed |= ImGui::SliderFloat("Scattering scale", &atmosphere.rayleighScatteringScale, 0.0f, 2.0f, "%.7f /km", scaleFlags);
+        ImGui::SetItemTooltip("Molecular scattering at ground level.");
+        changed |= slider("Scale height", atmosphere.rayleighScaleHeight, 0.1f, 100.0f, "%.2f km",
+            "Altitude increase that reduces molecular density to 1/e of its previous value.");
+        ImGui::TreePop();
+    }
 
-    changed |= ImGui::ColorEdit3("Mie scattering color", atmosphere.mieScatteringColor.Ptr(), ImGuiColorEditFlags_Float);
-    ImGui::SetItemTooltip("Linear RGB weights for light scattered by aerosols.");
-    changed |= ImGui::SliderFloat("Mie scattering scale", &atmosphere.mieScatteringScale, 0.0f, 5.0f, "%.7f /km", scaleFlags);
-    ImGui::SetItemTooltip("Aerosol scattering at ground level. SceneOcean default %.7f /km.", PacificMieScatteringScale);
+    if (ImGui::TreeNodeEx("Mie", sectionFlags)) {
+        changed |= ImGui::ColorEdit3("Scattering color", atmosphere.mieScatteringColor.Ptr(), ImGuiColorEditFlags_Float);
+        ImGui::SetItemTooltip("Linear RGB weights for light scattered by aerosols.");
+        changed |= ImGui::SliderFloat("Scattering scale", &atmosphere.mieScatteringScale, 0.0f, 5.0f, "%.7f /km", scaleFlags);
+        ImGui::SetItemTooltip("Aerosol scattering at ground level. SceneOcean default %.7f /km.", PacificMieScatteringScale);
 
-    changed |= ImGui::ColorEdit3("Mie absorption color", atmosphere.mieAbsorptionColor.Ptr(), ImGuiColorEditFlags_Float);
-    ImGui::SetItemTooltip("Higher values remove more light from the corresponding RGB channels.");
-    changed |= ImGui::SliderFloat("Mie absorption scale", &atmosphere.mieAbsorptionScale, 0.0f, 5.0f, "%.7f /km", scaleFlags);
-    ImGui::SetItemTooltip("Aerosol absorption at ground level. SceneOcean default %.7f /km.", PacificMieAbsorptionScale);
+        changed |= ImGui::ColorEdit3("Absorption color", atmosphere.mieAbsorptionColor.Ptr(), ImGuiColorEditFlags_Float);
+        ImGui::SetItemTooltip("Higher values remove more light from the corresponding RGB channels.");
+        changed |= ImGui::SliderFloat("Absorption scale", &atmosphere.mieAbsorptionScale, 0.0f, 5.0f, "%.7f /km", scaleFlags);
+        ImGui::SetItemTooltip("Aerosol absorption at ground level. SceneOcean default %.7f /km.", PacificMieAbsorptionScale);
+        changed |= slider("Scale height", atmosphere.mieScaleHeight, 0.1f, 100.0f, "%.2f km",
+            "Altitude increase that reduces aerosol density to 1/e of its previous value.");
+        changed |= slider("Phase g", atmosphere.miePhaseG, 0.0f, 0.95f, "%.3f",
+            "Higher values concentrate scattering toward each light source.");
+        ImGui::TreePop();
+    }
 
-    changed |= ImGui::ColorEdit3("Ozone absorption color", atmosphere.ozoneAbsorptionColor.Ptr(), ImGuiColorEditFlags_Float);
-    ImGui::SetItemTooltip("Linear RGB weights for light absorbed by the ozone layer.");
-    changed |= ImGui::SliderFloat("Ozone absorption scale", &atmosphere.ozoneAbsorptionScale, 0.0f, 0.2f, "%.7f /km", scaleFlags);
-    ImGui::SetItemTooltip("Absorption at the center of the ozone layer. The default settings correspond to 300 DU.");
+    if (ImGui::TreeNodeEx("Ozone", sectionFlags)) {
+        changed |= ImGui::ColorEdit3("Absorption color", atmosphere.ozoneAbsorptionColor.Ptr(), ImGuiColorEditFlags_Float);
+        ImGui::SetItemTooltip("Linear RGB weights for light absorbed by the ozone layer.");
+        changed |= ImGui::SliderFloat("Absorption scale", &atmosphere.ozoneAbsorptionScale, 0.0f, 0.2f, "%.7f /km", scaleFlags);
+        ImGui::SetItemTooltip("Absorption at the center of the ozone layer. The default settings correspond to 300 DU.");
+        changed |= slider("Center height", atmosphere.ozoneLayerCenterHeight, 0.0f, 60.0f, "%.2f km",
+            "Altitude of maximum ozone density.");
+        changed |= slider("Half width", atmosphere.ozoneLayerHalfWidth, 0.1f, 20.0f, "%.2f km",
+            "Distance from the layer center to zero density. Changing width also changes the total ozone column.");
+        ImGui::TreePop();
+    }
 
-    changed |= slider("Mie phase g", atmosphere.miePhaseG, 0.0f, 0.95f, "%.3f",
-        "Higher values concentrate scattering toward each light source.");
+    if (ImGui::TreeNodeEx("Aerial Perspective", sectionFlags)) {
+        changed |= ImGui::Checkbox("Enabled", &settings.apEnabled);
+        ImGui::SetItemTooltip("Applies atmospheric scattering and extinction between the camera and ocean or mesh surfaces.");
+        ImGui::BeginDisabled(!settings.enabled || !settings.apEnabled);
+        changed |= ImGui::SliderFloat("Start distance", &settings.apStartDistance, 0.0f, 10000.0f, "%.1f m", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic);
+        ImGui::SetItemTooltip("Distance from the camera where atmospheric scattering and extinction start. 0 m starts at the camera.");
+        changed |= slider("Optical depth scale", settings.apOpticalDepthScale, 0.0f, 5.0f, "%.2f x",
+            "Higher values make distant surfaces look hazier. 1x uses the unscaled optical depth. 0x disables aerial perspective.");
+        ImGui::EndDisabled();
+        ImGui::TreePop();
+    }
 
-    ImGui::SeparatorText("Advanced atmosphere");
-    changed |= slider("Rayleigh scale height", atmosphere.rayleighScaleHeight, 0.1f, 20.0f, "%.2f km",
-        "Altitude increase that reduces molecular density to 1/e of its previous value.");
-    changed |= slider("Mie scale height", atmosphere.mieScaleHeight, 0.1f, 10.0f, "%.2f km",
-        "Altitude increase that reduces aerosol density to 1/e of its previous value.");
-    changed |= slider("Ozone center height", atmosphere.ozoneLayerCenterHeight, 0.0f, 60.0f, "%.2f km",
-        "Altitude of maximum ozone density.");
-    changed |= slider("Ozone half width", atmosphere.ozoneLayerHalfWidth, 0.1f, 40.0f, "%.2f km",
-        "Distance from the layer center to zero density. Changing width also changes the total ozone column.");
+    ImGui::Spacing();
+
+    if (ImGui::TreeNodeEx("Sun disk", sectionFlags)) {
+        changed |= ImGui::Checkbox("Enabled", &settings.drawSunDisk);
+        changed |= slider("Angular radius", settings.sunDiskAngularRadius, 0.05f, 2.0f, "%.3f deg",
+            "Apparent radius of the sun. A larger disk has lower surface brightness at the same illuminance.", toDegrees);
+        changed |= slider("Exposure EV", settings.sunDiskExposureEV, -16.0f, 16.0f, "%.2f EV",
+            "Adjusts the sun disk brightness before bloom and tone mapping. +1 EV doubles its luminance. Scene lighting uses the light's illuminance.");
+        ImGui::TreePop();
+    }
+
+    if (ImGui::TreeNodeEx("Moon disk", sectionFlags)) {
+        changed |= ImGui::Checkbox("Enabled", &settings.drawMoonDisk);
+        changed |= slider("Angular radius", settings.moonDiskAngularRadius, 0.05f, 2.0f, "%.3f deg",
+            "Apparent radius of the moon. A larger disk has lower surface brightness at the same illuminance.", toDegrees);
+        changed |= slider("Exposure EV", settings.moonDiskExposureEV, -16.0f, 16.0f, "%.2f EV",
+            "Adjusts the moon disk brightness before bloom and tone mapping. +1 EV doubles its luminance. Scene lighting uses the light's illuminance.");
+        ImGui::TreePop();
+    }
+
+    if (ImGui::TreeNodeEx("Night sky", sectionFlags)) {
+        bool nightSkyEnabled = settings.nightSkyTexture != nullptr;
+        if (ImGui::Checkbox("Enabled", &nightSkyEnabled)) {
+            settings.nightSkyTexture.swap(disabledNightSkyTexture);
+            changed = true;
+        }
+        ImGui::BeginDisabled(!nightSkyEnabled);
+        changed |= slider("Exposure EV", settings.nightSkyExposureEV, -16.0f, 16.0f, "%.2f EV",
+            "Adjusts the panorama brightness. +1 EV doubles its luminance.");
+        ImGui::EndDisabled();
+        ImGui::TreePop();
+    }
 
     if (changed) {
         // The panorama may have been disabled while the clock was running.
@@ -495,7 +525,7 @@ void SceneOcean::BuildImGuiSkyAtmosphere() {
 }
 
 void SceneOcean::BuildImGuiTimeOfDay() {
-    if (!ImGui::CollapsingHeader("Time of Day")) {
+    if (!ImGui::CollapsingHeader("Time of Day", ImGuiTreeNodeFlags_DefaultOpen)) {
         return;
     }
     ImGui::PushID("TimeOfDay");
@@ -524,7 +554,9 @@ void SceneOcean::BuildImGuiTimeOfDay() {
 }
 
 void SceneOcean::BuildImGuiDirectionalLight(const char *label, GameLight &light) {
-    ImGui::SeparatorText(label);
+    if (!ImGui::CollapsingHeader(label)) {
+        return;
+    }
     ImGui::PushID(label);
     bool enabled = light.renderLightHandle >= 0;
 
@@ -564,27 +596,17 @@ void SceneOcean::BuildImGuiDirectionalLight(const char *label, GameLight &light)
     ImGui::PopID();
 }
 
-void SceneOcean::BuildImGui() {
+void SceneOcean::BuildImGuiOcean() {
     const OceanSurface *oceanSurface = renderWorld->GetOceanSurface();
-    if (!oceanSurface) {
+    if (!oceanSurface || !ImGui::CollapsingHeader("Ocean", ImGuiTreeNodeFlags_DefaultOpen)) {
         return;
     }
-
-    const float fontSize = ImGui::GetFontSize();
-    const auto roundedCollapsingHeader = [fontSize](const char *label) {
-        ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, fontSize * 0.25f);
-        const bool isOpen = ImGui::CollapsingHeader(label);
-        ImGui::PopStyleVar();
-        return isOpen;
-    };
+    ImGui::PushID("SceneOcean::Ocean");
 
     OceanSurface::Desc oceanSettings = oceanSurface->GetDesc();
     GpuOcean::SimulationSettings &simulationSettings = oceanSettings.simulation;
     GpuOceanSurface::Settings &surfaceSettings = oceanSettings.surface;
     bool oceanSettingsChanged = false;
-    bool oceanCascadeSettingsChanged = false;
-
-    ImGui::TextUnformatted("Ocean");
 
     static const char *fftSizeNames[] = { "256", "512", "1024", "2048" };
     int fftSizeIndex = static_cast<int>(simulationSettings.fftSize);
@@ -611,7 +633,10 @@ void SceneOcean::BuildImGui() {
         oceanSettingsChanged = true;
     }
 
-    if (roundedCollapsingHeader("Spectrum##OceanSpectrumHeader")) {
+    ImGui::Spacing();
+
+    constexpr auto sectionFlags = ImGuiTreeNodeFlags_SpanAvailWidth;
+    if (ImGui::TreeNodeEx("Spectrum", sectionFlags)) {
         static const char *spectrumModelNames[] = { "Phillips", "TMA" };
         int spectrumModelIndex = static_cast<int>(simulationSettings.spectrumModel);
         if (ImGui::Combo("Model", &spectrumModelIndex, spectrumModelNames, COUNT_OF(spectrumModelNames))) {
@@ -684,9 +709,11 @@ void SceneOcean::BuildImGui() {
         if (ImGui::SliderFloat("Small wave damping", &simulationSettings.smallWaveDamping, 0.0f, 0.5f, "%.4f m")) {
             oceanSettingsChanged = true;
         }
+        ImGui::TreePop();
     }
 
-    if (roundedCollapsingHeader("Cascades##OceanCascadesHeader")) {
+    if (ImGui::TreeNodeEx("Cascades", sectionFlags)) {
+        bool oceanCascadeSettingsChanged = false;
         int cascadeCount = static_cast<int>(simulationSettings.cascadeCount);
         if (ImGui::SliderInt("Count", &cascadeCount, 1, static_cast<int>(GpuOcean::MaxCascadeCount), "%d", ImGuiSliderFlags_AlwaysClamp)) {
             simulationSettings.cascadeCount = static_cast<uint32_t>(cascadeCount);
@@ -734,9 +761,10 @@ void SceneOcean::BuildImGui() {
             }
             ImGui::PopID();
         }
+        ImGui::TreePop();
     }
 
-    if (roundedCollapsingHeader("Surface##OceanSurfaceHeader")) {
+    if (ImGui::TreeNodeEx("Surface", sectionFlags)) {
         if (ImGui::DragFloat("Height", &surfaceSettings.height, 0.1f, -10000.0f, 10000.0f, "%.2f m")) {
             oceanSettingsChanged = true;
         }
@@ -805,9 +833,10 @@ void SceneOcean::BuildImGui() {
         if (ImGui::SliderFloat("Fresnel F0", &surfaceSettings.fresnelF0, 0.0f, 1.0f, "%.3f")) {
             oceanSettingsChanged = true;
         }
+        ImGui::TreePop();
     }
 
-    if (roundedCollapsingHeader("Foam##OceanFoamHeader")) {
+    if (ImGui::TreeNodeEx("Foam", sectionFlags)) {
         oceanSettingsChanged |= ImGui::Checkbox("Enabled##OceanFoamEnabled", &simulationSettings.foamEnabled);
 
         ImGui::BeginDisabled(!simulationSettings.foamEnabled);
@@ -847,9 +876,10 @@ void SceneOcean::BuildImGui() {
             ImGui::PopID();
         }
         ImGui::EndDisabled();
+        ImGui::TreePop();
     }
 
-    if (roundedCollapsingHeader("Debug##OceanDebugHeader")) {
+    if (ImGui::TreeNodeEx("Debug", sectionFlags)) {
         ImGui::Checkbox("Show pontoons", &showPontoons);
 
         enum class DebugTexture : int {
@@ -935,10 +965,11 @@ void SceneOcean::BuildImGui() {
                 ImGui::SetTooltip("Signed and out-of-range values are clipped.");
             }
             if (sliceIndex >= debugTexture->GetArraySize() ||
-                !App::DrawImGuiTexturePreview(debugTexture, RHI::ViewID::PrimaryID, fontSize * 24.0f, true, sliceIndex)) {
+                !App::DrawImGuiTexturePreview(debugTexture, RHI::ViewID::PrimaryID, ImGui::GetFontSize() * 24.0f, true, sliceIndex)) {
                 ImGui::TextDisabled("Ocean debug preview is unavailable.");
             }
         }
+        ImGui::TreePop();
     }
 
     if (oceanSettingsChanged) {
@@ -947,19 +978,23 @@ void SceneOcean::BuildImGui() {
         (void)settingsApplied;
     }
 
-    BuildImGuiSkyAtmosphere();
+    ImGui::PopID();
+}
+
+void SceneOcean::BuildImGui() {
+    BuildImGuiOcean();
     BuildImGuiTimeOfDay();
+    BuildImGuiSkyAtmosphere();
     BuildImGuiDirectionalLight("Sun", sunLight);
     BuildImGuiDirectionalLight("Moon", moonLight);
 
-    if (const EnvironmentLight *envLight = renderWorld ? renderWorld->GetEnvironmentLight() : nullptr) {
+    const EnvironmentLight *envLight = renderWorld ? renderWorld->GetEnvironmentLight() : nullptr;
+    if (envLight && ImGui::CollapsingHeader("Environment Light")) {
         const EnvironmentLight::Desc &currentDesc = envLight->GetDesc();
         bool enabled = currentDesc.enabled;
         float intensity = currentDesc.intensity;
         BE1::Color3 linearColor = currentDesc.linearColor;
 
-        ImGui::Separator();
-        ImGui::TextUnformatted("Environment Light");
         ImGui::PushID("EnvironmentLight");
 
         const bool enabledChanged = ImGui::Checkbox("Enabled", &enabled);
@@ -990,10 +1025,9 @@ void SceneOcean::BuildImGui() {
         }
     }
 
-    if (const HeightFog *fog = renderWorld->GetHeightFog()) {
+    const HeightFog *fog = renderWorld->GetHeightFog();
+    if (fog && ImGui::CollapsingHeader("Height Fog")) {
         HeightFog::Desc desc = fog->GetDesc();
-        ImGui::Separator();
-        ImGui::TextUnformatted("Height Fog");
         ImGui::PushID("HeightFog");
 
         bool changed = ImGui::Checkbox("Enabled", &desc.enabled);

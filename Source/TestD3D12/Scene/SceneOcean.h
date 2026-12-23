@@ -43,6 +43,7 @@ public:
 
 private:
 #ifdef ENABLE_IMGUI
+    void                        BuildImGuiOcean();
     void                        BuildImGuiSkyAtmosphere();
     void                        BuildImGuiTimeOfDay();
     void                        BuildImGuiDirectionalLight(const char *label, GameLight &light);

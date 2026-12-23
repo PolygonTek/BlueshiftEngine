@@ -395,106 +395,107 @@ void SceneMatrix::UpdateDirectionalLightDirection() {
 
 #ifdef ENABLE_IMGUI
 void SceneMatrix::BuildImGui() {
-    ImGui::Text("Objects (%i)", gameObjects.Count());
-    ImGui::Checkbox("Animate##Objects", &animateObjects);
+    ImGui::PushID("SceneMatrix");
 
-    ImGui::SliderInt("Count X##Objects", &imguiObjectCountX, 1, 50);
-    const bool applyObjectCountX = ImGui::IsItemDeactivatedAfterEdit();
+    if (ImGui::TreeNodeEx("Objects", ImGuiTreeNodeFlags_CollapsingHeader, "Objects (%i)", gameObjects.Count())) {
+        ImGui::Checkbox("Animate##Objects", &animateObjects);
 
-    ImGui::SliderInt("Count Y##Objects", &imguiObjectCountY, 1, 50);
-    const bool applyObjectCountY = ImGui::IsItemDeactivatedAfterEdit();
+        ImGui::SliderInt("Count X##Objects", &imguiObjectCountX, 1, 50);
+        const bool applyObjectCountX = ImGui::IsItemDeactivatedAfterEdit();
 
-    ImGui::SliderInt("Count Z##Objects", &imguiObjectCountZ, 1, 50);
-    const bool applyObjectCountZ = ImGui::IsItemDeactivatedAfterEdit();
+        ImGui::SliderInt("Count Y##Objects", &imguiObjectCountY, 1, 50);
+        const bool applyObjectCountY = ImGui::IsItemDeactivatedAfterEdit();
 
-    if ((applyObjectCountX || applyObjectCountY || applyObjectCountZ) &&
-        (static_cast<uint32_t>(imguiObjectCountX) != objectCountX || static_cast<uint32_t>(imguiObjectCountY) != objectCountY || static_cast<uint32_t>(imguiObjectCountZ) != objectCountZ)) {
-        pendingObjectCountChange = true;
-    }
+        ImGui::SliderInt("Count Z##Objects", &imguiObjectCountZ, 1, 50);
+        const bool applyObjectCountZ = ImGui::IsItemDeactivatedAfterEdit();
 
-    ImGui::Spacing();
-    ImGui::Text("Point Lights (%i)", gameLights.Count());
-    ImGui::Checkbox("Animate##Lights", &animateLights);
-
-    if (ImGui::DragFloat("Intensity##PointLights", &pointLightIntensity, BE1::Max(pointLightIntensity * 0.01f, 0.01f), 0.0f, 100000.0f, "%.3f cd", ImGuiSliderFlags_AlwaysClamp)) {
-        UpdatePointLightIntensity();
-    }
-
-    if (ImGui::Checkbox("Cast Shadows##PointLights", &pointLightShadows)) {
-        for (GameLight &gameLight : gameLights) {
-            if (pointLightShadows) {
-                gameLight.flags |= RenderLight::Flag::CastShadows | RenderLight::Flag::CastVolumetricShadows;
-            } else {
-                gameLight.flags &= ~(RenderLight::Flag::CastShadows | RenderLight::Flag::CastVolumetricShadows);
-            }
-            if (gameLight.renderLightHandle >= 0) {
-                renderWorld->UpdateRenderLightFlags(gameLight.renderLightHandle, gameLight.flags);
-            }
+        if ((applyObjectCountX || applyObjectCountY || applyObjectCountZ) &&
+            (static_cast<uint32_t>(imguiObjectCountX) != objectCountX || static_cast<uint32_t>(imguiObjectCountY) != objectCountY || static_cast<uint32_t>(imguiObjectCountZ) != objectCountZ)) {
+            pendingObjectCountChange = true;
         }
     }
 
-    ImGui::SliderInt("Count X##Lights", &imguiLightCountX, 1, 50);
-    const bool applyLightCountX = ImGui::IsItemDeactivatedAfterEdit();
+    if (ImGui::TreeNodeEx("PointLights", ImGuiTreeNodeFlags_CollapsingHeader, "Point Lights (%i)", gameLights.Count())) {
+        ImGui::Checkbox("Animate##Lights", &animateLights);
 
-    ImGui::SliderInt("Count Y##Lights", &imguiLightCountY, 1, 50);
-    const bool applyLightCountY = ImGui::IsItemDeactivatedAfterEdit();
+        if (ImGui::DragFloat("Intensity##PointLights", &pointLightIntensity, BE1::Max(pointLightIntensity * 0.01f, 0.01f), 0.0f, 100000.0f, "%.3f cd", ImGuiSliderFlags_AlwaysClamp)) {
+            UpdatePointLightIntensity();
+        }
 
-    ImGui::SliderInt("Count Z##Lights", &imguiLightCountZ, 1, 50);
-    const bool applyLightCountZ = ImGui::IsItemDeactivatedAfterEdit();
+        if (ImGui::Checkbox("Cast Shadows##PointLights", &pointLightShadows)) {
+            for (GameLight &gameLight : gameLights) {
+                if (pointLightShadows) {
+                    gameLight.flags |= RenderLight::Flag::CastShadows | RenderLight::Flag::CastVolumetricShadows;
+                } else {
+                    gameLight.flags &= ~(RenderLight::Flag::CastShadows | RenderLight::Flag::CastVolumetricShadows);
+                }
+                if (gameLight.renderLightHandle >= 0) {
+                    renderWorld->UpdateRenderLightFlags(gameLight.renderLightHandle, gameLight.flags);
+                }
+            }
+        }
 
-    if ((applyLightCountX || applyLightCountY || applyLightCountZ) &&
-        (static_cast<uint32_t>(imguiLightCountX) != lightCountX || static_cast<uint32_t>(imguiLightCountY) != lightCountY || static_cast<uint32_t>(imguiLightCountZ) != lightCountZ)) {
-        pendingLightCountChange = true;
+        ImGui::SliderInt("Count X##Lights", &imguiLightCountX, 1, 50);
+        const bool applyLightCountX = ImGui::IsItemDeactivatedAfterEdit();
+
+        ImGui::SliderInt("Count Y##Lights", &imguiLightCountY, 1, 50);
+        const bool applyLightCountY = ImGui::IsItemDeactivatedAfterEdit();
+
+        ImGui::SliderInt("Count Z##Lights", &imguiLightCountZ, 1, 50);
+        const bool applyLightCountZ = ImGui::IsItemDeactivatedAfterEdit();
+
+        if ((applyLightCountX || applyLightCountY || applyLightCountZ) &&
+            (static_cast<uint32_t>(imguiLightCountX) != lightCountX || static_cast<uint32_t>(imguiLightCountY) != lightCountY || static_cast<uint32_t>(imguiLightCountZ) != lightCountZ)) {
+            pendingLightCountChange = true;
+        }
     }
 
-    ImGui::Spacing();
-    ImGui::Text("Directional Light");
+    if (ImGui::CollapsingHeader("Directional Light")) {
+        if (ImGui::Checkbox("Enabled##DirectionalLight", &directionalLightEnabled)) {
+            directionalLightEnabled = directionalLight.SetEnabled(renderWorld, directionalLightEnabled);
+        }
 
-    if (ImGui::Checkbox("Enabled##DirectionalLight", &directionalLightEnabled)) {
-        directionalLightEnabled = directionalLight.SetEnabled(renderWorld, directionalLightEnabled);
+        ImGui::BeginDisabled(!directionalLightEnabled);
+        ImGui::TextDisabled("Azimuth: 0 = +X, 90 = +Y; Elevation: 0 = horizon");
+
+        bool directionalLightLightingChanged = false;
+        bool directionalLightDirectionChanged = false;
+
+        if (ImGui::SliderFloat("Azimuth##DirectionalLight", &directionalLightAzimuth, 0.0f, 360.0f, "%.1f deg")) {
+            directionalLightDirectionChanged = true;
+        }
+
+        if (ImGui::SliderFloat("Elevation##DirectionalLight", &directionalLightElevation, -90.0f, 90.0f, "%.1f deg")) {
+            directionalLightDirectionChanged = true;
+        }
+
+        if (ImGui::ColorEdit3("Color##DirectionalLight", directionalLight.linearColor.Ptr(), ImGuiColorEditFlags_Float)) {
+            directionalLightLightingChanged = true;
+        }
+
+        if (ImGui::DragFloat("Illuminance##DirectionalLight", &directionalLight.intensity, BE1::Max(directionalLight.intensity * 0.01f, 0.01f), 0.0f, 200000.0f, "%.3f lux", ImGuiSliderFlags_AlwaysClamp)) {
+            directionalLightLightingChanged = true;
+        }
+
+        if (directionalLightDirectionChanged) {
+            UpdateDirectionalLightDirection();
+            renderWorld->UpdateRenderLightTransform(directionalLight.renderLightHandle, directionalLight.origin, directionalLight.axis);
+        }
+
+        if (directionalLightLightingChanged) {
+            renderWorld->UpdateRenderLightLighting(directionalLight.renderLightHandle, directionalLight.linearColor, directionalLight.intensity);
+        }
+
+        ImGui::EndDisabled();
     }
 
-    ImGui::BeginDisabled(!directionalLightEnabled);
-    ImGui::TextDisabled("Azimuth: 0 = +X, 90 = +Y; Elevation: 0 = horizon");
-
-    bool directionalLightLightingChanged = false;
-    bool directionalLightDirectionChanged = false;
-
-    if (ImGui::SliderFloat("Azimuth##DirectionalLight", &directionalLightAzimuth, 0.0f, 360.0f, "%.1f deg")) {
-        directionalLightDirectionChanged = true;
-    }
-
-    if (ImGui::SliderFloat("Elevation##DirectionalLight", &directionalLightElevation, -90.0f, 90.0f, "%.1f deg")) {
-        directionalLightDirectionChanged = true;
-    }
-
-    if (ImGui::ColorEdit3("Color##DirectionalLight", directionalLight.linearColor.Ptr(), ImGuiColorEditFlags_Float)) {
-        directionalLightLightingChanged = true;
-    }
-
-    if (ImGui::DragFloat("Illuminance##DirectionalLight", &directionalLight.intensity, BE1::Max(directionalLight.intensity * 0.01f, 0.01f), 0.0f, 200000.0f, "%.3f lux", ImGuiSliderFlags_AlwaysClamp)) {
-        directionalLightLightingChanged = true;
-    }
-
-    if (directionalLightDirectionChanged) {
-        UpdateDirectionalLightDirection();
-        renderWorld->UpdateRenderLightTransform(directionalLight.renderLightHandle, directionalLight.origin, directionalLight.axis);
-    }
-
-    if (directionalLightLightingChanged) {
-        renderWorld->UpdateRenderLightLighting(directionalLight.renderLightHandle, directionalLight.linearColor, directionalLight.intensity);
-    }
-
-    ImGui::EndDisabled();
-
-    if (const EnvironmentLight *envLight = renderWorld ? renderWorld->GetEnvironmentLight() : nullptr) {
+    const EnvironmentLight *envLight = renderWorld ? renderWorld->GetEnvironmentLight() : nullptr;
+    if (envLight && ImGui::CollapsingHeader("Environment Light")) {
         const EnvironmentLight::Desc &currentDesc = envLight->GetDesc();
         bool enabled = currentDesc.enabled;
         float intensity = currentDesc.intensity;
         BE1::Color3 linearColor = currentDesc.linearColor;
 
-        ImGui::Separator();
-        ImGui::TextUnformatted("Environment Light");
         ImGui::PushID("EnvironmentLight");
 
         const bool enabledChanged = ImGui::Checkbox("Enabled", &enabled);
@@ -524,5 +525,7 @@ void SceneMatrix::BuildImGui() {
             }
         }
     }
+
+    ImGui::PopID();
 }
 #endif

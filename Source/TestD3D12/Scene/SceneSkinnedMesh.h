@@ -27,7 +27,6 @@ class Mesh;
 class MeshInstance;
 class Skeleton;
 class SkinningPose;
-class Texture;
 
 class SceneSkinnedMesh : public Scene {
 public:
@@ -112,7 +111,7 @@ private:
 
     GameLight                       directionalLight;
     float                           directionalLightAzimuth = 190.0f;
-    float                           directionalLightElevation = 48.0f;
+    float                           directionalLightElevation = 45.0f;
     bool                            directionalLightEnabled = false;
 
     BE1::Array<int>                 jointIndexes;
@@ -134,8 +133,6 @@ private:
 
 #ifdef ENABLE_IMGUI
     uint64_t                        animationUpdateUsec = 0;
-    SharedPtr<Texture>              disabledNightSkyTexture;
-    BE1::Angles                     nightSkyAngles = BE1::Angles::zero;
     float                           envLightRotation = 0.0f;
     uint64_t                        imguiTrianglesPerObject = 0;
     int                             imguiObjectCountX = 1;

@@ -258,11 +258,10 @@ void SceneShadows::BuildBoxFogControls(int handle, const char *label) {
         return;
     }
     const LocalFogVolume *volume = renderWorld->GetLocalFogVolume(handle);
-    if (!volume) {
+    if (!volume || !ImGui::CollapsingHeader(label)) {
         return;
     }
 
-    ImGui::TextUnformatted(label);
     ImGui::PushID(label);
     LocalFogVolume::Desc desc = volume->GetDesc();
 
@@ -360,30 +359,31 @@ void SceneShadows::BuildImGui() {
         ImGui::TextDisabled("Mesh is unavailable.");
     }
 
-    ImGui::BeginDisabled(!testMesh);
+    ImGui::PushID("SceneShadows");
 
-    ImGui::Separator();
-    ImGui::Text("Point Light");
-    ImGui::PushID("PointLight");
-    BuildLightControls(renderWorld, pointLight, pointLightEnabled);
-    ImGui::PopID();
+    if (ImGui::CollapsingHeader("Point Light")) {
+        ImGui::PushID("PointLight");
+        ImGui::BeginDisabled(!testMesh);
+        BuildLightControls(renderWorld, pointLight, pointLightEnabled);
+        ImGui::EndDisabled();
+        ImGui::PopID();
+    }
 
-    ImGui::Separator();
-    ImGui::Text("Spot Light");
-    ImGui::PushID("SpotLight");
-    BuildLightControls(renderWorld, spotLight, spotLightEnabled, &spotPitch, &spotYaw);
-    ImGui::PopID();
+    if (ImGui::CollapsingHeader("Spot Light")) {
+        ImGui::PushID("SpotLight");
+        ImGui::BeginDisabled(!testMesh);
+        BuildLightControls(renderWorld, spotLight, spotLightEnabled, &spotPitch, &spotYaw);
+        ImGui::EndDisabled();
+        ImGui::PopID();
+    }
 
-    ImGui::EndDisabled();
-
-    if (const EnvironmentLight *envLight = renderWorld ? renderWorld->GetEnvironmentLight() : nullptr) {
+    const EnvironmentLight *envLight = renderWorld ? renderWorld->GetEnvironmentLight() : nullptr;
+    if (envLight && ImGui::CollapsingHeader("Environment Light")) {
         const EnvironmentLight::Desc &currentDesc = envLight->GetDesc();
         bool enabled = currentDesc.enabled;
         float intensity = currentDesc.intensity;
         BE1::Color3 linearColor = currentDesc.linearColor;
 
-        ImGui::Separator();
-        ImGui::TextUnformatted("Environment Light");
         ImGui::PushID("EnvironmentLight");
 
         const bool enabledChanged = ImGui::Checkbox("Enabled", &enabled);
@@ -414,10 +414,9 @@ void SceneShadows::BuildImGui() {
         }
     }
 
-    if (const HeightFog *fog = renderWorld ? renderWorld->GetHeightFog() : nullptr) {
+    const HeightFog *fog = renderWorld ? renderWorld->GetHeightFog() : nullptr;
+    if (fog && ImGui::CollapsingHeader("Height Fog")) {
         HeightFog::Desc desc = fog->GetDesc();
-        ImGui::Separator();
-        ImGui::TextUnformatted("Height Fog");
         ImGui::PushID("HeightFog");
 
         bool changed = ImGui::Checkbox("Enabled", &desc.enabled);
@@ -449,7 +448,7 @@ void SceneShadows::BuildImGui() {
         ImGui::PopID();
     }
 
-    ImGui::Separator();
     BuildBoxFogControls(boxFogHandle, "Box Fog Volume");
+    ImGui::PopID();
 }
 #endif

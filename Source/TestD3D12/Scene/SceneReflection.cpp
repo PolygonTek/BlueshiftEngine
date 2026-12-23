@@ -221,92 +221,91 @@ void SceneReflection::BuildImGui() {
         }
     }
 
-    ImGui::Separator();
-    ImGui::Text("Floor Material");
+    ImGui::PushID("SceneReflection");
 
-    if (planeMaterial && planeMaterial != materialManager.whiteLitMaterial) {
-        ImGui::PushID("FloorMaterial");
+    if (ImGui::CollapsingHeader("Floor Material")) {
+        if (planeMaterial && planeMaterial != materialManager.whiteLitMaterial) {
+            ImGui::PushID("FloorMaterial");
 
-        const int baseColorPropertyIndex = planeMaterial->FindPropertyIndex(ShaderTemplate::StandardProperty::BaseColorFactor);
-        const ShaderTemplate::PropertyValue *baseColorValue = planeMaterial->GetPropertyValue(baseColorPropertyIndex);
-        if (baseColorValue && baseColorValue->GetType() == BE1::Variant::Type::Color4) {
-            BE1::Color4 baseColor = baseColorValue->As<BE1::Color4>();
-            if (ImGui::ColorEdit3("Base Color", baseColor.Ptr(), ImGuiColorEditFlags_Float)) {
-                planeMaterial->SetPropertyValue(baseColorPropertyIndex, baseColor);
+            const int baseColorPropertyIndex = planeMaterial->FindPropertyIndex(ShaderTemplate::StandardProperty::BaseColorFactor);
+            const ShaderTemplate::PropertyValue *baseColorValue = planeMaterial->GetPropertyValue(baseColorPropertyIndex);
+            if (baseColorValue && baseColorValue->GetType() == BE1::Variant::Type::Color4) {
+                BE1::Color4 baseColor = baseColorValue->As<BE1::Color4>();
+                if (ImGui::ColorEdit3("Base Color", baseColor.Ptr(), ImGuiColorEditFlags_Float)) {
+                    planeMaterial->SetPropertyValue(baseColorPropertyIndex, baseColor);
+                }
             }
+
+            const int metallicPropertyIndex = planeMaterial->FindPropertyIndex(ShaderTemplate::StandardProperty::MetallicFactor);
+            const ShaderTemplate::PropertyValue *metallicValue = planeMaterial->GetPropertyValue(metallicPropertyIndex);
+            if (metallicValue && metallicValue->GetType() == BE1::Variant::Type::Float) {
+                float metallic = metallicValue->As<float>();
+                if (ImGui::SliderFloat("Metallic", &metallic, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp)) {
+                    planeMaterial->SetPropertyValue(metallicPropertyIndex, metallic);
+                }
+            }
+
+            const int roughnessPropertyIndex = planeMaterial->FindPropertyIndex(ShaderTemplate::StandardProperty::RoughnessFactor);
+            const ShaderTemplate::PropertyValue *roughnessValue = planeMaterial->GetPropertyValue(roughnessPropertyIndex);
+            if (roughnessValue && roughnessValue->GetType() == BE1::Variant::Type::Float) {
+                float roughness = roughnessValue->As<float>();
+                if (ImGui::SliderFloat("Roughness", &roughness, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp)) {
+                    planeMaterial->SetPropertyValue(roughnessPropertyIndex, roughness);
+                }
+            }
+
+            ImGui::PopID();
+        } else {
+            ImGui::TextDisabled("Floor material is unavailable.");
+        }
+    }
+
+    if (ImGui::CollapsingHeader("Directional Light")) {
+        if (ImGui::Checkbox("Enabled##DirectionalLight", &directionalLightEnabled)) {
+            directionalLightEnabled = directionalLight.SetEnabled(renderWorld, directionalLightEnabled);
         }
 
-        const int metallicPropertyIndex = planeMaterial->FindPropertyIndex(ShaderTemplate::StandardProperty::MetallicFactor);
-        const ShaderTemplate::PropertyValue *metallicValue = planeMaterial->GetPropertyValue(metallicPropertyIndex);
-        if (metallicValue && metallicValue->GetType() == BE1::Variant::Type::Float) {
-            float metallic = metallicValue->As<float>();
-            if (ImGui::SliderFloat("Metallic", &metallic, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp)) {
-                planeMaterial->SetPropertyValue(metallicPropertyIndex, metallic);
-            }
+        ImGui::BeginDisabled(!directionalLightEnabled);
+        ImGui::TextDisabled("Azimuth: 0 = +X, 90 = +Y; Elevation: 0 = horizon");
+
+        bool directionalLightLightingChanged = false;
+        bool directionalLightDirectionChanged = false;
+
+        if (ImGui::SliderFloat("Azimuth##DirectionalLight", &directionalLightAzimuth, 0.0f, 360.0f, "%.1f deg")) {
+            directionalLightDirectionChanged = true;
         }
 
-        const int roughnessPropertyIndex = planeMaterial->FindPropertyIndex(ShaderTemplate::StandardProperty::RoughnessFactor);
-        const ShaderTemplate::PropertyValue *roughnessValue = planeMaterial->GetPropertyValue(roughnessPropertyIndex);
-        if (roughnessValue && roughnessValue->GetType() == BE1::Variant::Type::Float) {
-            float roughness = roughnessValue->As<float>();
-            if (ImGui::SliderFloat("Roughness", &roughness, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp)) {
-                planeMaterial->SetPropertyValue(roughnessPropertyIndex, roughness);
-            }
+        if (ImGui::SliderFloat("Elevation##DirectionalLight", &directionalLightElevation, -90.0f, 90.0f, "%.1f deg")) {
+            directionalLightDirectionChanged = true;
         }
 
-        ImGui::PopID();
-    } else {
-        ImGui::TextDisabled("Floor material is unavailable.");
+        if (ImGui::ColorEdit3("Color##DirectionalLight", directionalLight.linearColor.Ptr(), ImGuiColorEditFlags_Float)) {
+            directionalLightLightingChanged = true;
+        }
+
+        if (ImGui::DragFloat("Illuminance##DirectionalLight", &directionalLight.intensity, BE1::Max(directionalLight.intensity * 0.01f, 0.01f), 0.0f, 200000.0f, "%.3f lux", ImGuiSliderFlags_AlwaysClamp)) {
+            directionalLightLightingChanged = true;
+        }
+
+        if (directionalLightDirectionChanged) {
+            UpdateDirectionalLightDirection();
+            renderWorld->UpdateRenderLightTransform(directionalLight.renderLightHandle, directionalLight.origin, directionalLight.axis);
+        }
+
+        if (directionalLightLightingChanged) {
+            renderWorld->UpdateRenderLightLighting(directionalLight.renderLightHandle, directionalLight.linearColor, directionalLight.intensity);
+        }
+
+        ImGui::EndDisabled();
     }
 
-    ImGui::Separator();
-    ImGui::Text("Directional Light");
-
-    if (ImGui::Checkbox("Enabled##DirectionalLight", &directionalLightEnabled)) {
-        directionalLightEnabled = directionalLight.SetEnabled(renderWorld, directionalLightEnabled);
-    }
-
-    ImGui::BeginDisabled(!directionalLightEnabled);
-    ImGui::TextDisabled("Azimuth: 0 = +X, 90 = +Y; Elevation: 0 = horizon");
-
-    bool directionalLightLightingChanged = false;
-    bool directionalLightDirectionChanged = false;
-
-    if (ImGui::SliderFloat("Azimuth##DirectionalLight", &directionalLightAzimuth, 0.0f, 360.0f, "%.1f deg")) {
-        directionalLightDirectionChanged = true;
-    }
-
-    if (ImGui::SliderFloat("Elevation##DirectionalLight", &directionalLightElevation, -90.0f, 90.0f, "%.1f deg")) {
-        directionalLightDirectionChanged = true;
-    }
-
-    if (ImGui::ColorEdit3("Color##DirectionalLight", directionalLight.linearColor.Ptr(), ImGuiColorEditFlags_Float)) {
-        directionalLightLightingChanged = true;
-    }
-
-    if (ImGui::DragFloat("Illuminance##DirectionalLight", &directionalLight.intensity, BE1::Max(directionalLight.intensity * 0.01f, 0.01f), 0.0f, 200000.0f, "%.3f lux", ImGuiSliderFlags_AlwaysClamp)) {
-        directionalLightLightingChanged = true;
-    }
-
-    if (directionalLightDirectionChanged) {
-        UpdateDirectionalLightDirection();
-        renderWorld->UpdateRenderLightTransform(directionalLight.renderLightHandle, directionalLight.origin, directionalLight.axis);
-    }
-
-    if (directionalLightLightingChanged) {
-        renderWorld->UpdateRenderLightLighting(directionalLight.renderLightHandle, directionalLight.linearColor, directionalLight.intensity);
-    }
-
-    ImGui::EndDisabled();
-
-    if (const EnvironmentLight *envLight = renderWorld ? renderWorld->GetEnvironmentLight() : nullptr) {
+    const EnvironmentLight *envLight = renderWorld ? renderWorld->GetEnvironmentLight() : nullptr;
+    if (envLight && ImGui::CollapsingHeader("Environment Light")) {
         const EnvironmentLight::Desc &currentDesc = envLight->GetDesc();
         bool enabled = currentDesc.enabled;
         float intensity = currentDesc.intensity;
         BE1::Color3 linearColor = currentDesc.linearColor;
 
-        ImGui::Separator();
-        ImGui::TextUnformatted("Environment Light");
         ImGui::PushID("EnvironmentLight");
 
         const bool enabledChanged = ImGui::Checkbox("Enabled", &enabled);
@@ -336,5 +335,7 @@ void SceneReflection::BuildImGui() {
             }
         }
     }
+
+    ImGui::PopID();
 }
 #endif
