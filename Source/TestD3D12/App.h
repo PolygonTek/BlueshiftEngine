@@ -111,7 +111,7 @@ public:
 #ifdef ENABLE_IMGUI
                                     /// 표시할 레이블이 넘칠 때만 다음 입력란의 폭을 줄이고 원래 레이블을 반환한다.
     static const char *             FitImGuiItemWidth(const char *label);
-    static bool                     DrawImGuiTexturePreview(const RHI::Texture *texture, RHI::ViewID viewID, float maxPreviewSize, bool center, uint32_t arraySlice = 0);
+    static bool                     DrawImGuiTexturePreview(const RHI::Texture *texture, RHI::ViewID viewID, float maxPreviewSize, bool center, uint32_t sliceOrMip = 0);
 #endif
 
 private:

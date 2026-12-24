@@ -48,26 +48,32 @@ static ImDrawCallback           imguiSetSamplerNearestCallback = nullptr;
 static constexpr uint32_t       LinearOutputPipelineStateKeyBit = 0x80000000u;
 static constexpr uint32_t       TextureArrayPipelineStateKeyBit = 0x40000000u;
 static constexpr uint32_t       AlphaBlendDisabledPipelineStateKeyBit = 0x20000000u;
+static constexpr uint32_t       TextureCubePipelineStateKeyBit = 0x10000000u;
 
-// ImTextureID 의 하위 32 bit 에 bindless index, bit 63 에 Texture2DArray 여부, bit 62 에 alpha blend 비활성화 여부를 저장한다.
-// Bit 32..61: Texture2DArray 는 상대 slice index, Texture2D 는 depthLinearizeK 의 float 비트.
+// ImTextureID 의 하위 31 bit 에 bindless index, bit 31 에 TextureCube 여부를 저장한다.
+// Bit 63 은 Texture2DArray 여부, bit 62 는 alpha blend 비활성화 여부다.
+// Bit 32..61: TextureCube 는 상대 mip level, Texture2DArray 는 상대 slice index, Texture2D 는 depthLinearizeK 의 float 비트.
 // 0 <= k <= 1 인 양수 float 는 상위 2 bit 가 0 이므로 flag 와 겹치지 않는다.
 static constexpr uint64_t       ImGuiTextureArrayFlag = 1ull << 63;
 static constexpr uint64_t       ImGuiTextureAlphaBlendDisabledFlag = 1ull << 62;
-static constexpr uint64_t       ImGuiTextureBindlessIndexMask = 0xffffffffull;
+static constexpr uint64_t       ImGuiTextureCubeFlag = 1ull << 31;
+static constexpr uint64_t       ImGuiTextureBindlessIndexMask = ImGuiTextureCubeFlag - 1;
 static constexpr uint64_t       ImGuiTextureParamMask = 0x3fffffffull;
+static_assert(D3D12Renderer::MaxShaderVisibleResourceDescriptors <= ImGuiTextureCubeFlag);
 
 static bool RequiresLinearOutput(DXGI_FORMAT rtvFormat) {
     return rtvFormat == DXGI_FORMAT_R16G16B16A16_FLOAT || D3D12Renderer::IsSRGBFormat(rtvFormat) || D3D12Renderer::IsHDRSwapChainFormat(rtvFormat);
 }
 
-static uint32_t MakePipelineStateKey(DXGI_FORMAT rtvFormat, bool linearOutput, bool textureArray, bool alphaBlend) {
+static uint32_t MakePipelineStateKey(DXGI_FORMAT rtvFormat, bool linearOutput, RHI::TextureType textureType, bool alphaBlend) {
     uint32_t key = static_cast<uint32_t>(rtvFormat);
     if (linearOutput) {
         key |= LinearOutputPipelineStateKeyBit;
     }
-    if (textureArray) {
+    if (textureType == RHI::TextureType::Texture2DArray) {
         key |= TextureArrayPipelineStateKeyBit;
+    } else if (textureType == RHI::TextureType::TextureCube) {
+        key |= TextureCubePipelineStateKeyBit;
     }
     if (!alphaBlend) {
         key |= AlphaBlendDisabledPipelineStateKeyBit;
@@ -75,11 +81,13 @@ static uint32_t MakePipelineStateKey(DXGI_FORMAT rtvFormat, bool linearOutput, b
     return key;
 }
 
-static uint64_t MakeImGuiTextureID(uint32_t bindlessIndex, uint32_t textureParam, bool textureArray, bool alphaBlend) {
+static uint64_t MakeImGuiTextureID(uint32_t bindlessIndex, uint32_t textureParam, RHI::TextureType textureType, bool alphaBlend) {
     assert((static_cast<uint64_t>(textureParam) & ~ImGuiTextureParamMask) == 0);
     uint64_t textureID = bindlessIndex | (static_cast<uint64_t>(textureParam) << 32);
-    if (textureArray) {
+    if (textureType == RHI::TextureType::Texture2DArray) {
         textureID |= ImGuiTextureArrayFlag;
+    } else if (textureType == RHI::TextureType::TextureCube) {
+        textureID |= ImGuiTextureCubeFlag;
     }
     if (!alphaBlend) {
         textureID |= ImGuiTextureAlphaBlendDisabledFlag;
@@ -218,14 +226,11 @@ void D3D12ImGuiRenderer::Shutdown() {
 }
 
 bool D3D12ImGuiRenderer::CreatePipelineObjects(DXGI_FORMAT rtvFormat, bool linearOutput) {
-    if (!CreateRootSignature()) {
-        return false;
-    }
-
-    return CreatePipelineState(rtvFormat, linearOutput, false, true) &&
-        CreatePipelineState(rtvFormat, linearOutput, true, true) &&
-        CreatePipelineState(rtvFormat, linearOutput, false, false) &&
-        CreatePipelineState(rtvFormat, linearOutput, true, false);
+    // Cubemap 미리보기 PSO 는 처음 표시할 때만 생성한다.
+    return GetOrCreatePipelineState(rtvFormat, linearOutput, RHI::TextureType::Texture2D, true) &&
+        GetOrCreatePipelineState(rtvFormat, linearOutput, RHI::TextureType::Texture2DArray, true) &&
+        GetOrCreatePipelineState(rtvFormat, linearOutput, RHI::TextureType::Texture2D, false) &&
+        GetOrCreatePipelineState(rtvFormat, linearOutput, RHI::TextureType::Texture2DArray, false);
 }
 
 bool D3D12ImGuiRenderer::CreateRootSignature() {
@@ -326,24 +331,25 @@ static bool CompileImGuiShader(const char *sourceName, const char *shaderText, c
 }
 
 
-bool D3D12ImGuiRenderer::CreatePipelineState(DXGI_FORMAT rtvFormat, bool linearOutput, bool textureArray, bool alphaBlend) {
+ID3D12PipelineState *D3D12ImGuiRenderer::GetOrCreatePipelineState(DXGI_FORMAT rtvFormat, bool linearOutput, RHI::TextureType textureType, bool alphaBlend) {
+    const uint32_t pipelineStateKey = MakePipelineStateKey(rtvFormat, linearOutput, textureType, alphaBlend);
+    auto it = pipelineStateMap.find(pipelineStateKey);
+    if (it != pipelineStateMap.end()) {
+        return it->second;
+    }
+
     if (rtvFormat == DXGI_FORMAT_UNKNOWN) {
-        BE_WARNLOG("D3D12ImGuiRenderer::CreatePipelineState: invalid RTV format\n");
-        return false;
+        BE_WARNLOG("D3D12ImGuiRenderer::GetOrCreatePipelineState: invalid RTV format\n");
+        return nullptr;
     }
 
-    const uint32_t pipelineStateKey = MakePipelineStateKey(rtvFormat, linearOutput, textureArray, alphaBlend);
-    if (pipelineStateMap.find(pipelineStateKey) != pipelineStateMap.end()) {
-        return true;
-    }
-
-    if (!rootSignature) {
-        return false;
+    if (!CreateRootSignature()) {
+        return nullptr;
     }
 
     D3D12Renderer *renderer = D3D12Renderer::GetRenderer();
     if (!renderer) {
-        return false;
+        return nullptr;
     }
 
     static const char *vertexShader =
@@ -474,18 +480,56 @@ bool D3D12ImGuiRenderer::CreatePipelineState(DXGI_FORMAT rtvFormat, bool linearO
         "  return color;"
         "}";
 
-    const char *pixelShader = textureArray
-        ? (linearOutput ? pixelShaderArrayLinearOutput : pixelShaderArrayUnmodified)
-        : (linearOutput ? pixelShaderLinearOutput : pixelShaderUnmodified);
+    // Image::EquirectangularUVToDirection 과 같은 +Z 상단, U=0.125 에서 +X 방향인 파노라마다.
+    // Cubemap 샘플은 linear 이므로 출력이 비선형일 때만 표시용 감마를 적용한다.
+    static const char *pixelShaderCube =
+        "struct PS_INPUT"
+        "{"
+        "  float4 pos : SV_POSITION;"
+        "  float4 col : COLOR0;"
+        "  float2 uv  : TEXCOORD0;"
+        "};"
+        "cbuffer textureParams : register(b1) { uint mipLevel; };"
+        "SamplerState sampler0 : register(s0);"
+        "TextureCube texture0 : register(t0);"
+        "float4 SamplePanorama(float2 uv)"
+        "{"
+        "  float sinTheta, cosTheta, sinPhi, cosPhi;"
+        "  sincos(uv.y * 3.14159265, sinTheta, cosTheta);"
+        "  sincos((0.125 - uv.x) * 6.28318531, sinPhi, cosPhi);"
+        "  float3 dir = float3(sinTheta * cosPhi, sinTheta * sinPhi, cosTheta);"
+        "  return texture0.SampleLevel(sampler0, dir, float(mipLevel));"
+        "}"
+        "float4 main(PS_INPUT input) : SV_Target"
+        "{"
+        "  float4 color = SamplePanorama(input.uv);"
+        "  color.rgb = pow(max(color.rgb, 0.0), 1.0 / 2.2);"
+        "  return input.col * color;"
+        "}"
+        "float4 mainLinear(PS_INPUT input) : SV_Target"
+        "{"
+        "  return float4(pow(abs(input.col.rgb), 2.2), input.col.a) * SamplePanorama(input.uv);"
+        "}";
+
+    const char *pixelEntry = "main";
+    const char *pixelShader;
+    if (textureType == RHI::TextureType::TextureCube) {
+        pixelShader = pixelShaderCube;
+        pixelEntry = linearOutput ? "mainLinear" : "main";
+    } else if (textureType == RHI::TextureType::Texture2DArray) {
+        pixelShader = linearOutput ? pixelShaderArrayLinearOutput : pixelShaderArrayUnmodified;
+    } else {
+        pixelShader = linearOutput ? pixelShaderLinearOutput : pixelShaderUnmodified;
+    }
 
     ID3DBlob *vertexShaderBlob = nullptr;
     ID3DBlob *pixelShaderBlob = nullptr;
     if (!CompileImGuiShader("ImGuiDX12VS", vertexShader, "main", "vs_5_0", &vertexShaderBlob)) {
-        return false;
+        return nullptr;
     }
-    if (!CompileImGuiShader("ImGuiDX12PS", pixelShader, "main", "ps_5_0", &pixelShaderBlob)) {
+    if (!CompileImGuiShader("ImGuiDX12PS", pixelShader, pixelEntry, "ps_5_0", &pixelShaderBlob)) {
         vertexShaderBlob->Release();
-        return false;
+        return nullptr;
     }
 
     D3D12_INPUT_ELEMENT_DESC inputElements[] = {
@@ -540,12 +584,12 @@ bool D3D12ImGuiRenderer::CreatePipelineState(DXGI_FORMAT rtvFormat, bool linearO
     vertexShaderBlob->Release();
     pixelShaderBlob->Release();
     if (FAILED(hr)) {
-        BE_WARNLOG("D3D12ImGuiRenderer::CreatePipelineState: CreateGraphicsPipelineState failed, ERROR: 0x%x\n", hr);
-        return false;
+        BE_WARNLOG("D3D12ImGuiRenderer::GetOrCreatePipelineState: CreateGraphicsPipelineState failed, ERROR: 0x%x\n", hr);
+        return nullptr;
     }
 
     pipelineStateMap.emplace(pipelineStateKey, newPipelineState);
-    return true;
+    return newPipelineState;
 }
 
 void D3D12ImGuiRenderer::FreePipelineObjects() {
@@ -554,11 +598,6 @@ void D3D12ImGuiRenderer::FreePipelineObjects() {
     }
     pipelineStateMap.clear();
     SAFE_RELEASE(rootSignature);
-}
-
-ID3D12PipelineState *D3D12ImGuiRenderer::GetPipelineState(DXGI_FORMAT rtvFormat, bool linearOutput, bool textureArray, bool alphaBlend) const {
-    auto it = pipelineStateMap.find(MakePipelineStateKey(rtvFormat, linearOutput, textureArray, alphaBlend));
-    return it != pipelineStateMap.end() ? it->second : nullptr;
 }
 
 // 캡쳐 데이터의 텍스쳐를 처리하는 ImGui 내부 함수
@@ -859,19 +898,10 @@ void D3D12ImGuiRenderer::RenderDrawData(RHI::FrameThreadData *frameThreadData, R
 
     DXGI_FORMAT rtvFormat = D3D12Renderer::RHIFormatToDXGIFormat(_overlay->GetRTVFormat());
     const bool linearOutput = RequiresLinearOutput(rtvFormat);
-    ID3D12PipelineState *texture2DPipelineState = GetPipelineState(rtvFormat, linearOutput, false, true);
-    ID3D12PipelineState *texture2DArrayPipelineState = GetPipelineState(rtvFormat, linearOutput, true, true);
-    ID3D12PipelineState *texture2DOpaquePipelineState = GetPipelineState(rtvFormat, linearOutput, false, false);
-    ID3D12PipelineState *texture2DArrayOpaquePipelineState = GetPipelineState(rtvFormat, linearOutput, true, false);
-    if (!texture2DPipelineState || !texture2DArrayPipelineState || !texture2DOpaquePipelineState || !texture2DArrayOpaquePipelineState) {
-        if (!CreatePipelineObjects(rtvFormat, linearOutput)) {
-            return;
-        }
-        texture2DPipelineState = GetPipelineState(rtvFormat, linearOutput, false, true);
-        texture2DArrayPipelineState = GetPipelineState(rtvFormat, linearOutput, true, true);
-        texture2DOpaquePipelineState = GetPipelineState(rtvFormat, linearOutput, false, false);
-        texture2DArrayOpaquePipelineState = GetPipelineState(rtvFormat, linearOutput, true, false);
-    }
+    ID3D12PipelineState *texture2DPipelineState = GetOrCreatePipelineState(rtvFormat, linearOutput, RHI::TextureType::Texture2D, true);
+    ID3D12PipelineState *texture2DArrayPipelineState = GetOrCreatePipelineState(rtvFormat, linearOutput, RHI::TextureType::Texture2DArray, true);
+    ID3D12PipelineState *texture2DOpaquePipelineState = GetOrCreatePipelineState(rtvFormat, linearOutput, RHI::TextureType::Texture2D, false);
+    ID3D12PipelineState *texture2DArrayOpaquePipelineState = GetOrCreatePipelineState(rtvFormat, linearOutput, RHI::TextureType::Texture2DArray, false);
     if (!rootSignature || !texture2DPipelineState || !texture2DArrayPipelineState || !texture2DOpaquePipelineState || !texture2DArrayOpaquePipelineState) {
         return;
     }
@@ -950,11 +980,18 @@ void D3D12ImGuiRenderer::RenderDrawData(RHI::FrameThreadData *frameThreadData, R
                 continue;
             }
 
-            const bool textureArray = IsImGuiTextureArray(textureID);
             const bool alphaBlend = IsImGuiTextureAlphaBlendEnabled(textureID);
-            ID3D12PipelineState *desiredPipelineState = textureArray
-                ? (alphaBlend ? texture2DArrayPipelineState : texture2DArrayOpaquePipelineState)
-                : (alphaBlend ? texture2DPipelineState : texture2DOpaquePipelineState);
+            ID3D12PipelineState *desiredPipelineState;
+            if (textureID & ImGuiTextureCubeFlag) {
+                desiredPipelineState = GetOrCreatePipelineState(rtvFormat, linearOutput, RHI::TextureType::TextureCube, alphaBlend);
+                if (!desiredPipelineState) {
+                    continue;
+                }
+            } else if (IsImGuiTextureArray(textureID)) {
+                desiredPipelineState = alphaBlend ? texture2DArrayPipelineState : texture2DArrayOpaquePipelineState;
+            } else {
+                desiredPipelineState = alphaBlend ? texture2DPipelineState : texture2DOpaquePipelineState;
+            }
             if (currentPipelineState != desiredPipelineState) {
                 graphicsCommandList->SetPipelineState(desiredPipelineState);
                 currentPipelineState = desiredPipelineState;
@@ -988,7 +1025,7 @@ void D3D12ImGuiRenderer::FreeDrawData(RHI::ImGuiOverlay *overlay, void *userData
     static_cast<D3D12ImGuiOverlay *>(overlay)->FreeCapturedDrawData(userData);
 }
 
-uint64_t D3D12Renderer::GetImGuiTextureID(const RHI::Texture *texture, RHI::ViewID viewID, uint32_t arraySlice, bool alphaBlend, float depthLinearizeK) const {
+uint64_t D3D12Renderer::GetImGuiTextureID(const RHI::Texture *texture, RHI::ViewID viewID, uint32_t sliceOrMip, bool alphaBlend, float depthLinearizeK) const {
     if (!texture || !texture->HasValidView(RHI::ViewType::SRV, viewID)) {
         return 0;
     }
@@ -1001,25 +1038,30 @@ uint64_t D3D12Renderer::GetImGuiTextureID(const RHI::Texture *texture, RHI::View
         return 0;
     }
 
-    if (texture->type != RHI::TextureType::Texture2DArray) {
+    if (texture->type == RHI::TextureType::Texture2D) {
         uint32_t textureParam = 0;
         if (depthLinearizeK > 0.0f) {
             memcpy(&textureParam, &depthLinearizeK, sizeof(textureParam));
         }
-        return MakeImGuiTextureID(bindlessIndex, textureParam, false, alphaBlend);
+        return MakeImGuiTextureID(bindlessIndex, textureParam, texture->type, alphaBlend);
     }
-    if (depthLinearizeK != 0.0f) {
+    const bool isCube = texture->type == RHI::TextureType::TextureCube;
+    if ((!isCube && texture->type != RHI::TextureType::Texture2DArray) || depthLinearizeK != 0.0f) {
         return 0;
     }
 
     RHI::TextureViewInfo viewInfo;
-    if (!texture->GetViewInfo(RHI::ViewType::SRV, viewID, viewInfo) ||
-        arraySlice < viewInfo.firstSlice || arraySlice - viewInfo.firstSlice >= viewInfo.sliceCount) {
+    if (!texture->GetViewInfo(RHI::ViewType::SRV, viewID, viewInfo)) {
         return 0;
     }
 
-    // Texture2DArray 의 array coordinate 는 SRV 의 FirstArraySlice 를 기준으로 한 상대 index 다.
-    return MakeImGuiTextureID(bindlessIndex, arraySlice - viewInfo.firstSlice, true, alphaBlend);
+    // 셰이더의 array coordinate 와 SampleLevel 의 LOD 는 각각 SRV 의 FirstArraySlice 와 MostDetailedMip 기준이다.
+    const uint32_t first = isCube ? viewInfo.firstMipLevel : viewInfo.firstSlice;
+    const uint32_t count = isCube ? viewInfo.mipCount : viewInfo.sliceCount;
+    if (sliceOrMip < first || sliceOrMip - first >= count) {
+        return 0;
+    }
+    return MakeImGuiTextureID(bindlessIndex, sliceOrMip - first, texture->type, alphaBlend);
 }
 
 void D3D12Renderer::RenderImGuiDrawData(RHI::FrameThreadData *frameThreadData, RHI::CommandList *commandList, RHI::ImGuiOverlay *overlay, void *userData) {

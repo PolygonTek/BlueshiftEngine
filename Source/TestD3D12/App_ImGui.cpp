@@ -336,21 +336,22 @@ static void TextureFlagsToText(RHI::TextureFlag flags, char *text, size_t textSi
     }
 }
 
-bool App::DrawImGuiTexturePreview(const RHI::Texture *texture, RHI::ViewID viewID, float maxPreviewSize, bool center, uint32_t arraySlice) {
+bool App::DrawImGuiTexturePreview(const RHI::Texture *texture, RHI::ViewID viewID, float maxPreviewSize, bool center, uint32_t sliceOrMip) {
     if (!texture || maxPreviewSize <= 0.0f) {
         return false;
     }
 
     RHI::TextureViewInfo viewInfo;
     const bool hasViewInfo = texture->GetViewInfo(RHI::ViewType::SRV, viewID, viewInfo);
-    const uint64_t textureID = RHI::renderer->GetImGuiTextureID(texture, viewID, arraySlice, false);
+    const uint64_t textureID = RHI::renderer->GetImGuiTextureID(texture, viewID, sliceOrMip, false);
     const uint32_t previewWidth = hasViewInfo ? viewInfo.width : texture->GetWidth();
     const uint32_t previewHeight = hasViewInfo ? viewInfo.height : texture->GetHeight();
     if (textureID == 0 || previewWidth == 0 || previewHeight == 0) {
         return false;
     }
 
-    const float previewAspectRatio = static_cast<float>(previewWidth) / previewHeight;
+    const bool isCube = texture->type == RHI::TextureType::TextureCube;
+    const float previewAspectRatio = isCube ? 2.0f : static_cast<float>(previewWidth) / previewHeight;
     ImVec2 previewSize;
     if (previewAspectRatio > 1.0f) {
         previewSize.x = maxPreviewSize;
@@ -360,7 +361,7 @@ bool App::DrawImGuiTexturePreview(const RHI::Texture *texture, RHI::ViewID viewI
         previewSize.y = maxPreviewSize;
     }
 
-    const ImVec2 previewFrameSize(maxPreviewSize, maxPreviewSize);
+    const ImVec2 previewFrameSize(maxPreviewSize, isCube ? previewSize.y : maxPreviewSize);
     if (center) {
         const float availableWidth = ImGui::GetContentRegionAvail().x;
         if (availableWidth > previewFrameSize.x) {
@@ -753,7 +754,7 @@ void App::BuildImGuiShadowAtlasPreview() {
 void App::BuildImGuiTextureViewer() {
     static int selectedTextureIndex = 0;
     static int selectedViewIndex = 0;
-    static int selectedSlice = 0;
+    static int selectedSliceOrMip = 0;
 
     constexpr int MaxTextureViewerEntries = 32;
     ImGuiTextureViewerEntry entries[MaxTextureViewerEntries];
@@ -776,6 +777,16 @@ void App::BuildImGuiTextureViewer() {
 
         AddImGuiTextureViewerEntry(entries, MaxTextureViewerEntries, entryCount, "Color", colorTexture);
         AddImGuiTextureViewerEntry(entries, MaxTextureViewerEntries, entryCount, "Depth", depthTexture);
+
+        if (const EnvironmentLight *envLight = renderWorld ? renderWorld->GetEnvironmentLight() : nullptr) {
+            // 환경광이 꺼져 있어도 ImGui 렌더링이 끝날 때까지 마지막 베이크 결과를 유지한다.
+            RenderFrame *frame = mainRenderContext->GetCurrentFrontendFrame();
+            Texture *diffuse = frame->RetainTexture(envLight->GetDiffuseIrradianceCubeMap());
+            Texture *specular = frame->RetainTexture(envLight->GetSpecularPrefilteredCubeMap());
+            AddImGuiTextureViewerEntry(entries, MaxTextureViewerEntries, entryCount, "Environment Diffuse Irradiance", diffuse ? diffuse->GetReadyRHITexture() : nullptr);
+            AddImGuiTextureViewerEntry(entries, MaxTextureViewerEntries, entryCount, "Environment Specular Prefiltered", specular ? specular->GetReadyRHITexture() : nullptr);
+        }
+
         AddImGuiTextureViewerEntry(entries, MaxTextureViewerEntries, entryCount, "SSR Hi-Z", renderCamera->GetSSRHiZResources().GetTexture());
         AddImGuiTextureViewerEntry(entries, MaxTextureViewerEntries, entryCount, "SSR Scene Color History", renderCamera->GetSSRSceneColorHistoryResources().GetRadianceTexture());
         AddImGuiTextureViewerEntry(entries, MaxTextureViewerEntries, entryCount, "SSR Radiance Pyramid", renderCamera->GetSSRSceneColorHistoryResources().GetRadiancePyramidTexture());
@@ -813,13 +824,14 @@ void App::BuildImGuiTextureViewer() {
     selectedTextureIndex = BE1::Min(BE1::Max(selectedTextureIndex, 0), entryCount - 1);
 
     const float fontSize = ImGui::GetFontSize();
+    ImGui::SetNextItemWidth(fontSize * 24.0f);
     if (ImGui::BeginCombo("Texture", entries[selectedTextureIndex].label)) {
         for (int entryIndex = 0; entryIndex < entryCount; ++entryIndex) {
             const bool selected = selectedTextureIndex == entryIndex;
             if (ImGui::Selectable(entries[entryIndex].label, selected)) {
                 selectedTextureIndex = entryIndex;
                 selectedViewIndex = 0;
-                selectedSlice = 0;
+                selectedSliceOrMip = 0;
             }
             if (selected) {
                 ImGui::SetItemDefaultFocus();
@@ -843,18 +855,20 @@ void App::BuildImGuiTextureViewer() {
     RHI::TextureViewInfo viewInfo;
     const bool hasViewInfo = texture->GetViewInfo(RHI::ViewType::SRV, viewID, viewInfo);
 
-    if (texture->type == RHI::TextureType::Texture2DArray && hasViewInfo && viewInfo.sliceCount > 0) {
-        const int firstSlice = static_cast<int>(viewInfo.firstSlice);
-        const int lastSlice = static_cast<int>(viewInfo.firstSlice + viewInfo.sliceCount - 1);
-        selectedSlice = BE1::Min(BE1::Max(selectedSlice, firstSlice), lastSlice);
+    const bool isCube = texture->type == RHI::TextureType::TextureCube;
+    const uint32_t count = isCube ? viewInfo.mipCount : viewInfo.sliceCount;
+    if (hasViewInfo && (isCube || texture->type == RHI::TextureType::Texture2DArray) && count > 0) {
+        const int first = static_cast<int>(isCube ? viewInfo.firstMipLevel : viewInfo.firstSlice);
+        const int last = first + static_cast<int>(count) - 1;
+        selectedSliceOrMip = BE1::Clamp(selectedSliceOrMip, first, last);
 
-        if (firstSlice != lastSlice) {
-            char sliceSliderLabel[32];
-            BE1::Str::snPrintf(sliceSliderLabel, static_cast<int>(sizeof(sliceSliderLabel)), "Slice (%i..%i)", firstSlice, lastSlice);
-            ImGui::SliderInt(sliceSliderLabel, &selectedSlice, firstSlice, lastSlice);
+        if (count > 1) {
+            char sliderLabel[32];
+            BE1::Str::snPrintf(sliderLabel, sizeof(sliderLabel), "%s (%i..%i)", isCube ? "Mip" : "Slice", first, last);
+            ImGui::SliderInt(sliderLabel, &selectedSliceOrMip, first, last, "%d", ImGuiSliderFlags_AlwaysClamp);
         }
     } else {
-        selectedSlice = 0;
+        selectedSliceOrMip = 0;
     }
 
     ImGui::Separator();
@@ -888,7 +902,7 @@ void App::BuildImGuiTextureViewer() {
         ImGui::Text("View ID: %u", viewID.value);
     }
 
-    if (!DrawImGuiTexturePreview(texture, viewID, fontSize * 24.0f, true, static_cast<uint32_t>(selectedSlice))) {
+    if (!DrawImGuiTexturePreview(texture, viewID, fontSize * 24.0f, true, static_cast<uint32_t>(selectedSliceOrMip))) {
         ImGui::TextColored(ImGuiWarningTextColor, "Preview is unavailable.");
     }
 }
