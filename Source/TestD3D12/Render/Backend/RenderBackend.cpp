@@ -2125,6 +2125,7 @@ bool RenderBackend::PrepareGpuOcean() {
     surfaceView.renderWidth = currentFrameCamera->renderWidth;
     surfaceView.renderHeight = currentFrameCamera->renderHeight;
     surfaceView.infiniteZFar = currentFrameCamera->projectionInfiniteZFar;
+    surfaceView.mainView = useSwapChainOutput && currentContext == renderSystem->mainRenderContext && currentFrameCamera->index == 0;
 
     if (currentFrameCamera->projectionOrthogonal) {
         surfaceView.box = &currentFrameCamera->viewBox;

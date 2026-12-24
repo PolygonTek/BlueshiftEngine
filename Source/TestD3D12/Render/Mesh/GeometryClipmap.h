@@ -41,7 +41,7 @@ class GeometryClipmap {
 public:
     static constexpr uint32_t   MinPatchCellCount = 16;
     static constexpr uint32_t   MaxPatchCellCount = 128;
-    static constexpr uint32_t   MaxLevelCount = 12;
+    static constexpr uint32_t   MaxLevelCount = 16;
     static constexpr uint32_t   ShapeCount = 5;
     static constexpr uint32_t   MaxPatchCount = 16 + 18 * (MaxLevelCount - 1);
 
@@ -52,6 +52,9 @@ public:
         float                   morphWidth = 0.5f;      ///< patchCellCount 에 대한 전환 폭의 비율 (4 .. patchCellCount-6 cells)
 
         bool                    IsValid() const;
+
+        float                   GetMinRadiusInCells() const { return static_cast<float>(2 * patchCellCount - 2); } // parent 정렬로 최대 2 cells 이동한다.
+        float                   GetMorphWidthInCells() const;
     };
 
     struct View {

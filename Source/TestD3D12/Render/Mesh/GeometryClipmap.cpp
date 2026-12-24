@@ -84,8 +84,7 @@ static bool BuildPatches(const GeometryClipmap::Settings &settings, float camera
 
     const int32_t cells = static_cast<int32_t>(settings.patchCellCount);
 
-    // parent 한 칸(2 cells)에서 가중치가 0 -> 1 로 바뀌면 코너 삼각형이 일찍 납작해질 수 있다.
-    const float morphCells = std::fmin(static_cast<float>(cells - 6), std::fmax(4.0f, settings.morphWidth * static_cast<float>(cells)));
+    const float morphCells = settings.GetMorphWidthInCells();
     int32_t previousMinX = 0, previousMinY = 0;
 
     for (uint32_t level = 0; level < settings.levelCount; ++level) {
@@ -100,7 +99,7 @@ static bool BuildPatches(const GeometryClipmap::Settings &settings, float camera
 
         // 스냅으로 추가/제거되는 2-cell 띠는 항상 완전히 parent 형상이다.
         // 폭의 상한으로 parent 의 inner 경계와 morph 시작 사이에도 여유를 남긴다.
-        const float morphEnd = static_cast<float>(2 * cells - 2) * spacing;
+        const float morphEnd = settings.GetMinRadiusInCells() * spacing;
         const float morphStart = morphEnd - morphCells * spacing;
         const float morphScale = level + 1 < settings.levelCount ? 1.0f / (morphCells * spacing) : 0.0f;
 
@@ -140,12 +139,17 @@ static bool BuildPatches(const GeometryClipmap::Settings &settings, float camera
 }
 
 bool GeometryClipmap::Settings::IsValid() const {
-    return std::isfinite(baseSpacing) && baseSpacing > 0.0f && std::isfinite(1.0f / baseSpacing) &&
+    return baseSpacing > 0.0f &&
         patchCellCount >= MinPatchCellCount && patchCellCount <= MaxPatchCellCount &&
         (patchCellCount & (patchCellCount - 1)) == 0 &&
         levelCount > 0 && levelCount <= MaxLevelCount &&
-        std::isfinite(morphWidth) && morphWidth >= 0.05f && morphWidth <= 0.75f &&
+        morphWidth >= 0.05f && morphWidth <= 0.75f &&
         std::isfinite(baseSpacing * static_cast<float>(4u * patchCellCount * (1u << (levelCount - 1))));
+}
+
+float GeometryClipmap::Settings::GetMorphWidthInCells() const {
+    // parent 한 칸(2 cells)에서 가중치가 0 -> 1 로 바뀌면 코너 삼각형이 일찍 납작해질 수 있다.
+    return std::fmin(static_cast<float>(patchCellCount - 6), std::fmax(4.0f, morphWidth * static_cast<float>(patchCellCount)));
 }
 
 uint32_t GeometryClipmap::GetResolutionIndex(uint32_t patchCellCount) {

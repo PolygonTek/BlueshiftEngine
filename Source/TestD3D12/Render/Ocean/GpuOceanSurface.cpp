@@ -15,6 +15,8 @@
 #include "Precompiled.h"
 #include "Profiler.h"
 #include "GpuOceanSurface.h"
+#include "Math/Frustum.h"
+#include "Math/OBB.h"
 #include "Render/ShaderPipeline/ShaderPipelineBootstrap.h"
 #include "Render/ShaderPipeline/ShaderPipeline.h"
 #include "Render/ShaderPipeline/ShaderPipelineCache.h"
@@ -26,7 +28,7 @@
 static constexpr float MinOceanSurfaceShaderDivisor = 1.0e-4f;
 
 bool GpuOceanSurface::Settings::IsValid() const {
-    return clipmap.IsValid() && std::isfinite(height) && std::isfinite(maxDisplacement) && maxDisplacement >= 0.0f;
+    return clipmap.IsValid() && maxDisplacement >= 0.0f && horizonPixelError > 0.0f;
 }
 
 void GpuOceanSurface::Init(GpuOcean *gpuOcean) {
@@ -34,6 +36,7 @@ void GpuOceanSurface::Init(GpuOcean *gpuOcean) {
 
     this->gpuOcean = gpuOcean;
     cachedSurfaceRevision = 0;
+    mainViewClipmapLevelCount.store(0, std::memory_order_relaxed);
     queryResultCache.Clear();
     queryResultCache.Init(MaxQueryCount, MaxQueryCount, MaxQueryCount);
 
@@ -276,9 +279,11 @@ void GpuOceanSurface::UpdateShaderParams(const Settings &settings, uint64_t sett
     float cascadeVertexMipLevels[4] = {};
     const float scaledBaseSpacing = settings.clipmap.baseSpacing * static_cast<float>(fieldResolution);
     const uint32_t cascadeCount = gpuOcean->GetCascadeCount();
+    float largestPatchSize = 0.0f;
 
     for (uint32_t cascadeIndex = 0; cascadeIndex < cascadeCount; ++cascadeIndex) {
         const float patchSize = gpuOcean->GetCascadePatchSize(cascadeIndex);
+        largestPatchSize = BE1::Max(largestPatchSize, patchSize);
         cascadePatchSizes[cascadeIndex] = patchSize;
         cascadeVertexMipLevels[cascadeIndex] = BE1::Math::Log2(scaledBaseSpacing / patchSize);
     }
@@ -294,6 +299,8 @@ void GpuOceanSurface::UpdateShaderParams(const Settings &settings, uint64_t sett
     shaderParams.scatterHeight = BE1::Max(settings.scatterHeight, MinOceanSurfaceShaderDivisor);
     shaderParams.foamColor = float3(settings.foamColor.SRGBToLinear());
     shaderParams.cascadeFadeScale = BE1::Max(settings.cascadeFadeScale, MinOceanSurfaceShaderDivisor);
+    // GetOceanCascadeLodWeights 에서 모든 cascade 의 변위가 사라지는 거리.
+    cascadeFadeEnd = 2.0f * largestPatchSize * shaderParams.cascadeFadeScale;
     shaderParams.foamDetailMapSize = BE1::Max(settings.foamDetailMapSize, MinOceanSurfaceShaderDivisor);
     shaderParams.foamDetailStrength = settings.foamDetailStrength;
     shaderParams.refractionDistance = BE1::Max(settings.refractionDistance, 0.0f);
@@ -306,6 +313,67 @@ void GpuOceanSurface::UpdateShaderParams(const Settings &settings, uint64_t sett
     cachedSurfaceRevision = settingsRevision;
     cachedSimulationRevision = simulationRevision;
     cachedFieldResolution = fieldResolution;
+}
+
+static float GetOceanHorizonExtent(const GpuOceanSurface::View &view, float height, float pixelError) {
+    const BE1::Frustum &frustum = *view.frustum;
+    const BE1::Mat3 &axis = frustum.GetAxis();
+    const float farDistance = frustum.GetFarDistance();
+    const float halfWidth = frustum.GetLeft();
+    const float halfHeight = frustum.GetUp();
+
+    // 카메라를 지나는 수평면과 far plane 의 교선이 화면의 수평선이다.
+    // far plane 에서 한 픽셀당 월드 Z 변화량을 구하면 pitch 와 roll 이 있어도 수평선까지의 픽셀 거리를 계산할 수 있다.
+    const float leftZ = std::abs(axis[1].z) * halfWidth;
+    const float upZ = std::abs(axis[2].z) * halfHeight;
+    const float dzdx = 2.0f * leftZ / view.renderWidth;
+    const float dzdy = 2.0f * upZ / view.renderHeight;
+    const float zPerPixel = std::sqrt(dzdx * dzdx + dzdy * dzdy);
+
+    // 수평선이 화면 밖이면 가장 수평에 가까운 광선이 수면과 만나는 지점까지만 필요하다.
+    const float minZ = BE1::Max(std::abs(axis[0].z) * farDistance - leftZ - upZ, 0.0f);
+    const float scale = height / BE1::Max(pixelError * zPerPixel, minZ);
+
+    // 화면 모서리까지 덮고, 유한 투영일 때만 실제 far plane 으로 제한한다.
+    const float maxXY = std::sqrt(farDistance * farDistance + halfWidth * halfWidth + halfHeight * halfHeight - minZ * minZ);
+    return maxXY * (view.infiniteZFar ? scale : BE1::Min(scale, 1.0f));
+}
+
+static uint32_t CalculateClipmapLevelCount(const GpuOceanSurface::Settings &settings, const GpuOceanSurface::View &view,
+    float cascadeFadeEnd, uint32_t previousLevelCount) {
+    const GeometryClipmap::Settings &clipmap = settings.clipmap;
+    const float height = std::abs(view.origin.z - settings.height);
+    float extent;
+
+    if (view.frustum) {
+        extent = GetOceanHorizonExtent(view, height, settings.horizonPixelError);
+    } else if (view.box) {
+        // 직교 투영에서는 수평선 대신 카메라 기준 view box 의 XY 범위를 덮는다.
+        const BE1::Vec3 offset = view.box->Center() - view.origin;
+        extent = BE1::Max(std::abs(offset.x) + view.box->ProjectionRadius(BE1::Vec3::unitX),
+                          std::abs(offset.y) + view.box->ProjectionRadius(BE1::Vec3::unitY));
+    } else {
+        return clipmap.levelCount;
+    }
+
+    // 레벨 추가/제거로 기존 외곽의 morph 가 켜지고 꺼져도 변위가 남은 정점은 바뀌지 않아야 한다.
+    // parent 좌표에서 morph 를 평가하므로 fine 정점이 한 cell 더 안쪽에 있을 수 있다.
+    const float radiusCells = clipmap.GetMinRadiusInCells();
+    const float unmorphedCells = radiusCells - clipmap.GetMorphWidthInCells() - 1.0f;
+    const float fadeRadius = std::sqrt(BE1::Max(cascadeFadeEnd * cascadeFadeEnd - height * height, 0.0f));
+    const float requiredSpacing = BE1::Max(extent / radiusCells, fadeRadius / unmorphedCells);
+
+    // 확대는 즉시 반영하고 축소는 한 단계 작은 레벨에 10% 여유가 생길 때까지 기다린다.
+    float spacing = clipmap.baseSpacing;
+    uint32_t levelCount = 1;
+    while (levelCount < GeometryClipmap::MaxLevelCount && spacing < requiredSpacing) {
+        spacing *= 2.0f;
+        ++levelCount;
+    }
+    if (levelCount < previousLevelCount && requiredSpacing > 0.9f * spacing) {
+        ++levelCount;
+    }
+    return levelCount;
 }
 
 bool GpuOceanSurface::PrepareDraw(RHI::FrameThreadData *frameThreadData, const Settings &settings, const View &view,
@@ -343,6 +411,14 @@ bool GpuOceanSurface::PrepareDraw(RHI::FrameThreadData *frameThreadData, const S
     const RHI::Texture *boundSceneColorTexture = refractionEnabled ? sceneColorTexture : fallbackTexture;
     const RHI::Texture *boundSceneDepthTexture = refractionEnabled ? sceneDepthTexture : fallbackTexture;
 
+    const bool keepLevelHistory = view.mainView && settingsRevision == cachedSurfaceRevision;
+    UpdateShaderParams(settings, settingsRevision, fieldTextureArray->GetWidth());
+
+    GeometryClipmap::Settings clipmapSettings = settings.clipmap;
+    if (settings.autoClipmapLevels) {
+        clipmapSettings.levelCount = CalculateClipmapLevelCount(settings, view, cascadeFadeEnd, keepLevelHistory ? GetMainViewClipmapLevelCount() : 0);
+    }
+
     GeometryClipmap::View clipmapView;
     clipmapView.origin = view.origin;
     clipmapView.frustum = view.frustum;
@@ -353,9 +429,15 @@ bool GpuOceanSurface::PrepareDraw(RHI::FrameThreadData *frameThreadData, const S
     clipmapView.minHeight = settings.height - settings.maxDisplacement;
     clipmapView.maxHeight = settings.height + settings.maxDisplacement;
     clipmapView.maxHorizontalDisplacement = settings.maxDisplacement;
-    if (!clipmap.BuildBatch(settings.clipmap, clipmapView, preparedDraw.patchBatch)) {
+
+    if (!clipmap.BuildBatch(clipmapSettings, clipmapView, preparedDraw.patchBatch)) {
         return false;
     }
+
+    if (view.mainView) {
+        mainViewClipmapLevelCount.store(clipmapSettings.levelCount, std::memory_order_relaxed);
+    }
+
     if (preparedDraw.patchBatch.instanceCount == 0u) {
         preparedDraw.valid = true;
         return true;
@@ -366,8 +448,6 @@ bool GpuOceanSurface::PrepareDraw(RHI::FrameThreadData *frameThreadData, const S
     if (!preparedDraw.patchInstanceBuffer) {
         return false;
     }
-
-    UpdateShaderParams(settings, settingsRevision, fieldTextureArray->GetWidth());
 
     // 카메라별로 달라지는 값은 업로드 전에 모두 덮어쓴다.
     shaderParams.surfaceOptions = gpuOcean->IsFoamEnabled() ? OceanSurfaceFlag::FoamEnabled : 0u;

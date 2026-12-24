@@ -781,10 +781,26 @@ void SceneOcean::BuildImGuiOcean() {
             oceanSettingsChanged = true;
         }
 
-        int clipmapLevels = static_cast<int>(surfaceSettings.clipmap.levelCount);
-        if (ImGui::SliderInt("Clipmap levels", &clipmapLevels, 1, GeometryClipmap::MaxLevelCount)) {
-            surfaceSettings.clipmap.levelCount = static_cast<uint32_t>(clipmapLevels);
-            oceanSettingsChanged = true;
+        oceanSettingsChanged |= ImGui::Checkbox("Auto clipmap levels", &surfaceSettings.autoClipmapLevels);
+        ImGui::SetItemTooltip("Adjust the outermost ring to cover the horizon and all wave displacements. Disable to use the manual level count.");
+        uint32_t levelCount = surfaceSettings.clipmap.levelCount;
+        if (surfaceSettings.autoClipmapLevels) {
+            oceanSettingsChanged |= ImGui::SliderFloat(App::FitImGuiItemWidth("Horizon pixel error"), &surfaceSettings.horizonPixelError,
+                0.1f, 4.0f, "%.2f px", ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SetItemTooltip("Target gap between the ocean edge and the horizon. Smaller values extend the surface farther.");
+            levelCount = renderSystem->GetGpuOceanSurface().GetMainViewClipmapLevelCount();
+            if (levelCount > 0) {
+                ImGui::Text("Clipmap levels: %u / %u (Auto)", levelCount, GeometryClipmap::MaxLevelCount);
+            } else {
+                ImGui::TextDisabled("Clipmap levels: pending");
+            }
+        } else {
+            int clipmapLevels = static_cast<int>(levelCount);
+            if (ImGui::SliderInt("Clipmap levels", &clipmapLevels, 1, GeometryClipmap::MaxLevelCount, "%d", ImGuiSliderFlags_AlwaysClamp)) {
+                levelCount = static_cast<uint32_t>(clipmapLevels);
+                surfaceSettings.clipmap.levelCount = levelCount;
+                oceanSettingsChanged = true;
+            }
         }
 
         static const char *patchResolutionNames[] = { "16", "32", "64", "128" };
@@ -794,9 +810,11 @@ void SceneOcean::BuildImGuiOcean() {
             oceanSettingsChanged = true;
         }
         oceanSettingsChanged |= ImGui::SliderFloat("Morph width", &surfaceSettings.clipmap.morphWidth, 0.05f, 0.75f, "%.2f");
-        const float finestWidth = 4.0f * surfaceSettings.clipmap.patchCellCount * surfaceSettings.clipmap.baseSpacing;
-        const float surfaceWidth = finestWidth * static_cast<float>(1u << (surfaceSettings.clipmap.levelCount - 1));
-        ImGui::Text("Finest level: %.0f m / Surface: %.0f m", finestWidth, surfaceWidth);
+        if (levelCount > 0) {
+            const float finestWidth = 4.0f * surfaceSettings.clipmap.patchCellCount * surfaceSettings.clipmap.baseSpacing;
+            const float surfaceWidth = finestWidth * static_cast<float>(1u << (levelCount - 1));
+            ImGui::Text("Finest level: %.0f m / Surface: %.0f m", finestWidth, surfaceWidth);
+        }
 
         oceanSettingsChanged |= ImGui::Checkbox("Wireframe", &surfaceSettings.wireframe);
         oceanSettingsChanged |= ImGui::Checkbox("Frustum culling", &surfaceSettings.frustumCulling);

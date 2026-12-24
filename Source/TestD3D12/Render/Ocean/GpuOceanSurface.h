@@ -66,6 +66,8 @@ public:
         GeometryClipmap::Settings   clipmap;
         float                       height = 0.0f;
         float                       maxDisplacement = 32.0f;        ///< CPU patch culling bounds 를 모든 축으로 확장하는 최대 수면 변위 (m)
+        float                       horizonPixelError = 1.0f;       ///< 평면 수평선과 메시 외곽 사이에 허용할 화면 거리 (pixels)
+        bool                        autoClipmapLevels = true;       ///< 끄면 clipmap.levelCount 를 사용한다.
         bool                        frustumCulling = true;
 
         bool                        wireframe = false;
@@ -92,6 +94,7 @@ public:
         const BE1::Frustum *        frustum = nullptr;
         const BE1::OBB *            box = nullptr;
         bool                        infiniteZFar = false;
+        bool                        mainView = false;              ///< 메인 뷰만 이전 레벨 수를 유지하고 ImGui 에 공개한다.
     };
 
     struct DrawStats {
@@ -123,6 +126,7 @@ public:
 
     const SharedPtr<ShaderTemplate> &GetShaderTemplate() const { return shaderTemplate; }
     bool                            IsGridReady() const { return clipmap.IsReady(); }
+    uint32_t                        GetMainViewClipmapLevelCount() const { return mainViewClipmapLevelCount.load(std::memory_order_relaxed); }
 
                                     /// 최대 MaxQueryCount 개의 query 를 GPU 에 기록하고 readback frame 을 반환한다.
     [[nodiscard]]                   /// 반환된 frame 의 fence 값은 command list 제출 시 backend 가 설정한다.
@@ -153,6 +157,8 @@ private:
     uint64_t                        cachedSurfaceRevision = 0;
     uint64_t                        cachedSimulationRevision = 0;
     uint32_t                        cachedFieldResolution = 0;
+    float                           cascadeFadeEnd = 0.0f;
+    std::atomic<uint32_t>           mainViewClipmapLevelCount{0};
 
     SharedPtr<ShaderTemplate>       shaderTemplate;
     SharedPtr<ShaderTemplate>       queryShaderTemplate;
