@@ -87,8 +87,8 @@ struct SkyViewLUTParams {
     uint2 size;
     float2 sizeRcp;
     float2 texelIndexScale;             // 1 / (width - 1), 1 / (height / 2 - 1).
-    uint sampleCount;
-    float sampleCountRcp;
+    uint sampleCountMin;
+    uint sampleCountMax;
 };
 
 // 광원별 SkyView LUT 생성에 필요한 상수.
@@ -96,7 +96,7 @@ struct SkyViewParams {
     AtmosphereCommonParams atmosphere;
     float2 transmittanceLutSizeRcp;     // 투과율 조회에는 LUT 크기의 역수만 필요하다.
     float miePhaseG;
-    float padding;
+    float distanceToSampleCountMaxRcp;  // 적분 구간 길이를 샘플 수로 변환할 때 사용 (1/km).
 
     SkyViewLUTParams skyViewLUT;
 

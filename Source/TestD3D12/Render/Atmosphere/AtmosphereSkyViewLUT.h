@@ -37,9 +37,11 @@ class AtmosphereSkyViewLUT {
 
 public:
     struct LUTSettings {
-        uint32_t                    width;          // >= 2
-        uint32_t                    height;         // 하늘/지표면 영역을 나누므로 4 이상의 짝수여야 한다.
-        uint32_t                    sampleCount;
+        uint32_t                    width;                      // >= 2
+        uint32_t                    height;                     // 하늘/지표면 영역을 나누므로 4 이상의 짝수여야 한다.
+        uint32_t                    sampleCountMin;
+        uint32_t                    sampleCountMax;
+        float                       distanceToSampleCountMax;   // 최대 샘플 수에 도달하는 대기 내 광선 길이 (km).
 
         bool                        IsValid() const;
 
@@ -69,10 +71,10 @@ private:
     bool                            EnsureResources();
 
     LUTSettings                     lutSettings;
-    float                           viewRadius = 0.0f;              // 대기 밖을 포함한 관측 반지름 (r >= R_g, 단위: km).
+    float                           viewRadius = 0.0f;          // 대기 밖을 포함한 관측 반지름 (r >= R_g, 단위: km).
 
     SkyViewParams                   shaderParams = {};
-    RHI::Texture *                  texture = nullptr;              // LUT texture
+    RHI::Texture *                  texture = nullptr;          // LUT texture
 
     uint64_t                        transmittanceGeneration = 0;
     uint64_t                        msGeneration = 0;

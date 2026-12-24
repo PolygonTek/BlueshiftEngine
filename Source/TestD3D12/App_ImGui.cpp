@@ -478,7 +478,7 @@ void App::BuildImGuiSkyAtmosphere() {
     struct Resolution { uint32_t width, height; };
     static constexpr Resolution transmittanceSizes[] = {{256, 64}, {256, 128}, {512, 256}};
     static constexpr Resolution multipleScatteringSizes[] = {{16, 16}, {32, 32}, {64, 64}};
-    static constexpr Resolution skyViewSizes[] = {{192, 108}, {200, 100}, {384, 216}, {768, 432}};
+    static constexpr Resolution skyViewSizes[] = {{192, 108}, {384, 216}, {768, 432}};
     const auto resolution = [](const char *label, const auto &lut, BE1::TRangedCVar<int> &width, BE1::TRangedCVar<int> &height, const auto &sizes) {
         char current[32];
         BE1::Str::snPrintf(current, sizeof(current), "%u x %u", lut.width, lut.height);
@@ -510,6 +510,22 @@ void App::BuildImGuiSkyAtmosphere() {
             ImGui::EndCombo();
         }
     };
+    const auto sampleRange = [](const char *label, const auto &sampling, BE1::TRangedCVar<int> &minCvar, BE1::TRangedCVar<int> &maxCvar) {
+        int minSamples = static_cast<int>(sampling.sampleCountMin);
+        int maxSamples = static_cast<int>(sampling.sampleCountMax);
+        if (ImGui::DragIntRange2(label, &minSamples, &maxSamples, 0.25f, minCvar.GetMinValue(), maxCvar.GetMaxValue(),
+            "Min %d", "Max %d", ImGuiSliderFlags_AlwaysClamp)) {
+            minCvar.Set(minSamples);
+            maxCvar.Set(maxSamples);
+        }
+        ImGui::SetItemTooltip("Longer paths through the atmosphere use more samples. Set both values equal for a fixed sample count.");
+    };
+    const auto maxSamplesAt = [](const char *label, float distance, BE1::TRangedCVar<float> &cvar) {
+        if (ImGui::SliderFloat(FitImGuiItemWidth(label), &distance, cvar.GetMinValue(), cvar.GetMaxValue(),
+            "%.2f km", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic)) {
+            cvar.Set(distance);
+        }
+    };
     resolution("Transmittance resolution", settings.transmittance, r_atmosphereTransmittanceLUTWidth, r_atmosphereTransmittanceLUTHeight, transmittanceSizes);
     samples("Transmittance samples", settings.transmittance.sampleCount, r_atmosphereTransmittanceLUTSampleCount);
     resolution("MS resolution", settings.multipleScattering, r_atmosphereMultipleScatteringLUTWidth, r_atmosphereMultipleScatteringLUTHeight, multipleScatteringSizes);
@@ -517,7 +533,9 @@ void App::BuildImGuiSkyAtmosphere() {
     ImGui::SetItemTooltip("Integration segments along each direction. More samples improve accuracy and increase LUT generation cost.");
     ImGui::TextDisabled("MS directions: %u", AtmosphereMultipleScatteringDirectionCount);
     resolution("SkyView resolution", settings.skyView, r_atmosphereSkyViewLUTWidth, r_atmosphereSkyViewLUTHeight, skyViewSizes);
-    samples("SkyView samples", settings.skyView.sampleCount, r_atmosphereSkyViewLUTSampleCount);
+    sampleRange("SkyView samples", settings.skyView, r_atmosphereSkyViewLUTSampleCountMin, r_atmosphereSkyViewLUTSampleCountMax);
+    maxSamplesAt("SkyView max samples at", settings.skyView.distanceToSampleCountMax, r_atmosphereSkyViewLUTDistanceToSampleCountMax);
+    ImGui::SetItemTooltip("Path length through the atmosphere at which SkyView rays reach the maximum sample count. Longer rays still cover the full path.");
 
     if (ImGui::TreeNode("LUT previews")) {
         const FrameAtmosphereSky *sky = nullptr;
@@ -608,22 +626,8 @@ void App::BuildImGuiSkyAtmosphere() {
 
     ImGui::BeginDisabled(apMode == static_cast<int>(AerialPerspectiveMode::LUT));
     const auto &rayMarching = frameSettings.apRayMarchingSettings;
-    int minSamples = static_cast<int>(rayMarching.sampleCountMin);
-    int maxSamples = static_cast<int>(rayMarching.sampleCountMax);
-    if (ImGui::DragIntRange2("Ray marching samples", &minSamples, &maxSamples, 0.25f,
-        r_atmosphereAerialPerspectiveRayMarchingSampleCountMin.GetMinValue(), r_atmosphereAerialPerspectiveRayMarchingSampleCountMax.GetMaxValue(),
-        "Min %d", "Max %d", ImGuiSliderFlags_AlwaysClamp)) {
-        r_atmosphereAerialPerspectiveRayMarchingSampleCountMin.Set(minSamples);
-        r_atmosphereAerialPerspectiveRayMarchingSampleCountMax.Set(maxSamples);
-    }
-    ImGui::SetItemTooltip("Longer paths through the atmosphere use more samples. Set both values equal for a fixed sample count.");
-
-    float distance = rayMarching.distanceToSampleCountMax;
-    if (ImGui::SliderFloat("Max samples at", &distance,
-        r_atmosphereAerialPerspectiveRayMarchingDistanceToSampleCountMax.GetMinValue(), r_atmosphereAerialPerspectiveRayMarchingDistanceToSampleCountMax.GetMaxValue(),
-        "%.2f km", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_Logarithmic)) {
-        r_atmosphereAerialPerspectiveRayMarchingDistanceToSampleCountMax.Set(distance);
-    }
+    sampleRange("Ray marching samples", rayMarching, r_atmosphereAerialPerspectiveRayMarchingSampleCountMin, r_atmosphereAerialPerspectiveRayMarchingSampleCountMax);
+    maxSamplesAt("Max samples at", rayMarching.distanceToSampleCountMax, r_atmosphereAerialPerspectiveRayMarchingDistanceToSampleCountMax);
     ImGui::SetItemTooltip("Only the path inside the atmosphere after AP Start Distance counts. Longer rays keep using the maximum sample count.");
     ImGui::EndDisabled();
 }

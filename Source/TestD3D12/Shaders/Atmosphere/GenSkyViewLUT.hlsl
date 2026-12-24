@@ -19,7 +19,8 @@ SamplerState linearClamp : register(s0);
 [numthreads(AtmosphereSkyViewBlockSize, AtmosphereSkyViewBlockSize, 1)]
 void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
     const uint2 texelCoord = dispatchThreadId.xy;
-    if (any(texelCoord >= skyViewParams.skyViewLUT.size)) {
+    const SkyViewLUTParams lut = skyViewParams.skyViewLUT;
+    if (any(texelCoord >= lut.size)) {
         return;
     }
 
@@ -61,12 +62,16 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
     nu = clamp(nu, -1.0f, 1.0f);
     const AtmosphereScatteringLight light = MakeAtmosphereScatteringLight(rMuS, nu, skyViewParams.miePhaseG, skyViewParams.msEnabled != 0);
 
+    // 대기 안에서 지표면 또는 대기 상단까지 적분하는 길이에 따라 샘플 수를 정한다.
+    const float t = saturate(D * skyViewParams.distanceToSampleCountMaxRcp);
+    const float sampleCount = ceil(lerp(float(lut.sampleCountMin), float(lut.sampleCountMax), t));
+
     AtmosphereScatteringParams params = (AtmosphereScatteringParams)0;
     params.atmosphere = atmosphere;
     params.transmittanceLutSizeRcp = skyViewParams.transmittanceLutSizeRcp;
     params.msLutSizeRcp = skyViewParams.msLutSizeRcp;
-    params.sampleCount = skyViewParams.skyViewLUT.sampleCount;
-    params.sampleCountRcp = skyViewParams.skyViewLUT.sampleCountRcp;
+    params.sampleCount = uint(sampleCount);
+    params.sampleCountRcp = rcp(sampleCount);
 
     AtmosphereScatteringResult result = IntegrateAtmosphereScattering(transmittanceLUT, multipleScatteringLUT, linearClamp, params, light, r, mu, D);
 

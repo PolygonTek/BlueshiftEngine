@@ -16,11 +16,14 @@
 #include "AtmosphereSkyViewLUT.h"
 
 bool AtmosphereSkyViewLUT::LUTSettings::IsValid() const {
-    return width >= 2 && height >= 4 && (height & 1u) == 0 && width <= 16384 && height <= 16384 && sampleCount > 0;
+    return width >= 2 && height >= 4 && (height & 1u) == 0 && width <= 16384 && height <= 16384 &&
+        sampleCountMin > 0 && sampleCountMax >= sampleCountMin && distanceToSampleCountMax > 0.0f;
 }
 
 bool AtmosphereSkyViewLUT::LUTSettings::operator==(const LUTSettings &rhs) const {
-    return width == rhs.width && height == rhs.height && sampleCount == rhs.sampleCount;
+    return width == rhs.width && height == rhs.height &&
+        sampleCountMin == rhs.sampleCountMin && sampleCountMax == rhs.sampleCountMax &&
+        distanceToSampleCountMax == rhs.distanceToSampleCountMax;
 }
 
 bool AtmosphereSkyViewLUT::SetSettings(const LUTSettings &newSettings) {
@@ -37,8 +40,9 @@ bool AtmosphereSkyViewLUT::SetSettings(const LUTSettings &newSettings) {
     shaderParams.skyViewLUT.size = uint2(newSettings.width, newSettings.height);
     shaderParams.skyViewLUT.sizeRcp = float2(1.0f / newSettings.width, 1.0f / newSettings.height);
     shaderParams.skyViewLUT.texelIndexScale = float2(1.0f / (newSettings.width - 1), 1.0f / (newSettings.height / 2 - 1));
-    shaderParams.skyViewLUT.sampleCount = newSettings.sampleCount;
-    shaderParams.skyViewLUT.sampleCountRcp = 1.0f / newSettings.sampleCount;
+    shaderParams.skyViewLUT.sampleCountMin = newSettings.sampleCountMin;
+    shaderParams.skyViewLUT.sampleCountMax = newSettings.sampleCountMax;
+    shaderParams.distanceToSampleCountMaxRcp = 1.0f / newSettings.distanceToSampleCountMax;
 
     hasSettings = true;
     dirty = true;

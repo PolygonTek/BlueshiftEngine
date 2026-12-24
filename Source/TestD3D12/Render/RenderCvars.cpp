@@ -114,9 +114,11 @@ CVAR_MINMAX(int, r_atmosphereTransmittanceLUTSampleCount, 64, BE1::CVar::Flag::A
 CVAR_MINMAX(int, r_atmosphereMultipleScatteringLUTWidth, 32, BE1::CVar::Flag::Archive, "multiple scattering LUT width in texels", 2, 64);
 CVAR_MINMAX(int, r_atmosphereMultipleScatteringLUTHeight, 32, BE1::CVar::Flag::Archive, "multiple scattering LUT height in texels", 2, 64);
 CVAR_MINMAX(int, r_atmosphereMultipleScatteringLUTSampleCount, 32, BE1::CVar::Flag::Archive, "integration samples per multiple scattering direction (1-512)", 1, 512);
-CVAR_MINMAX(int, r_atmosphereSkyViewLUTWidth, 200, BE1::CVar::Flag::Archive, "sky view LUT width in texels", 2, 768);
-CVAR_MINMAX(int, r_atmosphereSkyViewLUTHeight, 100, BE1::CVar::Flag::Archive, "sky view LUT height in texels (rounded down to an even height)", 4, 432);
-CVAR_MINMAX(int, r_atmosphereSkyViewLUTSampleCount, 64, BE1::CVar::Flag::Archive, "integration samples per sky view ray", 1, 512);
+CVAR_MINMAX(int, r_atmosphereSkyViewLUTWidth, 192, BE1::CVar::Flag::Archive, "sky view LUT width in texels", 2, 768);
+CVAR_MINMAX(int, r_atmosphereSkyViewLUTHeight, 108, BE1::CVar::Flag::Archive, "sky view LUT height in texels (rounded down to an even height)", 4, 432);
+CVAR_MINMAX(int, r_atmosphereSkyViewLUTSampleCountMin, 4, BE1::CVar::Flag::Archive, "minimum samples per sky view ray", 1, 512);
+CVAR_MINMAX(int, r_atmosphereSkyViewLUTSampleCountMax, 64, BE1::CVar::Flag::Archive, "maximum samples per sky view ray (at least the minimum)", 1, 512);
+CVAR_MINMAX(float, r_atmosphereSkyViewLUTDistanceToSampleCountMax, 100.0f, BE1::CVar::Flag::Archive, "atmospheric path length at which sky view rays reach the maximum sample count (km)", 0.01f, 1000.0f);
 CVAR_MINMAX(int, r_atmosphereAerialPerspectiveLUTWidth, 32, BE1::CVar::Flag::Archive, "aerial perspective LUT width in texels", 2, 128);
 CVAR_MINMAX(int, r_atmosphereAerialPerspectiveLUTHeight, 32, BE1::CVar::Flag::Archive, "aerial perspective LUT height in texels", 2, 128);
 CVAR_MINMAX(int, r_atmosphereAerialPerspectiveLUTSliceCount, 16, BE1::CVar::Flag::Archive, "aerial perspective LUT depth intervals (texture depth = slice count + 1)", 1, 64);
@@ -250,9 +252,13 @@ RenderFrameSettings CaptureRenderFrameSettings() {
     settings.atmosphereLUTSettings.multipleScattering.width = static_cast<uint32_t>(r_atmosphereMultipleScatteringLUTWidth.Get());
     settings.atmosphereLUTSettings.multipleScattering.height = static_cast<uint32_t>(r_atmosphereMultipleScatteringLUTHeight.Get());
     settings.atmosphereLUTSettings.multipleScattering.sampleCount = static_cast<uint32_t>(r_atmosphereMultipleScatteringLUTSampleCount.Get());
+
     settings.atmosphereLUTSettings.skyView.width = static_cast<uint32_t>(r_atmosphereSkyViewLUTWidth.Get());
     settings.atmosphereLUTSettings.skyView.height = static_cast<uint32_t>(r_atmosphereSkyViewLUTHeight.Get()) & ~1u; // 짝수여야 한다.
-    settings.atmosphereLUTSettings.skyView.sampleCount = static_cast<uint32_t>(r_atmosphereSkyViewLUTSampleCount.Get());
+    settings.atmosphereLUTSettings.skyView.sampleCountMin = static_cast<uint32_t>(r_atmosphereSkyViewLUTSampleCountMin.Get());
+    settings.atmosphereLUTSettings.skyView.sampleCountMax = BE1::Max(settings.atmosphereLUTSettings.skyView.sampleCountMin, static_cast<uint32_t>(r_atmosphereSkyViewLUTSampleCountMax.Get()));
+    settings.atmosphereLUTSettings.skyView.distanceToSampleCountMax = r_atmosphereSkyViewLUTDistanceToSampleCountMax.Get();
+
     settings.atmosphereLUTSettings.aerialPerspective.width = static_cast<uint32_t>(r_atmosphereAerialPerspectiveLUTWidth.Get());
     settings.atmosphereLUTSettings.aerialPerspective.height = static_cast<uint32_t>(r_atmosphereAerialPerspectiveLUTHeight.Get());
     settings.atmosphereLUTSettings.aerialPerspective.sliceCount = static_cast<uint32_t>(r_atmosphereAerialPerspectiveLUTSliceCount.Get());
