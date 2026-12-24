@@ -489,13 +489,13 @@ struct FrameCamera {
 
     BE1::Color3                     skyboxRadianceScale = BE1::Color3::white;
 
-    BE1::Mat3                       envLightAxis = BE1::Mat3::identity;
-    BE1::Color3                     envLightColor = BE1::Color3::white;
-    float                           envLightIntensity = 0.0f;
-    RHI::Texture *                  envLightDiffuseIrradianceCubeMap = nullptr;
-    RHI::Texture *                  envLightSpecularPrefilteredCubeMap = nullptr;
-    uint32_t                        envLightSpecularPrefilteredCubeMapMipCount = 0;
-    SharedPtr<RHI::Buffer>          envLightRadianceSHCoefficients; // GPU fence 대기 후 FrameCamera 가 소멸될 때까지 베이크 결과를 유지한다.
+    BE1::Mat3                       skyLightAxis = BE1::Mat3::identity;
+    BE1::Color3                     skyLightColor = BE1::Color3::white;
+    float                           skyLightIntensity = 0.0f;
+    RHI::Texture *                  skyLightDiffuseIrradianceCubeMap = nullptr;
+    RHI::Texture *                  skyLightSpecularPrefilteredCubeMap = nullptr;
+    uint32_t                        skyLightSpecularPrefilteredCubeMapMipCount = 0;
+    SharedPtr<RHI::Buffer>          skyLightRadianceSHCoefficients; // GPU fence 대기 후 FrameCamera 가 소멸될 때까지 베이크 결과를 유지한다.
 
     uint32_t                        numFrameDirectionalLights = 0;
     const FrameLight *              frameDirectionalLights[ShaderMaxDirectionalLightsPerView]; // Sun, Moon, then ordinary lights in descending lux.

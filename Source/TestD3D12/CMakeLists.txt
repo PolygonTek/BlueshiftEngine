@@ -284,8 +284,8 @@ set(SRC_FILES
     Render/Backend/RenderBackend_DebugDraw.cpp
     Render/Backend/RenderBackend_DrawGenericSurf.cpp
     Render/Backend/RenderBackend_DrawSkySurf.cpp
-    Render/Frontend/EnvironmentLight.h
-    Render/Frontend/EnvironmentLight.cpp
+    Render/Frontend/SkyLight.h
+    Render/Frontend/SkyLight.cpp
     Render/Frontend/HeightFog.h
     Render/Frontend/HeightFog.cpp
     Render/Frontend/SkyAtmosphere.h

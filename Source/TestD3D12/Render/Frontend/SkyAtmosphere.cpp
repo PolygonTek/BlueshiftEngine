@@ -40,7 +40,7 @@ bool SkyAtmosphere::Desc::operator==(const Desc &rhs) const {
 }
 
 bool SkyAtmosphere::Desc::HasSameScatteringSettings(const Desc &rhs) const {
-    // 하늘과 환경광에 영향을 주지 않는 직사광 보정과 표면의 AP 설정은 제외한다.
+    // 하늘과 Sky Light 에 영향을 주지 않는 직사광 보정과 표면의 AP 설정은 제외한다.
     return enabled == rhs.enabled && atmosphere == rhs.atmosphere && sunMSEnabled == rhs.sunMSEnabled && planetCenter == rhs.planetCenter;
 }
 

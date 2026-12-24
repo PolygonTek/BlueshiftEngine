@@ -47,7 +47,7 @@ public:
         DisableAsyncPSOBuild        = BIT(5),   ///< PSO 의 비동기 빌드를 비활성화하고 동기적으로 준비한다.
         FlipOutputTextureY          = BIT(6),   ///< output texture 에 최종 렌더링할 때 Y축을 뒤집는다.
         StaticOnly                  = BIT(7),   ///< Static render object 만 렌더링한다.
-        SkipSkyboxLighting          = BIT(8),   ///< 환경광 베이크를 위해 sky 표시용 색, 밝기와 회전을 제외한 원본 radiance 를 렌더링한다.
+        SkipSkyboxLighting          = BIT(8),   ///< Sky Light 베이크를 위해 sky 표시용 색, 밝기와 회전을 제외한 원본 radiance 를 렌더링한다.
         DisableVolumetricFog        = BIT(9),   ///< Froxel 을 이용한 Volumetric fog 렌더링을 비활성화한다.
         DisableHeightFog            = BIT(10),  ///< 해석적 적분과 froxel 주입에서 Height fog 매질을 제외한다.
         SkipAtmosphereLightDisks    = BIT(11)   ///< 대기 산란광은 유지하고 태양과 달 원반 렌더링을 생략한다.

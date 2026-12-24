@@ -20,7 +20,7 @@
 #include "Render/Animation/Skeleton.h"
 #include "Render/Animation/SkeletonManager.h"
 #include "Render/Animation/SkinningPose.h"
-#include "Render/Frontend/EnvironmentLight.h"
+#include "Render/Frontend/SkyLight.h"
 #include "Render/Frontend/HeightFog.h"
 #include "Render/Frontend/RenderWorld.h"
 #include "Render/Material/MaterialManager.h"
@@ -37,10 +37,10 @@ void SceneSkinnedMesh::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physics
     this->physicsWorld = physicsWorld;
 
     //renderWorld->SetSkyboxMaterial(materialManager.defaultSkyboxMaterial);
-    EnvironmentLight::Desc envLightDesc;
+    SkyLight::Desc skyLightDesc;
     renderWorld->SetSkyboxMaterial(materialManager.GetMaterial("Source/TestD3D12/Materials/skybox.material"));
-    renderWorld->SetSkyboxLighting(envLightDesc.linearColor, envLightDesc.intensity);
-    renderWorld->SetSkyboxRotation(envLightDesc.axis);
+    renderWorld->SetSkyboxLighting(skyLightDesc.linearColor, skyLightDesc.intensity);
+    renderWorld->SetSkyboxRotation(skyLightDesc.axis);
 
     app.SetCameraPitchYaw(30.0f, 0.0f);
     app.SetCameraDistance(104.0f);
@@ -119,9 +119,9 @@ void SceneSkinnedMesh::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physics
         return;
     }
 
-    envLightAdded = renderWorld->AddEnvironmentLight(envLightDesc);
-    if (envLightAdded) {
-        renderWorld->RequestEnvironmentLightCubemapRegeneration();
+    skyLightAdded = renderWorld->AddSkyLight(skyLightDesc);
+    if (skyLightAdded) {
+        renderWorld->RequestSkyLightCubemapRegeneration();
     }
 
     HeightFog::Desc fogDesc;
@@ -138,7 +138,7 @@ void SceneSkinnedMesh::Shutdown() {
         renderWorld->ClearScene();
     }
     directionalLight.renderLightHandle = -1;
-    envLightAdded = false;
+    skyLightAdded = false;
     gameObjects.Clear();
     characterMaterial.reset();
     groundMeshInstance.reset();
@@ -797,14 +797,14 @@ void SceneSkinnedMesh::BuildImGui() {
         ImGui::EndDisabled();
     }
 
-    const EnvironmentLight *envLight = renderWorld ? renderWorld->GetEnvironmentLight() : nullptr;
-    if (envLight && ImGui::CollapsingHeader("Environment Light")) {
-        const EnvironmentLight::Desc &currentDesc = envLight->GetDesc();
+    const SkyLight *skyLight = renderWorld ? renderWorld->GetSkyLight() : nullptr;
+    if (skyLight && ImGui::CollapsingHeader("Sky Light")) {
+        const SkyLight::Desc &currentDesc = skyLight->GetDesc();
         bool enabled = currentDesc.enabled;
         float intensity = currentDesc.intensity;
         BE1::Color3 linearColor = currentDesc.linearColor;
 
-        ImGui::PushID("EnvironmentLight");
+        ImGui::PushID("SkyLight");
 
         const bool enabledChanged = ImGui::Checkbox("Enabled", &enabled);
         ImGui::BeginDisabled(!enabled);
@@ -813,21 +813,21 @@ void SceneSkinnedMesh::BuildImGui() {
 
         lightingChanged |= ImGui::ColorEdit3("Color", linearColor.Ptr(), ImGuiColorEditFlags_Float);
 
-        const bool rotationChanged = ImGui::SliderFloat("Rotation", &envLightRotation, 0.0f, 360.0f, "%.1f deg", ImGuiSliderFlags_AlwaysClamp);
+        const bool rotationChanged = ImGui::SliderFloat("Rotation", &skyLightRotation, 0.0f, 360.0f, "%.1f deg", ImGuiSliderFlags_AlwaysClamp);
 
         ImGui::EndDisabled();
         ImGui::PopID();
 
         if (enabledChanged || lightingChanged || rotationChanged) {
-            EnvironmentLight::Desc desc = currentDesc;
+            SkyLight::Desc desc = currentDesc;
             desc.enabled = enabled;
             desc.intensity = intensity;
             desc.linearColor = linearColor;
             if (rotationChanged) {
-                desc.axis = BE1::Mat3::FromRotationZ(DEG2RAD(envLightRotation));
+                desc.axis = BE1::Mat3::FromRotationZ(DEG2RAD(skyLightRotation));
                 renderWorld->SetSkyboxRotation(desc.axis);
             }
-            renderWorld->UpdateEnvironmentLight(desc);
+            renderWorld->UpdateSkyLight(desc);
             if (lightingChanged) {
                 renderWorld->SetSkyboxLighting(desc.linearColor, desc.intensity);
             }

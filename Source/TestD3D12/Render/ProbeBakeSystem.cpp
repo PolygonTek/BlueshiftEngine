@@ -24,36 +24,36 @@
 #include "Image/Image.h"
 
 void ProbeBakeSystem::Init() {
-    envLightRequests.Clear();
-    activeEnvironmentLightRequest = {};
+    skyLightRequests.Clear();
+    activeSkyLightRequest = {};
     activeBakeJob.reset();
 }
 
 void ProbeBakeSystem::Shutdown() {
     SAFE_DELETE(skyCaptureCamera);
-    envLightRequests.Clear();
-    activeEnvironmentLightRequest = {};
+    skyLightRequests.Clear();
+    activeSkyLightRequest = {};
     activeBakeJob.reset();
 }
 
-void ProbeBakeSystem::ScheduleEnvironmentLightProbeBake(RenderWorld *renderWorld, BakeMode bakeMode) {
+void ProbeBakeSystem::ScheduleSkyLightProbeBake(RenderWorld *renderWorld, BakeMode bakeMode) {
     assert(BE1::Engine::IsInMainThread());
 
     // 동일한 입력은 중복 예약하지 않되, TimeSliced 진행 중에 들어온 Full 요청은 유지한다.
-    if (activeBakeJob && activeEnvironmentLightRequest.renderWorld == renderWorld &&
-        (bakeMode == BakeMode::TimeSliced || activeEnvironmentLightRequest.bakeMode == BakeMode::Full)) {
+    if (activeBakeJob && activeSkyLightRequest.renderWorld == renderWorld &&
+        (bakeMode == BakeMode::TimeSliced || activeSkyLightRequest.bakeMode == BakeMode::Full)) {
         if (bakeStage == BakeStage::PendingCapture) {
             return;
         }
 
-        const EnvironmentLight *envLight = renderWorld ? renderWorld->GetEnvironmentLight() : nullptr;
-        if (envLight && activeEnvironmentLightRequest.bakeInputRevision == envLight->GetBakeInputRevision()) {
+        const SkyLight *skyLight = renderWorld ? renderWorld->GetSkyLight() : nullptr;
+        if (skyLight && activeSkyLightRequest.bakeInputRevision == skyLight->GetBakeInputRevision()) {
             return;
         }
     }
 
     // 같은 renderWorld 의 대기 요청은 하나로 합치고 Full 을 우선한다.
-    for (EnvironmentLightBakeRequest &request : envLightRequests) {
+    for (SkyLightBakeRequest &request : skyLightRequests) {
         if (request.renderWorld == renderWorld) {
             if (bakeMode == BakeMode::Full) {
                 request.bakeMode = BakeMode::Full;
@@ -62,25 +62,25 @@ void ProbeBakeSystem::ScheduleEnvironmentLightProbeBake(RenderWorld *renderWorld
         }
     }
 
-    EnvironmentLightBakeRequest request;
+    SkyLightBakeRequest request;
     request.renderWorld = renderWorld;
     request.bakeMode = bakeMode;
-    envLightRequests.Append(request);
+    skyLightRequests.Append(request);
 }
 
-void ProbeBakeSystem::CancelEnvironmentLightProbeBake(RenderWorld *renderWorld) {
+void ProbeBakeSystem::CancelSkyLightProbeBake(RenderWorld *renderWorld) {
     assert(BE1::Engine::IsInMainThread());
 
-    for (int32_t index = envLightRequests.Count() - 1; index >= 0; --index) {
-        if (envLightRequests[index].renderWorld == renderWorld) {
-            envLightRequests.RemoveIndex(index);
+    for (int32_t index = skyLightRequests.Count() - 1; index >= 0; --index) {
+        if (skyLightRequests[index].renderWorld == renderWorld) {
+            skyLightRequests.RemoveIndex(index);
         }
     }
 
-    if (activeBakeJob && activeEnvironmentLightRequest.renderWorld == renderWorld) {
+    if (activeBakeJob && activeSkyLightRequest.renderWorld == renderWorld) {
         activeBakeJob->Cancel();
         activeBakeJob.reset();
-        activeEnvironmentLightRequest = {};
+        activeSkyLightRequest = {};
     }
 }
 
@@ -119,20 +119,20 @@ void ProbeBakeSystem::Prepare(RenderContext *renderContext, RenderWorld *mainWor
         return;
     }
 
-    EnvironmentLightBakeRequest request;
+    SkyLightBakeRequest request;
     int32_t requestIndex = -1;
     bool colorClear = false;
 
-    for (int32_t index = 0; index < envLightRequests.Count(); ) {
-        const EnvironmentLightBakeRequest &candidate = envLightRequests[index];
-        const EnvironmentLight *envLight = candidate.renderWorld ? candidate.renderWorld->GetEnvironmentLight() : nullptr;
+    for (int32_t index = 0; index < skyLightRequests.Count(); ) {
+        const SkyLightBakeRequest &candidate = skyLightRequests[index];
+        const SkyLight *skyLight = candidate.renderWorld ? candidate.renderWorld->GetSkyLight() : nullptr;
 
-        if (!envLight) {
-            envLightRequests.RemoveIndex(index);
+        if (!skyLight) {
+            skyLightRequests.RemoveIndex(index);
             continue;
         }
 
-        const SharedPtr<Texture> &radianceCubeMap = envLight->GetDesc().radianceCubeMap;
+        const SharedPtr<Texture> &radianceCubeMap = skyLight->GetDesc().radianceCubeMap;
         if (radianceCubeMap) {
             const RHI::Texture *rhiTexture = radianceCubeMap->GetRHITexture();
             const bool preparationPending = radianceCubeMap->GetState() == Texture::State::Loading || (rhiTexture && rhiTexture->GetStatus() == RHI::GPUResourceStatus::Pending);
@@ -161,17 +161,17 @@ void ProbeBakeSystem::Prepare(RenderContext *renderContext, RenderWorld *mainWor
         return;
     }
 
-    const EnvironmentLight *envLight = request.renderWorld->GetEnvironmentLight();
-    SharedPtr<Texture> radianceCubeMap = envLight->GetDesc().radianceCubeMap;
+    const SkyLight *skyLight = request.renderWorld->GetSkyLight();
+    SharedPtr<Texture> radianceCubeMap = skyLight->GetDesc().radianceCubeMap;
     const bool needsCapture = !radianceCubeMap;
     const bool fullBake = request.bakeMode == BakeMode::Full;
     const bool captureInMainFrame = needsCapture && !fullBake && request.renderWorld == mainWorld;
     if (needsCapture) {
         static constexpr int32_t radianceCubemapSize = 256;
         if (!CreateRadianceCubemap(radianceCubemapSize, true, radianceCubeMap)) {
-            envLightRequests.RemoveIndex(requestIndex);
-            ApplyEnvironmentLightBakeResult(request, nullptr);
-            BE_WARNLOG("ProbeBakeSystem::Prepare: failed to create environment light radiance cubemap\n");
+            skyLightRequests.RemoveIndex(requestIndex);
+            ApplySkyLightBakeResult(request, nullptr);
+            BE_WARNLOG("ProbeBakeSystem::Prepare: failed to create sky light radiance cubemap\n");
             return;
         }
     }
@@ -180,21 +180,21 @@ void ProbeBakeSystem::Prepare(RenderContext *renderContext, RenderWorld *mainWor
     // main world 의 time sliced bake 는 BeginFrame 에서 최신 설정으로 캡처한다.
     if (needsCapture && !captureInMainFrame) {
         RenderCamera camera;
-        if (!RenderCapture::CaptureSkyCubemap(request.renderWorld, camera, envLight->GetDesc().bakeSettings, colorClear, radianceCubeMap, renderContext)) {
-            envLightRequests.RemoveIndex(requestIndex);
-            ApplyEnvironmentLightBakeResult(request, nullptr);
-            BE_WARNLOG("ProbeBakeSystem::Prepare: environment light radiance capture failed\n");
+        if (!RenderCapture::CaptureSkyCubemap(request.renderWorld, camera, skyLight->GetDesc().bakeSettings, colorClear, radianceCubeMap, renderContext)) {
+            skyLightRequests.RemoveIndex(requestIndex);
+            ApplySkyLightBakeResult(request, nullptr);
+            BE_WARNLOG("ProbeBakeSystem::Prepare: sky light radiance capture failed\n");
             return;
         }
     }
 
-    request.bakeInputRevision = envLight->GetBakeInputRevision();
-    envLightRequests.RemoveIndex(requestIndex);
+    request.bakeInputRevision = skyLight->GetBakeInputRevision();
+    skyLightRequests.RemoveIndex(requestIndex);
 
     ProbeBakeJob::Desc bakeJobDesc;
     bakeJobDesc.radianceCubeMap = std::move(radianceCubeMap);
     bakeJobDesc.outputFlags = ProbeBakeJob::OutputFlag::All;
-    activeEnvironmentLightRequest = request;
+    activeSkyLightRequest = request;
     activeBakeJob = MakeShared<ProbeBakeJob>(std::move(bakeJobDesc));
 
     if (fullBake) {
@@ -212,7 +212,7 @@ void ProbeBakeSystem::Prepare(RenderContext *renderContext, RenderWorld *mainWor
 void ProbeBakeSystem::CapturePendingSky(RenderWorld *renderWorld) {
     assert(BE1::Engine::IsInMainThread());
 
-    if (bakeStage != BakeStage::PendingCapture || activeEnvironmentLightRequest.renderWorld != renderWorld) {
+    if (bakeStage != BakeStage::PendingCapture || activeSkyLightRequest.renderWorld != renderWorld) {
         return;
     }
 
@@ -221,10 +221,10 @@ void ProbeBakeSystem::CapturePendingSky(RenderWorld *renderWorld) {
         skyCaptureCamera = new RenderCamera;
     }
 
-    const EnvironmentLight *envLight = renderWorld->GetEnvironmentLight();
-    activeEnvironmentLightRequest.bakeInputRevision = envLight->GetBakeInputRevision();
+    const SkyLight *skyLight = renderWorld->GetSkyLight();
+    activeSkyLightRequest.bakeInputRevision = skyLight->GetBakeInputRevision();
     const bool colorClear = renderWorld->GetSkyState() == RenderWorld::SkyState::None;
-    if (!RenderCapture::CaptureSkyCubemap(renderWorld, *skyCaptureCamera, envLight->GetDesc().bakeSettings, colorClear, activeBakeJob->GetRadianceCubeMap())) {
+    if (!RenderCapture::CaptureSkyCubemap(renderWorld, *skyCaptureCamera, skyLight->GetDesc().bakeSettings, colorClear, activeBakeJob->GetRadianceCubeMap())) {
         CompleteBake(*activeBakeJob, false);
         return;
     }
@@ -246,24 +246,24 @@ void ProbeBakeSystem::CompleteBake(const ProbeBakeJob &job, bool succeeded) {
         return;
     }
 
-    ApplyEnvironmentLightBakeResult(activeEnvironmentLightRequest, succeeded ? &job : nullptr);
-    activeEnvironmentLightRequest = {};
+    ApplySkyLightBakeResult(activeSkyLightRequest, succeeded ? &job : nullptr);
+    activeSkyLightRequest = {};
     activeBakeJob.reset();
 
     if (!succeeded) {
-        BE_WARNLOG("ProbeBakeSystem::CompleteBake: environment light cubemap regeneration failed\n");
+        BE_WARNLOG("ProbeBakeSystem::CompleteBake: sky light cubemap regeneration failed\n");
     }
 }
 
-void ProbeBakeSystem::ApplyEnvironmentLightBakeResult(const EnvironmentLightBakeRequest &request, const ProbeBakeJob *result) {
+void ProbeBakeSystem::ApplySkyLightBakeResult(const SkyLightBakeRequest &request, const ProbeBakeJob *result) {
     RenderWorld *renderWorld = request.renderWorld;
-    if (!renderWorld || !renderWorld->hasEnvironmentLight) {
+    if (!renderWorld || !renderWorld->hasSkyLight) {
         return;
     }
 
     if (result) {
-        renderWorld->envLight.ApplyBakeResult(request.bakeInputRevision, true, result->GetDiffuseIrradianceCubeMap(), result->GetSpecularPrefilteredCubeMap(), result->GetRadianceSHCoefficients());
+        renderWorld->skyLight.ApplyBakeResult(request.bakeInputRevision, true, result->GetDiffuseIrradianceCubeMap(), result->GetSpecularPrefilteredCubeMap(), result->GetRadianceSHCoefficients());
     } else {
-        renderWorld->envLight.ApplyBakeResult(request.bakeInputRevision, false, nullptr, nullptr, nullptr);
+        renderWorld->skyLight.ApplyBakeResult(request.bakeInputRevision, false, nullptr, nullptr, nullptr);
     }
 }

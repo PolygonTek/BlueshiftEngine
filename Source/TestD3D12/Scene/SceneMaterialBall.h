@@ -45,9 +45,9 @@ private:
     float                       directionalLightAzimuth = 145.0f;
     float                       directionalLightElevation = 55.0f;
     bool                        directionalLightEnabled = false;
-    bool                        envLightAdded = false;
+    bool                        skyLightAdded = false;
 
 #ifdef ENABLE_IMGUI
-    float                       envLightRotation = 0.0f;
+    float                       skyLightRotation = 0.0f;
 #endif
 };

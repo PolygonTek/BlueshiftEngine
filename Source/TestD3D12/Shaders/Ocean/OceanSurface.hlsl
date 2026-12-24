@@ -17,18 +17,18 @@ struct OceanMainPSOutput {
 };
 
 #ifdef INDIRECT_LIGHTING
-// 환경광 specular cubemap 을 거칠기에 맞는 mip 에서 샘플링하여 수면 반사광을 계산한다.
+// Sky Light specular cubemap 을 거칠기에 맞는 mip 에서 샘플링하여 수면 반사광을 계산한다.
 float3 SampleOceanReflection(float3 reflectionDir, float roughness) {
-    if (cameraConstants.envLightSpecularCubeMapIndex != 0u && cameraConstants.envLightSpecularMipCount > 0u) {
+    if (cameraConstants.skyLightSpecularCubeMapIndex != 0u && cameraConstants.skyLightSpecularMipCount > 0u) {
         // 카메라가 평균 수면 위에 있으면 지면을 향하는 반사 방향을 수평선 위로 대칭 이동한다.
         if (cameraConstants.cameraOrigin.z > oceanSurfaceParams.surfaceHeight) {
             reflectionDir.z = abs(reflectionDir.z);
         }
 
-        const TextureCube<float4> specularCubeMap = GetTextureCube(cameraConstants.envLightSpecularCubeMapIndex);
-        const float3 cubeMapDirection = mul(cameraConstants.envLightAxis, float4(reflectionDir, 0.0f));
-        const float mipLevel = roughness * float(cameraConstants.envLightSpecularMipCount - 1u);
-        return specularCubeMap.SampleLevel(linearClampSampler, cubeMapDirection, mipLevel).rgb * cameraConstants.envLightColor * cameraConstants.envLightIntensity;
+        const TextureCube<float4> specularCubeMap = GetTextureCube(cameraConstants.skyLightSpecularCubeMapIndex);
+        const float3 cubeMapDirection = mul(cameraConstants.skyLightAxis, float4(reflectionDir, 0.0f));
+        const float mipLevel = roughness * float(cameraConstants.skyLightSpecularMipCount - 1u);
+        return specularCubeMap.SampleLevel(linearClampSampler, cubeMapDirection, mipLevel).rgb * cameraConstants.skyLightColor * cameraConstants.skyLightIntensity;
     }
 
     const float skyGradient = saturate(reflectionDir.z * 0.5f + 0.5f);
@@ -37,10 +37,10 @@ float3 SampleOceanReflection(float3 reflectionDir, float roughness) {
 
 // Diffuse irradiance cubemap 에는 Lambert BRDF 의 1 / PI 가 이미 포함되어 있다.
 float3 SampleOceanDiffuseLighting(float3 normal) {
-    if (cameraConstants.envLightDiffuseIrradianceCubeMapIndex != 0u) {
-        const TextureCube<float4> diffuseIrradianceCubeMap = GetTextureCube(cameraConstants.envLightDiffuseIrradianceCubeMapIndex);
-        const float3 cubeMapDirection = mul(cameraConstants.envLightAxis, float4(normal, 0.0f));
-        return diffuseIrradianceCubeMap.SampleLevel(linearClampSampler, cubeMapDirection, 0.0f).rgb * cameraConstants.envLightColor * cameraConstants.envLightIntensity;
+    if (cameraConstants.skyLightDiffuseIrradianceCubeMapIndex != 0u) {
+        const TextureCube<float4> diffuseIrradianceCubeMap = GetTextureCube(cameraConstants.skyLightDiffuseIrradianceCubeMapIndex);
+        const float3 cubeMapDirection = mul(cameraConstants.skyLightAxis, float4(normal, 0.0f));
+        return diffuseIrradianceCubeMap.SampleLevel(linearClampSampler, cubeMapDirection, 0.0f).rgb * cameraConstants.skyLightColor * cameraConstants.skyLightIntensity;
     }
 
     return 0.0f;
@@ -248,7 +248,7 @@ OceanMainPSOutput PSMain(PSInput input, bool isFrontFace : SV_IsFrontFace) {
         foam *= lerp(1.0f, foamDetail, oceanSurfaceParams.foamDetailStrength);
     }
 
-    // 거품은 수면 normal 을 따르는 diffuse 재질로 조명한다. 거품이 없으면 환경광 샘플링을 생략한다.
+    // 거품은 수면 normal 을 따르는 diffuse 재질로 조명한다. 거품이 없으면 Sky Light 샘플링을 생략한다.
     [branch]
     if (foam > 0.0f) {
         float3 foamLighting = foamDirectLighting;

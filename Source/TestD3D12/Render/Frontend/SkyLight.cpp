@@ -13,9 +13,9 @@
 // limitations under the License.
 
 #include "Precompiled.h"
-#include "EnvironmentLight.h"
+#include "SkyLight.h"
 
-void EnvironmentLight::Reset() {
+void SkyLight::Reset() {
     desc = Desc();
     diffuseIrradianceCubeMap.reset();
     specularPrefilteredCubeMap.reset();
@@ -24,7 +24,7 @@ void EnvironmentLight::Reset() {
     MarkRegenerationNeeded();
 }
 
-bool EnvironmentLight::Update(const Desc &src) {
+bool SkyLight::Update(const Desc &src) {
     assert(src.linearColor.r >= 0.0f && src.linearColor.r <= 1.0f);
     assert(src.linearColor.g >= 0.0f && src.linearColor.g <= 1.0f);
     assert(src.linearColor.b >= 0.0f && src.linearColor.b <= 1.0f);
@@ -39,7 +39,7 @@ bool EnvironmentLight::Update(const Desc &src) {
     return bakeInputsChanged;
 }
 
-void EnvironmentLight::SetBakedCubeMaps(const SharedPtr<Texture> &diffuseIrradianceCubeMap, const SharedPtr<Texture> &specularPrefilteredCubeMap, const SharedPtr<RHI::Buffer> &radianceSHCoefficients) {
+void SkyLight::SetBakedCubeMaps(const SharedPtr<Texture> &diffuseIrradianceCubeMap, const SharedPtr<Texture> &specularPrefilteredCubeMap, const SharedPtr<RHI::Buffer> &radianceSHCoefficients) {
     this->diffuseIrradianceCubeMap = diffuseIrradianceCubeMap;
     this->specularPrefilteredCubeMap = specularPrefilteredCubeMap;
     this->radianceSHCoefficients = radianceSHCoefficients;
@@ -47,7 +47,7 @@ void EnvironmentLight::SetBakedCubeMaps(const SharedPtr<Texture> &diffuseIrradia
     needsRegeneration = !diffuseIrradianceCubeMap || !specularPrefilteredCubeMap;
 }
 
-void EnvironmentLight::ApplyBakeResult(uint64_t bakedInputRevision, bool succeeded, const SharedPtr<Texture> &diffuseIrradianceCubeMap, const SharedPtr<Texture> &specularPrefilteredCubeMap, const SharedPtr<RHI::Buffer> &radianceSHCoefficients) {
+void SkyLight::ApplyBakeResult(uint64_t bakedInputRevision, bool succeeded, const SharedPtr<Texture> &diffuseIrradianceCubeMap, const SharedPtr<Texture> &specularPrefilteredCubeMap, const SharedPtr<RHI::Buffer> &radianceSHCoefficients) {
     // 베이크 결과가 모두 준비된 경우에만 함께 교체한다.
     if (succeeded && diffuseIrradianceCubeMap && specularPrefilteredCubeMap && radianceSHCoefficients) {
         SetBakedCubeMaps(diffuseIrradianceCubeMap, specularPrefilteredCubeMap, radianceSHCoefficients);

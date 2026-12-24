@@ -778,13 +778,13 @@ void App::BuildImGuiTextureViewer() {
         AddImGuiTextureViewerEntry(entries, MaxTextureViewerEntries, entryCount, "Color", colorTexture);
         AddImGuiTextureViewerEntry(entries, MaxTextureViewerEntries, entryCount, "Depth", depthTexture);
 
-        if (const EnvironmentLight *envLight = renderWorld ? renderWorld->GetEnvironmentLight() : nullptr) {
-            // 환경광이 꺼져 있어도 ImGui 렌더링이 끝날 때까지 마지막 베이크 결과를 유지한다.
+        if (const SkyLight *skyLight = renderWorld ? renderWorld->GetSkyLight() : nullptr) {
+            // Sky Light 가 꺼져 있어도 ImGui 렌더링이 끝날 때까지 마지막 베이크 결과를 유지한다.
             RenderFrame *frame = mainRenderContext->GetCurrentFrontendFrame();
-            Texture *diffuse = frame->RetainTexture(envLight->GetDiffuseIrradianceCubeMap());
-            Texture *specular = frame->RetainTexture(envLight->GetSpecularPrefilteredCubeMap());
-            AddImGuiTextureViewerEntry(entries, MaxTextureViewerEntries, entryCount, "Environment Diffuse Irradiance", diffuse ? diffuse->GetReadyRHITexture() : nullptr);
-            AddImGuiTextureViewerEntry(entries, MaxTextureViewerEntries, entryCount, "Environment Specular Prefiltered", specular ? specular->GetReadyRHITexture() : nullptr);
+            Texture *diffuse = frame->RetainTexture(skyLight->GetDiffuseIrradianceCubeMap());
+            Texture *specular = frame->RetainTexture(skyLight->GetSpecularPrefilteredCubeMap());
+            AddImGuiTextureViewerEntry(entries, MaxTextureViewerEntries, entryCount, "Sky Light - Diffuse", diffuse ? diffuse->GetReadyRHITexture() : nullptr);
+            AddImGuiTextureViewerEntry(entries, MaxTextureViewerEntries, entryCount, "Sky Light - Specular", specular ? specular->GetReadyRHITexture() : nullptr);
         }
 
         AddImGuiTextureViewerEntry(entries, MaxTextureViewerEntries, entryCount, "SSR Hi-Z", renderCamera->GetSSRHiZResources().GetTexture());
@@ -1123,7 +1123,7 @@ void App::BuildImGuiOverlay() {
                 if (ImGui::Checkbox("Indirect Lighting", &indirectLighting)) {
                     r_indirectLighting.Set(indirectLighting);
                 }
-                ImGui::SetItemTooltip("Enable environment lighting on surfaces and fog, and screen-space reflections on surfaces.");
+                ImGui::SetItemTooltip("Enable Sky Light for surfaces and fog, and screen-space reflections on surfaces.");
 
                 bool specularEnergyCompensation = r_specularEnergyCompensation2.Get();
                 if (ImGui::Checkbox("Specular energy compensation", &specularEnergyCompensation)) {

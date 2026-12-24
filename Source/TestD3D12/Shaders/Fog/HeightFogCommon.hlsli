@@ -3,7 +3,7 @@
 
 #include "../ShaderInterop.h"
 #include "FogMedium.hlsli"
-#include "FogEnvironment.hlsli"
+#include "FogSkyLight.hlsli"
 
 // 기준 높이에서 1 인 상대 밀도는 월드 공간 높이에 따라 지수적으로 변한다.
 float HeightFogSampleDensity(float height, HeightFogParams hfogParams) {
@@ -82,9 +82,9 @@ float4 HeightFogIntegrate(HeightFogRay ray, float startDepth, float endDepth, Ca
         incidentRadiance += directionalInscattering; // 각 광원 방향의 위상 함수를 적용한 합.
 
         [branch]
-        if (camera.envLightRadianceSHBufferIndex != 0 && camera.envLightIntensity > 0.0f && any(camera.envLightColor > 0.0f)) {
-            const FogEnvironmentSHBands environmentSHBands = FogSampleEnvironmentSHBands(-ray.direction, camera);
-            incidentRadiance += FogEvaluateEnvironmentScatteringRadiance(environmentSHBands, camera.fogAnisotropy);
+        if (camera.skyLightRadianceSHBufferIndex != 0 && camera.skyLightIntensity > 0.0f && any(camera.skyLightColor > 0.0f)) {
+            const FogSkyLightSHBands skyLightSHBands = FogSampleSkyLightSHBands(-ray.direction, camera);
+            incidentRadiance += FogEvaluateSkyLightScatteringRadiance(skyLightSHBands, camera.fogAnisotropy);
         }
     }
 

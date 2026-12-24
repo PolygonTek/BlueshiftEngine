@@ -386,13 +386,13 @@ struct CameraConstants {
     uint transparentSSRUpsampledReflectionTextureIndex;
     uint transparentSSRDepthTextureIndex;
 
-    row_major float3x4 envLightAxis;
-    float3 envLightColor;
-    float envLightIntensity;
+    row_major float3x4 skyLightAxis;
+    float3 skyLightColor;
+    float skyLightIntensity;
 
-    uint envLightDiffuseIrradianceCubeMapIndex;
-    uint envLightSpecularCubeMapIndex;
-    uint envLightSpecularMipCount;
+    uint skyLightDiffuseIrradianceCubeMapIndex;
+    uint skyLightSpecularCubeMapIndex;
+    uint skyLightSpecularMipCount;
     uint aoTextureIndex;
 
     ShaderCSMData csm;
@@ -404,7 +404,7 @@ struct CameraConstants {
     uint apRayMarchingParamsTableOffset; // 직접 적분 상수의 바이트 오프셋. 준비되지 않으면 AerialPerspectiveInvalidOffset.
     uint vfogIntegratedTextureIndex; // Zero when volumetric fog is disabled for surface shading.
     float fogNearDepth; // Shared fog start depth (-view Z), independent of volume availability.
-    uint envLightRadianceSHBufferIndex; // Bindless Buffer<float4>, 9 RGB SH coefficients. Zero when environment lighting or SH is unavailable.
+    uint skyLightRadianceSHBufferIndex; // Bindless Buffer<float4>, 9 RGB SH coefficients. Zero when the sky light or SH is unavailable.
 
     LightTransmittanceParams atmosphereLightTransmittance;
     AerialPerspectiveSamplingParams aerialPerspective;

@@ -1,7 +1,7 @@
 #include "VFogCommon.hlsli"
 #include "HeightFogCommon.hlsli"
 #include "LocalFogCommon.hlsli"
-#include "FogEnvironment.hlsli"
+#include "FogSkyLight.hlsli"
 #include "../BindlessResources.hlsli"
 #include "../STBN.hlsli"
 
@@ -316,11 +316,11 @@ VFogFroxelSample VFogGetFroxelSample(uint3 id) {
 void AccumulateVFogSceneLighting(uint3 id, VFogFroxelSample sample, float2 centerRayXY, inout VFogMedia media) {
     const float3 wo = VFogGetOutgoingDirection(sample.rayXY);
 
-    // 합산한 산란계수와 공통 anisotropy 로 환경광 산란 source 를 추가 누적한다.
+    // 합산한 산란계수와 공통 anisotropy 로 Sky Light 산란 source 를 추가 누적한다.
     [branch]
-    if (cameraConstants.envLightRadianceSHBufferIndex != 0 && cameraConstants.envLightIntensity > 0.0f && any(cameraConstants.envLightColor > 0.0f)) {
-        const FogEnvironmentSHBands environmentSHBands = FogSampleEnvironmentSHBands(wo, cameraConstants);
-        media.sourceExtinction.rgb += media.scatteringCoeff * FogEvaluateEnvironmentScatteringRadiance(environmentSHBands, cameraConstants.fogAnisotropy);
+    if (cameraConstants.skyLightRadianceSHBufferIndex != 0 && cameraConstants.skyLightIntensity > 0.0f && any(cameraConstants.skyLightColor > 0.0f)) {
+        const FogSkyLightSHBands skyLightSHBands = FogSampleSkyLightSHBands(wo, cameraConstants);
+        media.sourceExtinction.rgb += media.scatteringCoeff * FogEvaluateSkyLightScatteringRadiance(skyLightSHBands, cameraConstants.fogAnisotropy);
     }
 
     const bool useShadows = (vfogLightingParams.flags & VFogFlag::Shadows) != 0;
@@ -401,7 +401,7 @@ void CSMain(uint3 id : SV_DispatchThreadID) {
     // 프록셀의 매질 속성과 ambient/emissive source 를 초기화한다.
     VFogMedia media = VFogInitializeMedia(id, sample.worldPos, sample.rayXY, sample.depth, froxelDiagonalSquared, cameraConstants.heightFogParams);
 
-    // 산란 가능한 매질이 있으면 환경광과 씬 광원의 산란 기여를 누적한다.
+    // 산란 가능한 매질이 있으면 Sky Light 와 씬 광원의 산란 기여를 누적한다.
     [branch]
     if (VFogHasScattering(media)) {
         AccumulateVFogSceneLighting(id, sample, centerRayXY, media);

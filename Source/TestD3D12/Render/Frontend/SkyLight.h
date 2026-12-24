@@ -22,7 +22,7 @@ namespace RHI {
     class Buffer;
 }
 
-class EnvironmentLight {
+class SkyLight {
     friend class ProbeBakeSystem;
     friend class RenderWorld;
 
@@ -34,16 +34,16 @@ public:
     };
 
     struct Desc {
-        BE1::Mat3                   axis = BE1::Mat3::identity;         ///< Environment orientation in world space
-        BE1::Color3                 linearColor = BE1::Color3::white;   ///< Linear RGB environment tint in [0, 1]
+        BE1::Mat3                   axis = BE1::Mat3::identity;         ///< Sky light orientation in world space
+        BE1::Color3                 linearColor = BE1::Color3::white;   ///< Linear RGB sky light tint in [0, 1]
         float                       intensity = 1.0f;
         bool                        enabled = true;                     ///< Disabling preserves lighting settings and baked lighting resources.
         SharedPtr<Texture>          radianceCubeMap;                    ///< Optional source radiance cubemap. When null, the RenderWorld sky is captured.
         BakeSettings                bakeSettings;                       ///< 월드 하늘을 캡처할 때만 사용한다. 외부 큐브맵에는 적용하지 않는다.
     };
 
-    EnvironmentLight() = default;
-    ~EnvironmentLight() = default;
+    SkyLight() = default;
+    ~SkyLight() = default;
 
     const Desc &                    GetDesc() const { return desc; }
 

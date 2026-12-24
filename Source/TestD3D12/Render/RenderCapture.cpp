@@ -149,7 +149,7 @@ static bool RecordEnvCubeFaces(RenderWorld *renderWorld, RenderCamera &renderCam
     return true;
 }
 
-bool RenderCapture::CaptureSkyCubemap(RenderWorld *renderWorld, RenderCamera &renderCamera, const EnvironmentLight::BakeSettings &settings, bool colorClear, const SharedPtr<Texture> &targetCubeTexture, RenderContext *offscreenContext) {
+bool RenderCapture::CaptureSkyCubemap(RenderWorld *renderWorld, RenderCamera &renderCamera, const SkyLight::BakeSettings &settings, bool colorClear, const SharedPtr<Texture> &targetCubeTexture, RenderContext *offscreenContext) {
     assert(BE1::Engine::IsInMainThread());
     assert(offscreenContext || RenderContext::activeContext);
 
@@ -169,7 +169,7 @@ bool RenderCapture::CaptureSkyCubemap(RenderWorld *renderWorld, RenderCamera &re
         RenderContext::activeContext->GetCurrentFrontendFrame()->RetainTexture(targetCubeTexture);
     }
 
-    // 태양/달 원반은 베이크에서 제외한다. 하늘이 없으면 렌더 타겟의 기본색이 환경광에 섞이지 않도록 검은색으로 지운다.
+    // 태양/달 원반은 베이크에서 제외한다. 하늘이 없으면 렌더 타겟의 기본색이 Sky Light 에 섞이지 않도록 검은색으로 지운다.
     const bool captured = RecordEnvCubeFaces(renderWorld, renderCamera, 0, true, false, false, colorClear, BE1::Color4::black, settings.captureOrigin, BE1::CmToUnit(5.0f), BE1::MeterToUnit(100.0f), targetRHITexture, CubeFaces, COUNT_OF(CubeFaces), faceViewIDs);
 
     if (offscreenContext) {

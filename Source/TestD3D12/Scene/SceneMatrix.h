@@ -78,7 +78,7 @@ private:
     float                       pointLightMarkerBrightnessScale = 0.25f;
 
 #ifdef ENABLE_IMGUI
-    float                       envLightRotation = 0.0f;
+    float                       skyLightRotation = 0.0f;
     int                         imguiObjectCountX = 1;
     int                         imguiObjectCountY = 1;
     int                         imguiObjectCountZ = 1;

@@ -96,18 +96,18 @@ void RenderWorld::ClearScene(ClearFlag clearFlags) {
     assert(BE1::Engine::IsInMainThread());
     assert(!frameActive);
 
-    if (BE1::HasFlag(clearFlags, ClearFlag::EnvironmentLight)) {
+    if (BE1::HasFlag(clearFlags, ClearFlag::SkyLight)) {
         if (renderSystem) {
-            renderSystem->GetProbeBakeSystem().CancelEnvironmentLightProbeBake(this);
+            renderSystem->GetProbeBakeSystem().CancelSkyLightProbeBake(this);
         }
 
-        if (hasEnvironmentLight) {
-            envLight.Reset();
-            hasEnvironmentLight = false;
+        if (hasSkyLight) {
+            skyLight.Reset();
+            hasSkyLight = false;
         }
     }
 
-    const bool skyChanged = hasEnvironmentLight && !envLight.GetDesc().radianceCubeMap && IsSkyAtmosphereEnabled() &&
+    const bool skyChanged = hasSkyLight && !skyLight.GetDesc().radianceCubeMap && IsSkyAtmosphereEnabled() &&
         (BE1::HasFlag(clearFlags, ClearFlag::SkyAtmosphere) || (BE1::HasFlag(clearFlags, ClearFlag::RenderLights) && HasAtmosphereLight(renderLights)));
 
     if (BE1::HasFlag(clearFlags, ClearFlag::RenderObjects)) {
@@ -159,7 +159,7 @@ void RenderWorld::UpdateAtmosphereLUTSettings(const AtmosphereLUTSettings &newSe
         // 태양과 달은 두 LUT 를 모두 사용하고, 밤하늘은 투과율 LUT 만 사용한다.
         skyChanged = (transmittanceChanged && skyAtmosphere.GetDesc().nightSkyTexture) || HasAtmosphereLight(renderLights);
     } else {
-        // 다중 산란 LUT 설정만 바뀐 경우에는 이 LUT 를 사용하는 태양이 있을 때만 하늘과 환경광을 갱신한다.
+        // 다중 산란 LUT 설정만 바뀐 경우에는 이 LUT 를 사용하는 태양이 있을 때만 하늘과 Sky Light 를 갱신한다.
         skyChanged = skyAtmosphere.GetDesc().sunMSEnabled && HasAtmosphereLight(renderLights, false);
     }
 
@@ -199,7 +199,7 @@ bool RenderWorld::UpdateSkyAtmosphere(const SkyAtmosphere::Desc &desc) {
         return false;
     }
 
-    // 환경광 캡처에는 대기 산란과 밤하늘이 포함된다. 천체 원반은 제외한다.
+    // Sky Light 캡처에는 대기 산란과 밤하늘이 포함된다. 천체 원반은 제외한다.
     const SkyAtmosphere::Desc &previousDesc = skyAtmosphere.GetDesc();
     const bool skyChanged = (previousDesc.enabled || desc.enabled) &&
         (!previousDesc.HasSameScatteringSettings(desc) ||
@@ -636,112 +636,112 @@ void RenderWorld::RemoveRenderLight(int index) {
     }
 }
 
-bool RenderWorld::AddEnvironmentLight(const EnvironmentLight::Desc &desc) {
+bool RenderWorld::AddSkyLight(const SkyLight::Desc &desc) {
     assert(BE1::Engine::IsInMainThread());
     assert(!frameActive);
 
-    if (hasEnvironmentLight) {
-        BE_WARNLOG("RenderWorld::AddEnvironmentLight: only one environment light is supported\n");
+    if (hasSkyLight) {
+        BE_WARNLOG("RenderWorld::AddSkyLight: only one sky light is supported\n");
         return false;
     }
 
-    envLight.Update(desc);
-    hasEnvironmentLight = true;
+    skyLight.Update(desc);
+    hasSkyLight = true;
 
     if (desc.enabled && !desc.radianceCubeMap) {
-        renderSystem->GetProbeBakeSystem().ScheduleEnvironmentLightProbeBake(this, ProbeBakeSystem::BakeMode::Full);
+        renderSystem->GetProbeBakeSystem().ScheduleSkyLightProbeBake(this, ProbeBakeSystem::BakeMode::Full);
     }
     return true;
 }
 
-void RenderWorld::UpdateEnvironmentLight(const EnvironmentLight::Desc &desc) {
+void RenderWorld::UpdateSkyLight(const SkyLight::Desc &desc) {
     assert(BE1::Engine::IsInMainThread());
     assert(!frameActive);
 
-    if (!hasEnvironmentLight) {
-        BE_WARNLOG("RenderWorld::UpdateEnvironmentLight: no environment light has been added\n");
+    if (!hasSkyLight) {
+        BE_WARNLOG("RenderWorld::UpdateSkyLight: no sky light has been added\n");
         return;
     }
 
-    const bool wasEnabled = envLight.GetDesc().enabled;
-    const bool radianceCubeMapChanged = envLight.GetDesc().radianceCubeMap != desc.radianceCubeMap;
+    const bool wasEnabled = skyLight.GetDesc().enabled;
+    const bool radianceCubeMapChanged = skyLight.GetDesc().radianceCubeMap != desc.radianceCubeMap;
 
-    const bool bakeInputsChanged = envLight.Update(desc);
+    const bool bakeInputsChanged = skyLight.Update(desc);
 
-    // 외부 큐브맵이 변경되었거나, 환경광이 비활성화되었다면 진행 중인 베이크를 취소한다.
+    // 외부 큐브맵이 변경되었거나, Sky Light 가 비활성화되었다면 진행 중인 베이크를 취소한다.
     if (radianceCubeMapChanged || (wasEnabled && !desc.enabled)) {
-        renderSystem->GetProbeBakeSystem().CancelEnvironmentLightProbeBake(this);
+        renderSystem->GetProbeBakeSystem().CancelSkyLightProbeBake(this);
     }
 
-    // 환경광이 활성화되었고, 외부 큐브맵이 없으며, 입력이 변경되어 베이크가 필요하다면 예약한다.
-    if (desc.enabled && !desc.radianceCubeMap && (bakeInputsChanged || !wasEnabled) && envLight.NeedsRegeneration()) {
+    // Sky Light 가 활성화되었고, 외부 큐브맵이 없으며, 입력이 변경되어 베이크가 필요하다면 예약한다.
+    if (desc.enabled && !desc.radianceCubeMap && (bakeInputsChanged || !wasEnabled) && skyLight.NeedsRegeneration()) {
         // 하늘 캡처 설정만 변경된 경우에는 time slice 방식으로 베이크한다.
         const ProbeBakeSystem::BakeMode bakeMode = radianceCubeMapChanged || !wasEnabled ? ProbeBakeSystem::BakeMode::Full : ProbeBakeSystem::BakeMode::TimeSliced;
-        renderSystem->GetProbeBakeSystem().ScheduleEnvironmentLightProbeBake(this, bakeMode);
+        renderSystem->GetProbeBakeSystem().ScheduleSkyLightProbeBake(this, bakeMode);
     }
 }
 
-// SH 는 두 cubemap 과 같은 원본 radiance 의 3-band RGB 계수 9개 (float4) 이며, 환경광 회전/색상/강도를 포함하지 않는다.
+// SH 는 두 cubemap 과 같은 원본 radiance 의 3-band RGB 계수 9개 (float4) 이며, Sky Light 회전/색상/강도를 포함하지 않는다.
 // SH 버퍼의 Primary SRV 는 Buffer<float4> 이고, 사용 시 ShaderResource 상태여야 한다.
-// SH 를 생략하면 환경광의 이전 SH 참조를 비워 fog 환경광 산란을 비활성화한다.
-bool RenderWorld::SetEnvironmentLightBakedCubeMaps(const SharedPtr<Texture> &diffuseIrradianceCubeMap, const SharedPtr<Texture> &specularPrefilteredCubeMap, const SharedPtr<RHI::Buffer> &radianceSHCoefficients) {
+// SH 를 생략하면 이전 SH 참조를 비워 안개에서 Sky Light 산란을 비활성화한다.
+bool RenderWorld::SetSkyLightBakedCubeMaps(const SharedPtr<Texture> &diffuseIrradianceCubeMap, const SharedPtr<Texture> &specularPrefilteredCubeMap, const SharedPtr<RHI::Buffer> &radianceSHCoefficients) {
     assert(BE1::Engine::IsInMainThread());
     assert(!frameActive);
 
-    if (!hasEnvironmentLight) {
-        BE_WARNLOG("RenderWorld::SetEnvironmentLightBakedCubeMaps: no environment light has been added\n");
+    if (!hasSkyLight) {
+        BE_WARNLOG("RenderWorld::SetSkyLightBakedCubeMaps: no sky light has been added\n");
         return false;
     }
 
-    envLight.SetBakedCubeMaps(diffuseIrradianceCubeMap, specularPrefilteredCubeMap, radianceSHCoefficients);
-    renderSystem->GetProbeBakeSystem().CancelEnvironmentLightProbeBake(this);
+    skyLight.SetBakedCubeMaps(diffuseIrradianceCubeMap, specularPrefilteredCubeMap, radianceSHCoefficients);
+    renderSystem->GetProbeBakeSystem().CancelSkyLightProbeBake(this);
     return true;
 }
 
-bool RenderWorld::MarkEnvironmentLightForRegeneration(bool force) {
+bool RenderWorld::MarkSkyLightForRegeneration(bool force) {
     assert(BE1::Engine::IsInMainThread());
     assert(!frameActive);
 
-    if (!hasEnvironmentLight) {
+    if (!hasSkyLight) {
         if (force) {
-            BE_WARNLOG("RenderWorld::RequestEnvironmentLightCubemapRegeneration: no environment light has been added\n");
+            BE_WARNLOG("RenderWorld::RequestSkyLightCubemapRegeneration: no sky light has been added\n");
         }
         return false;
     }
 
-    const EnvironmentLight::Desc &desc = envLight.GetDesc();
+    const SkyLight::Desc &desc = skyLight.GetDesc();
     if (!force && desc.radianceCubeMap) {
         return false;
     }
 
-    envLight.MarkRegenerationNeeded();
+    skyLight.MarkRegenerationNeeded();
     return force || desc.enabled;
 }
 
 void RenderWorld::OnSkyLightingChanged() {
-    if (MarkEnvironmentLightForRegeneration(false)) {
-        renderSystem->GetProbeBakeSystem().ScheduleEnvironmentLightProbeBake(this, ProbeBakeSystem::BakeMode::TimeSliced);
+    if (MarkSkyLightForRegeneration(false)) {
+        renderSystem->GetProbeBakeSystem().ScheduleSkyLightProbeBake(this, ProbeBakeSystem::BakeMode::TimeSliced);
     }
 }
 
-void RenderWorld::RequestEnvironmentLightCubemapRegeneration(bool force) {
-    if (MarkEnvironmentLightForRegeneration(force)) {
-        renderSystem->GetProbeBakeSystem().ScheduleEnvironmentLightProbeBake(this, ProbeBakeSystem::BakeMode::Full);
+void RenderWorld::RequestSkyLightCubemapRegeneration(bool force) {
+    if (MarkSkyLightForRegeneration(force)) {
+        renderSystem->GetProbeBakeSystem().ScheduleSkyLightProbeBake(this, ProbeBakeSystem::BakeMode::Full);
     }
 }
 
-void RenderWorld::RemoveEnvironmentLight() {
+void RenderWorld::RemoveSkyLight() {
     assert(BE1::Engine::IsInMainThread());
     assert(!frameActive);
 
-    if (!hasEnvironmentLight) {
-        BE_WARNLOG("RenderWorld::RemoveEnvironmentLight: no environment light has been added\n");
+    if (!hasSkyLight) {
+        BE_WARNLOG("RenderWorld::RemoveSkyLight: no sky light has been added\n");
         return;
     }
 
-    renderSystem->GetProbeBakeSystem().CancelEnvironmentLightProbeBake(this);
-    envLight.Reset();
-    hasEnvironmentLight = false;
+    renderSystem->GetProbeBakeSystem().CancelSkyLightProbeBake(this);
+    skyLight.Reset();
+    hasSkyLight = false;
 }
 
 bool RenderWorld::AddHeightFog(const HeightFog::Desc &desc) {

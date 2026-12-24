@@ -45,8 +45,8 @@ public:
     void                            Init();
     void                            Shutdown();
 
-    void                            ScheduleEnvironmentLightProbeBake(RenderWorld *renderWorld, BakeMode bakeMode);
-    void                            CancelEnvironmentLightProbeBake(RenderWorld *renderWorld);
+    void                            ScheduleSkyLightProbeBake(RenderWorld *renderWorld, BakeMode bakeMode);
+    void                            CancelSkyLightProbeBake(RenderWorld *renderWorld);
 
     void                            Prepare(RenderContext *renderContext, RenderWorld *mainWorld);
     void                            CapturePendingSky(RenderWorld *renderWorld);
@@ -59,7 +59,7 @@ private:
         AwaitingCompletion
     };
 
-    struct EnvironmentLightBakeRequest {
+    struct SkyLightBakeRequest {
         RenderWorld *               renderWorld = nullptr;
         uint64_t                    bakeInputRevision = 0;
         BakeMode                    bakeMode = BakeMode::Full;
@@ -67,10 +67,10 @@ private:
 
     void                            EnqueueBakeSlice(ProbeBakeJob::Slice slice, bool generateRadianceMipChain);
     void                            CompleteBake(const ProbeBakeJob &job, bool succeeded);
-    void                            ApplyEnvironmentLightBakeResult(const EnvironmentLightBakeRequest &request, const ProbeBakeJob *result);
+    void                            ApplySkyLightBakeResult(const SkyLightBakeRequest &request, const ProbeBakeJob *result);
 
-    BE1::Array<EnvironmentLightBakeRequest> envLightRequests;
-    EnvironmentLightBakeRequest     activeEnvironmentLightRequest;
+    BE1::Array<SkyLightBakeRequest> skyLightRequests;
+    SkyLightBakeRequest             activeSkyLightRequest;
     SharedPtr<ProbeBakeJob>         activeBakeJob;
     RenderCamera *                  skyCaptureCamera = nullptr;
     BakeStage                       bakeStage = BakeStage::AwaitingCompletion;

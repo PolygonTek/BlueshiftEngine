@@ -127,9 +127,9 @@ const FrameSurf *RenderWorld::AddFrameSurf(RenderFrame *frame, FrameCamera *fram
 void RenderWorld::SetSkyboxMaterial(SharedPtr<Material> skyboxMaterial) {
     assert(!frameActive);
 
-    if (this->skyboxMaterial != skyboxMaterial && hasEnvironmentLight && !envLight.GetDesc().radianceCubeMap) {
-        envLight.MarkRegenerationNeeded();
-        renderSystem->GetProbeBakeSystem().CancelEnvironmentLightProbeBake(this);
+    if (this->skyboxMaterial != skyboxMaterial && hasSkyLight && !skyLight.GetDesc().radianceCubeMap) {
+        skyLight.MarkRegenerationNeeded();
+        renderSystem->GetProbeBakeSystem().CancelSkyLightProbeBake(this);
     }
 
     this->skyboxMaterial = std::move(skyboxMaterial);
@@ -139,7 +139,7 @@ void RenderWorld::SetSkyboxLighting(const BE1::Color3 &linearColor, float intens
     assert(BE1::Engine::IsInMainThread());
     assert(!frameActive);
 
-    /// 화면 표시용 sky 색과 밝기. 환경광 베이크 원본에는 적용하지 않는다.
+    /// 화면 표시용 sky 색과 밝기. Sky Light 베이크 원본에는 적용하지 않는다.
     skyboxRadianceScale = linearColor * intensity;
 }
 
@@ -348,8 +348,8 @@ bool RenderWorld::RenderScene(RenderCamera *renderCamera) {
     const bool hasVolumetricMedia = useHeightFog || frameCamera->numFrameLocalFogVolumes > 0;
     const bool debugVFog = useVFog && hasVolumetricMedia && frameSettings.vfogDebugMode != 0;
     const bool temporalHistoryEnabled = !BE1::HasFlag(cameraDesc.flags, RenderCamera::Flag::DisableTemporalHistory);
-    const bool useEnvironmentLight = frameSettings.indirectLighting && hasEnvironmentLight && envLight.GetDesc().enabled;
-    const bool useSSR = useEnvironmentLight && temporalHistoryEnabled && frameSettings.ssr;
+    const bool useSkyLight = frameSettings.indirectLighting && hasSkyLight && skyLight.GetDesc().enabled;
+    const bool useSSR = useSkyLight && temporalHistoryEnabled && frameSettings.ssr;
     const bool needsSSRTemporalAccumulation = frameSettings.ssrTemporal && frameSettings.ssrTemporalHistoryWeight > 0.0f && (frameSettings.ssrDebugMode == SSRDebugMode::Off || frameSettings.ssrDebugMode == SSRDebugMode::UpsampledReflection);
     const bool debugSSR = useSSR && frameSettings.ssrDebugMode != SSRDebugMode::Off;
     const bool debugTransparentSSR = debugSSR && frameSettings.ssrTransparent && frameSettings.ssrDebugTransparent;
@@ -433,24 +433,24 @@ bool RenderWorld::RenderScene(RenderCamera *renderCamera) {
     frameCamera->axis = cameraDesc.axis;
     frameCamera->skyboxRadianceScale = BE1::HasFlag(cameraDesc.flags, RenderCamera::Flag::SkipSkyboxLighting) ? BE1::Color3::white : skyboxRadianceScale;
 
-    if (useEnvironmentLight) {
-        const EnvironmentLight::Desc &envLightDesc = envLight.GetDesc();
-        frameCamera->envLightAxis = envLightDesc.axis;
-        frameCamera->envLightColor = envLightDesc.linearColor;
-        frameCamera->envLightIntensity = envLightDesc.intensity;
-        frameCamera->envLightRadianceSHCoefficients = envLight.GetRadianceSHCoefficients();
+    if (useSkyLight) {
+        const SkyLight::Desc &skyLightDesc = skyLight.GetDesc();
+        frameCamera->skyLightAxis = skyLightDesc.axis;
+        frameCamera->skyLightColor = skyLightDesc.linearColor;
+        frameCamera->skyLightIntensity = skyLightDesc.intensity;
+        frameCamera->skyLightRadianceSHCoefficients = skyLight.GetRadianceSHCoefficients();
 
-        Texture *diffuseIrradianceCubeMap = frame->RetainTexture(envLight.GetDiffuseIrradianceCubeMap());
+        Texture *diffuseIrradianceCubeMap = frame->RetainTexture(skyLight.GetDiffuseIrradianceCubeMap());
         RHI::Texture *rhiDiffuseIrradianceCubeMap = diffuseIrradianceCubeMap ? diffuseIrradianceCubeMap->GetReadyRHITexture() : nullptr;
         if (rhiDiffuseIrradianceCubeMap && rhiDiffuseIrradianceCubeMap->type == RHI::TextureType::TextureCube) {
-            frameCamera->envLightDiffuseIrradianceCubeMap = rhiDiffuseIrradianceCubeMap;
+            frameCamera->skyLightDiffuseIrradianceCubeMap = rhiDiffuseIrradianceCubeMap;
         }
 
-        Texture *specularPrefilteredCubeMap = frame->RetainTexture(envLight.GetSpecularPrefilteredCubeMap());
+        Texture *specularPrefilteredCubeMap = frame->RetainTexture(skyLight.GetSpecularPrefilteredCubeMap());
         RHI::Texture *rhiSpecularPrefilteredCubeMap = specularPrefilteredCubeMap ? specularPrefilteredCubeMap->GetReadyRHITexture() : nullptr;
         if (rhiSpecularPrefilteredCubeMap && rhiSpecularPrefilteredCubeMap->type == RHI::TextureType::TextureCube) {
-            frameCamera->envLightSpecularPrefilteredCubeMap = rhiSpecularPrefilteredCubeMap;
-            frameCamera->envLightSpecularPrefilteredCubeMapMipCount = rhiSpecularPrefilteredCubeMap->GetMipLevelCount();
+            frameCamera->skyLightSpecularPrefilteredCubeMap = rhiSpecularPrefilteredCubeMap;
+            frameCamera->skyLightSpecularPrefilteredCubeMapMipCount = rhiSpecularPrefilteredCubeMap->GetMipLevelCount();
         }
     }
 
@@ -1661,7 +1661,7 @@ void RenderWorld::PrepareOceanSurfacePipeline(FrameCamera *frameCamera, bool ind
         featureSet.EnableFeature(ShaderFeature::OutputVelocity);
     }
 
-    if (indirectLighting && hasEnvironmentLight && envLight.GetDesc().enabled) {
+    if (indirectLighting && hasSkyLight && skyLight.GetDesc().enabled) {
         featureSet.EnableFeature(ShaderFeature::IndirectLighting);
     }
 
@@ -2425,9 +2425,9 @@ void RenderWorld::FindFrameLights(RenderFrame *frame, RenderCamera *renderCamera
 
                 // Atmosphere Sky 는 레이어 마스크와 관계없이 천체를 사용한다. surface/fog 의 직사광은 카메라 가시성을 따른다.
                 if (atmosphereEnabled) {
-                    FrameAtmosphereLight &skyLight = frameSky.atmosphereLights[index];
-                    skyLight.direction = -renderLight->desc.axis[0].Normalized();
-                    skyLight.illuminance = renderLight->intensityRGB;
+                    FrameAtmosphereLight &atmosphereLight = frameSky.atmosphereLights[index];
+                    atmosphereLight.direction = -renderLight->desc.axis[0].Normalized();
+                    atmosphereLight.illuminance = renderLight->intensityRGB;
                     frameSky.atmosphereLightMask |= BIT(index);
                 }
 

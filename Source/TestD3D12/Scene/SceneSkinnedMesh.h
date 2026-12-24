@@ -129,11 +129,11 @@ private:
     bool                            pendingAnimationPoseUpdate = false; // 포즈 갱신을 기다리는 캐릭터가 있는지 나타낸다.
     bool                            pendingAnimationUpdateRateChange = false; // 변경된 갱신 주기 설정을 다음 업데이트에 적용한다.
     bool                            showBounds = false;
-    bool                            envLightAdded = false;
+    bool                            skyLightAdded = false;
 
 #ifdef ENABLE_IMGUI
     uint64_t                        animationUpdateUsec = 0;
-    float                           envLightRotation = 0.0f;
+    float                           skyLightRotation = 0.0f;
     uint64_t                        imguiTrianglesPerObject = 0;
     int                             imguiObjectCountX = 1;
     int                             imguiObjectCountY = 1;

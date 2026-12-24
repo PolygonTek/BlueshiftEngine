@@ -373,17 +373,17 @@ void RenderBackend::UploadCameraConstants(const ShaderCSMData *csmData, const Sh
     constants->transparentSSRUpsampledReflectionTextureIndex = currentFrameCamera->transparentSSRUpsampledReflectionTexture ? currentFrameCamera->transparentSSRUpsampledReflectionTexture->GetBindlessIndex(RHI::ViewType::SRV) : 0;
     constants->transparentSSRDepthTextureIndex = currentFrameCamera->transparentSSRDepthTexture ? currentFrameCamera->transparentSSRDepthTexture->GetBindlessIndex(RHI::ViewType::SRV) : 0;
 
-    const BE1::Mat3 &envLightAxis = currentFrameCamera->envLightAxis;
-    constants->envLightAxis = float3x4(
-        envLightAxis[0].x, envLightAxis[0].y, envLightAxis[0].z, 0.0f,
-        envLightAxis[1].x, envLightAxis[1].y, envLightAxis[1].z, 0.0f,
-        envLightAxis[2].x, envLightAxis[2].y, envLightAxis[2].z, 0.0f);
-    constants->envLightColor = float3(currentFrameCamera->envLightColor);
-    constants->envLightIntensity = currentFrameCamera->envLightIntensity;
+    const BE1::Mat3 &skyLightAxis = currentFrameCamera->skyLightAxis;
+    constants->skyLightAxis = float3x4(
+        skyLightAxis[0].x, skyLightAxis[0].y, skyLightAxis[0].z, 0.0f,
+        skyLightAxis[1].x, skyLightAxis[1].y, skyLightAxis[1].z, 0.0f,
+        skyLightAxis[2].x, skyLightAxis[2].y, skyLightAxis[2].z, 0.0f);
+    constants->skyLightColor = float3(currentFrameCamera->skyLightColor);
+    constants->skyLightIntensity = currentFrameCamera->skyLightIntensity;
 
-    constants->envLightDiffuseIrradianceCubeMapIndex = currentFrameCamera->envLightDiffuseIrradianceCubeMap ? currentFrameCamera->envLightDiffuseIrradianceCubeMap->GetBindlessIndex(RHI::ViewType::SRV) : 0;
-    constants->envLightSpecularCubeMapIndex = currentFrameCamera->envLightSpecularPrefilteredCubeMap ? currentFrameCamera->envLightSpecularPrefilteredCubeMap->GetBindlessIndex(RHI::ViewType::SRV) : 0;
-    constants->envLightSpecularMipCount = currentFrameCamera->envLightSpecularPrefilteredCubeMapMipCount;
+    constants->skyLightDiffuseIrradianceCubeMapIndex = currentFrameCamera->skyLightDiffuseIrradianceCubeMap ? currentFrameCamera->skyLightDiffuseIrradianceCubeMap->GetBindlessIndex(RHI::ViewType::SRV) : 0;
+    constants->skyLightSpecularCubeMapIndex = currentFrameCamera->skyLightSpecularPrefilteredCubeMap ? currentFrameCamera->skyLightSpecularPrefilteredCubeMap->GetBindlessIndex(RHI::ViewType::SRV) : 0;
+    constants->skyLightSpecularMipCount = currentFrameCamera->skyLightSpecularPrefilteredCubeMapMipCount;
     constants->aoTextureIndex = currentFrameCamera->applyAO ? currentFrameCamera->ao.textureSet.outputTexture->GetBindlessIndex(RHI::ViewType::SRV) : 0;
 
     // Shadow depth 기록 결과가 확정된 뒤 최종 샘플링 데이터를 upload 메모리에 한 번만 쓴다.
@@ -404,7 +404,7 @@ void RenderBackend::UploadCameraConstants(const ShaderCSMData *csmData, const Sh
     constants->vfogParams = volumetric.vfogParams;
     constants->vfogIntegratedTextureIndex = useVFog ? volumetric.integratedTexture->GetBindlessIndex(RHI::ViewType::SRV) : 0;
     constants->fogNearDepth = currentFrameCamera->fog.nearDepth;
-    constants->envLightRadianceSHBufferIndex = currentFrameCamera->envLightRadianceSHCoefficients ? currentFrameCamera->envLightRadianceSHCoefficients->GetBindlessIndex(RHI::ViewType::SRV) : 0;
+    constants->skyLightRadianceSHBufferIndex = currentFrameCamera->skyLightRadianceSHCoefficients ? currentFrameCamera->skyLightRadianceSHCoefficients->GetBindlessIndex(RHI::ViewType::SRV) : 0;
 
     constants->atmosphereLightTransmittance = lightTransmittance;
     constants->aerialPerspective = aerialPerspective;

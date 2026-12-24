@@ -14,7 +14,7 @@
 
 #include "Precompiled.h"
 #include "App.h"
-#include "Render/Frontend/EnvironmentLight.h"
+#include "Render/Frontend/SkyLight.h"
 #include "Render/Frontend/RenderWorld.h"
 #include "Render/Material/MaterialManager.h"
 #include "Render/Mesh/MeshInstance.h"
@@ -59,11 +59,11 @@ void SceneReflection::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsW
     rotationUsec = 0;
     rotateObjects = true;
 
-    EnvironmentLight::Desc envLightDesc;
-    envLightDesc.intensity = 0.35f;
+    SkyLight::Desc skyLightDesc;
+    skyLightDesc.intensity = 0.35f;
     renderWorld->SetSkyboxMaterial(materialManager.defaultSkyboxMaterial);
-    renderWorld->SetSkyboxLighting(envLightDesc.linearColor, envLightDesc.intensity);
-    renderWorld->SetSkyboxRotation(envLightDesc.axis);
+    renderWorld->SetSkyboxLighting(skyLightDesc.linearColor, skyLightDesc.intensity);
+    renderWorld->SetSkyboxRotation(skyLightDesc.axis);
     app.SetCameraPitchYaw(8.0f, 0.0f);
     app.SetCameraDistance(12.0f);
 
@@ -117,8 +117,8 @@ void SceneReflection::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsW
     UpdateDirectionalLightDirection();
     directionalLightEnabled = directionalLight.SetEnabled(renderWorld, directionalLightEnabled);
 
-    if (renderWorld->AddEnvironmentLight(envLightDesc)) {
-        renderWorld->RequestEnvironmentLightCubemapRegeneration();
+    if (renderWorld->AddSkyLight(skyLightDesc)) {
+        renderWorld->RequestSkyLightCubemapRegeneration();
     }
 }
 
@@ -299,14 +299,14 @@ void SceneReflection::BuildImGui() {
         ImGui::EndDisabled();
     }
 
-    const EnvironmentLight *envLight = renderWorld ? renderWorld->GetEnvironmentLight() : nullptr;
-    if (envLight && ImGui::CollapsingHeader("Environment Light")) {
-        const EnvironmentLight::Desc &currentDesc = envLight->GetDesc();
+    const SkyLight *skyLight = renderWorld ? renderWorld->GetSkyLight() : nullptr;
+    if (skyLight && ImGui::CollapsingHeader("Sky Light")) {
+        const SkyLight::Desc &currentDesc = skyLight->GetDesc();
         bool enabled = currentDesc.enabled;
         float intensity = currentDesc.intensity;
         BE1::Color3 linearColor = currentDesc.linearColor;
 
-        ImGui::PushID("EnvironmentLight");
+        ImGui::PushID("SkyLight");
 
         const bool enabledChanged = ImGui::Checkbox("Enabled", &enabled);
         ImGui::BeginDisabled(!enabled);
@@ -315,21 +315,21 @@ void SceneReflection::BuildImGui() {
 
         lightingChanged |= ImGui::ColorEdit3("Color", linearColor.Ptr(), ImGuiColorEditFlags_Float);
 
-        const bool rotationChanged = ImGui::SliderFloat("Rotation", &envLightRotation, 0.0f, 360.0f, "%.1f deg", ImGuiSliderFlags_AlwaysClamp);
+        const bool rotationChanged = ImGui::SliderFloat("Rotation", &skyLightRotation, 0.0f, 360.0f, "%.1f deg", ImGuiSliderFlags_AlwaysClamp);
 
         ImGui::EndDisabled();
         ImGui::PopID();
 
         if (enabledChanged || lightingChanged || rotationChanged) {
-            EnvironmentLight::Desc desc = currentDesc;
+            SkyLight::Desc desc = currentDesc;
             desc.enabled = enabled;
             desc.intensity = intensity;
             desc.linearColor = linearColor;
             if (rotationChanged) {
-                desc.axis = BE1::Mat3::FromRotationZ(DEG2RAD(envLightRotation));
+                desc.axis = BE1::Mat3::FromRotationZ(DEG2RAD(skyLightRotation));
                 renderWorld->SetSkyboxRotation(desc.axis);
             }
-            renderWorld->UpdateEnvironmentLight(desc);
+            renderWorld->UpdateSkyLight(desc);
             if (lightingChanged) {
                 renderWorld->SetSkyboxLighting(desc.linearColor, desc.intensity);
             }

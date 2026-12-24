@@ -14,7 +14,7 @@
 
 #pragma once
 
-#include "EnvironmentLight.h"
+#include "SkyLight.h"
 #include "HeightFog.h"
 #include "LocalFogVolume.h"
 #include "OceanSurface.h"
@@ -81,7 +81,7 @@ public:
         RenderObjects           = BIT(0),
         RenderLights            = BIT(1),
         OceanSurface            = BIT(2),
-        EnvironmentLight        = BIT(3),
+        SkyLight                = BIT(3),
         HeightFog               = BIT(4),
         LocalFogVolumes         = BIT(5),
         SkyAtmosphere           = BIT(6),
@@ -137,12 +137,12 @@ public:
     void                        UpdateRenderLightShadow(int index, float shadowConstantBias, float shadowNormalBias);
     void                        RemoveRenderLight(int index);
 
-    const EnvironmentLight *    GetEnvironmentLight() const { return hasEnvironmentLight ? &envLight : nullptr; }
-    bool                        AddEnvironmentLight(const EnvironmentLight::Desc &desc);
-    void                        UpdateEnvironmentLight(const EnvironmentLight::Desc &desc);
-    bool                        SetEnvironmentLightBakedCubeMaps(const SharedPtr<Texture> &diffuseIrradianceCubeMap, const SharedPtr<Texture> &specularPrefilteredCubeMap, const SharedPtr<RHI::Buffer> &radianceSHCoefficients = nullptr);
-    void                        RequestEnvironmentLightCubemapRegeneration(bool force = true);
-    void                        RemoveEnvironmentLight();
+    const SkyLight *            GetSkyLight() const { return hasSkyLight ? &skyLight : nullptr; }
+    bool                        AddSkyLight(const SkyLight::Desc &desc);
+    void                        UpdateSkyLight(const SkyLight::Desc &desc);
+    bool                        SetSkyLightBakedCubeMaps(const SharedPtr<Texture> &diffuseIrradianceCubeMap, const SharedPtr<Texture> &specularPrefilteredCubeMap, const SharedPtr<RHI::Buffer> &radianceSHCoefficients = nullptr);
+    void                        RequestSkyLightCubemapRegeneration(bool force = true);
+    void                        RemoveSkyLight();
 
     const HeightFog *           GetHeightFog() const { return hasHeightFog ? &heightFog : nullptr; }
     bool                        AddHeightFog(const HeightFog::Desc &desc);
@@ -253,7 +253,7 @@ private:
     void                        AddTextMeshes(RenderFrame *frame, const RenderCamera *renderCamera, FrameCamera *frameCamera);
     bool                        IsSkyAtmosphereEnabled() const { return hasSkyAtmosphere && skyAtmosphere.GetDesc().enabled; }
     void                        OnSkyLightingChanged();
-    bool                        MarkEnvironmentLightForRegeneration(bool force);
+    bool                        MarkSkyLightForRegeneration(bool force);
     void                        UpdateAtmosphereLUTSettings(const AtmosphereLUTSettings &settings);
     SkyState                    GetSkyAtmosphereState() const;
     SkyState                    GetSkyboxState() const;
@@ -292,8 +292,8 @@ private:
     BE1::Array<RenderObject *>  renderObjects;      /// The array of pointers to all render objects managed by the world.
     BE1::Array<RenderLight *>   renderLights;       /// The array of pointers to all render lights managed by the world.
     uint32_t                    numLocalLights = 0; /// Number of Point/Spot lights available to each view.
-    EnvironmentLight            envLight;
-    bool                        hasEnvironmentLight = false;
+    SkyLight                    skyLight;
+    bool                        hasSkyLight = false;
     HeightFog                   heightFog;
     bool                        hasHeightFog = false;
     SkyAtmosphere               skyAtmosphere;

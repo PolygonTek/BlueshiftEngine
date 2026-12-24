@@ -54,6 +54,6 @@ private:
     bool                        directionalLightEnabled = false;
 
 #ifdef ENABLE_IMGUI
-    float                       envLightRotation = 0.0f;
+    float                       skyLightRotation = 0.0f;
 #endif
 };

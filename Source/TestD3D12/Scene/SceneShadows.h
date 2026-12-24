@@ -52,6 +52,6 @@ private:
 #ifdef ENABLE_IMGUI
     void                        BuildBoxFogControls(int handle, const char *label);
 
-    float                       envLightRotation = 0.0f;
+    float                       skyLightRotation = 0.0f;
 #endif
 };

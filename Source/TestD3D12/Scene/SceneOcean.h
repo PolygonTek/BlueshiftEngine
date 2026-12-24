@@ -73,10 +73,10 @@ private:
     GameLight                   moonLight;
     bool                        showPontoons = false;
     bool                        oceanAdded = false;
-    bool                        envLightAdded = false;
+    bool                        skyLightAdded = false;
 
 #ifdef ENABLE_IMGUI
     SharedPtr<Texture>          disabledNightSkyTexture;
-    float                       envLightRotation = 0.0f;
+    float                       skyLightRotation = 0.0f;
 #endif
 };

@@ -94,21 +94,21 @@ MainPSOutput PSMain(PSInput input) {
         shading.ambientOcclusion = min(shading.ambientOcclusion, screenAO);
     }
 
-    ImageBasedLightingSample envLightSample = SampleEnvironmentLight(shading);
+    ImageBasedLightingSample skyLightSample = SampleSkyLight(shading);
 
     #if USE_SSR
     const uint ssrCameraFlag = isTransparent ? ShaderCameraFlag::UseTransparentSSR : ShaderCameraFlag::UseSSR;
     [branch]
     if ((cameraConstants.flags & ssrCameraFlag) != 0u) {
         if (isTransparent) {
-            envLightSample.specularRadiance = CompositeTransparentSSRRadiance((uint2)input.position.xy, input.position.z, envLightSample.specularRadiance, cameraConstants.transparentSSRUpsampledReflectionTextureIndex, cameraConstants.transparentSSRDepthTextureIndex);
+            skyLightSample.specularRadiance = CompositeTransparentSSRRadiance((uint2)input.position.xy, input.position.z, skyLightSample.specularRadiance, cameraConstants.transparentSSRUpsampledReflectionTextureIndex, cameraConstants.transparentSSRDepthTextureIndex);
         } else {
-            envLightSample.specularRadiance = CompositeSSRRadiance((uint2)input.position.xy, envLightSample.specularRadiance, cameraConstants.ssrUpsampledReflectionTextureIndex);
+            skyLightSample.specularRadiance = CompositeSSRRadiance((uint2)input.position.xy, skyLightSample.specularRadiance, cameraConstants.ssrUpsampledReflectionTextureIndex);
         }
     }
     #endif
 
-    lighting += EvaluateStandardImageBasedLighting(shading, envLightSample, dfg);
+    lighting += EvaluateStandardImageBasedLighting(shading, skyLightSample, dfg);
 #endif
 
     result.color.rgb = lighting + emission;
