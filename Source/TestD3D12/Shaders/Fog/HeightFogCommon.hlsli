@@ -68,9 +68,17 @@ float4 HeightFogIntegrate(HeightFogRay ray, float startDepth, float endDepth, Ca
     const HeightFogParams hfogParams = camera.heightFogParams;
 
     // 뷰 공간 깊이 구간 [startDepth, endDepth] 에 대해 상대 밀도를 적분한다.
-    const float depthLength = max(endDepth - startDepth, 0.0f);
     const float startHeight = ray.originHeight + startDepth * ray.heightPerViewDepth;
-    const float integratedDensity = HeightFogIntegratedDensity(startHeight, depthLength * ray.heightPerViewDepth, depthLength * ray.lengthPerViewDepth, hfogParams);
+    float integratedDensity;
+    [branch]
+    if (endDepth == FLT_MAX) {
+        // 거리 제한이 없는 하늘은 무한 구간을 직접 적분한다. 밀도가 감소하는 상향 광선만 유한한 값으로 수렴한다.
+        const float decay = LN2 * hfogParams.heightFalloff * ray.direction.z;
+        integratedDensity = decay > 0.0f ? HeightFogSampleDensity(startHeight, hfogParams) / decay : FLT_MAX;
+    } else {
+        const float depthLength = max(endDepth - startDepth, 0.0f);
+        integratedDensity = HeightFogIntegratedDensity(startHeight, depthLength * ray.heightPerViewDepth, depthLength * ray.lengthPerViewDepth, hfogParams);
+    }
 
     // exp(-80) 이하의 투과율은 화면에 기여하지 않는다.
     const float opticalDepth = min(hfogParams.medium.baseExtinction * integratedDensity, 80.0f);
@@ -96,7 +104,9 @@ float4 HeightFogIntegrate(HeightFogRay ray, float startDepth, float endDepth, Ca
     if (any(hfogParams.medium.baseEmission > 0.0f)) {
         // 산란과 발광은 같은 밀도 분포를 사용한다.
         const float emissionIntegral = opticalDepth < 1e-3f ? integratedDensity * (1.0f - opticalDepth * (0.5f - opticalDepth / 6.0f)) : scatteringIntegral / hfogParams.medium.baseExtinction;
-        radiance += hfogParams.medium.baseEmission * emissionIntegral;
+
+        // 소멸이 없는 매질의 발광은 무한 구간에서 발산할 수 있으므로 HDR 버퍼 범위로 제한한다.
+        radiance = min(radiance + hfogParams.medium.baseEmission * emissionIntegral, HALF_MAX);
     }
     return float4(radiance, exp(-opticalDepth));
 }

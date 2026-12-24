@@ -36,6 +36,32 @@ extern BE1::TCVar<bool>             r_hdrOutput;
 extern BE1::TRangedCVar<float>      r_hdrPaperWhiteNits;
 extern BE1::TRangedCVar<float>      r_hdrPeakNits;
 
+extern BE1::TRangedCVar<int>        r_textureFilter;
+extern BE1::TRangedCVar<int>        r_textureMaxAnisotropy;
+extern BE1::TCVar<int>              r_textureStreamingStreamInDelay;
+extern BE1::TCVar<int>              r_textureStreamingMaxRequestsPerFrame;
+extern BE1::TRangedCVar<int>        r_textureStreamingMaxLevelReduction;
+extern BE1::TCVar<int>              r_textureStreamingMinResidentMaxDimension;
+
+extern BE1::TRangedCVar<int>        r_msaa;
+
+extern BE1::TCVar<bool>             r_taa;
+extern BE1::TCVar<bool>             r_taaJitter;
+extern BE1::TRangedCVar<int>        r_taaJitterSampleCount;
+extern BE1::TRangedCVar<float>      r_taaHistoryWeight;
+extern BE1::TRangedCVar<float>      r_taaColorBoxSigma;
+extern BE1::TRangedCVar<float>      r_taaSubpixelWeight;
+extern BE1::TRangedCVar<float>      r_taaLuminanceWeight;
+extern BE1::TRangedCVar<float>      r_taaDepthFallbackThreshold;
+
+extern BE1::TCVar<bool>             r_hiZOcclusionCulling;
+extern BE1::TCVar<bool>             r_hiZOcclusionCullingFreeze;
+extern BE1::TCVar<bool>             r_hiZDebugPreview;
+extern BE1::TRangedCVar<int>        r_hiZDebugPreviewMipLevel;
+
+extern BE1::TCVar<bool>             r_meshLOD;
+extern BE1::TCVar<float>            r_meshLODPixelError2;
+
 extern BE1::TCVar<bool>             r_indirectLighting;
 extern BE1::TCVar<bool>             r_specularEnergyCompensation2;
 extern BE1::TCVar<bool>             r_specularAA;
@@ -43,28 +69,6 @@ extern BE1::TRangedCVar<float>      r_specularAAVariance;
 extern BE1::TRangedCVar<float>      r_specularAALimit;
 extern BE1::TCVar<bool>             r_lightCullingZBin;
 extern BE1::TRangedCVar<int>        r_lightCullingDebug;
-
-extern BE1::TRangedCVar<int>        r_atmosphereTransmittanceLUTWidth;
-extern BE1::TRangedCVar<int>        r_atmosphereTransmittanceLUTHeight;
-extern BE1::TRangedCVar<int>        r_atmosphereTransmittanceLUTSampleCount;
-extern BE1::TRangedCVar<int>        r_atmosphereMultipleScatteringLUTWidth;
-extern BE1::TRangedCVar<int>        r_atmosphereMultipleScatteringLUTHeight;
-extern BE1::TRangedCVar<int>        r_atmosphereMultipleScatteringLUTSampleCount;
-extern BE1::TRangedCVar<int>        r_atmosphereSkyViewLUTWidth;
-extern BE1::TRangedCVar<int>        r_atmosphereSkyViewLUTHeight;
-extern BE1::TRangedCVar<int>        r_atmosphereSkyViewLUTSampleCount;
-extern BE1::TRangedCVar<int>        r_atmosphereAerialPerspectiveLUTWidth;
-extern BE1::TRangedCVar<int>        r_atmosphereAerialPerspectiveLUTHeight;
-extern BE1::TRangedCVar<int>        r_atmosphereAerialPerspectiveLUTSliceCount;
-extern BE1::TRangedCVar<float>      r_atmosphereAerialPerspectiveLUTMaxDistance;
-extern BE1::TRangedCVar<int>        r_atmosphereAerialPerspectiveLUTSamplesPerSlice;
-extern BE1::TRangedCVar<int>        r_atmosphereAerialPerspectiveMode;
-extern BE1::TRangedCVar<int>        r_atmosphereAerialPerspectiveRayMarchingSampleCountMin;
-extern BE1::TRangedCVar<int>        r_atmosphereAerialPerspectiveRayMarchingSampleCountMax;
-extern BE1::TRangedCVar<float>      r_atmosphereAerialPerspectiveRayMarchingDistanceToSampleCountMax;
-
-extern BE1::TCVar<bool>             r_meshLOD;
-extern BE1::TCVar<float>            r_meshLODPixelError2;
 
 extern BE1::TCVar<bool>             r_shadows2;
 extern BE1::TRangedCVar<int>        r_shadowDebug;
@@ -92,7 +96,24 @@ extern BE1::TRangedCVar<float>      r_csmReceiverNormalBias;
 extern BE1::TCVar<float>            r_csmConstantDepthBiasFraction;
 extern BE1::TCVar<float>            r_csmSlopeScaledDepthBias;
 
-extern BE1::TRangedCVar<int>        r_msaa;
+extern BE1::TRangedCVar<int>        r_atmosphereTransmittanceLUTWidth;
+extern BE1::TRangedCVar<int>        r_atmosphereTransmittanceLUTHeight;
+extern BE1::TRangedCVar<int>        r_atmosphereTransmittanceLUTSampleCount;
+extern BE1::TRangedCVar<int>        r_atmosphereMultipleScatteringLUTWidth;
+extern BE1::TRangedCVar<int>        r_atmosphereMultipleScatteringLUTHeight;
+extern BE1::TRangedCVar<int>        r_atmosphereMultipleScatteringLUTSampleCount;
+extern BE1::TRangedCVar<int>        r_atmosphereSkyViewLUTWidth;
+extern BE1::TRangedCVar<int>        r_atmosphereSkyViewLUTHeight;
+extern BE1::TRangedCVar<int>        r_atmosphereSkyViewLUTSampleCount;
+extern BE1::TRangedCVar<int>        r_atmosphereAerialPerspectiveLUTWidth;
+extern BE1::TRangedCVar<int>        r_atmosphereAerialPerspectiveLUTHeight;
+extern BE1::TRangedCVar<int>        r_atmosphereAerialPerspectiveLUTSliceCount;
+extern BE1::TRangedCVar<float>      r_atmosphereAerialPerspectiveLUTMaxDistance;
+extern BE1::TRangedCVar<int>        r_atmosphereAerialPerspectiveLUTSamplesPerSlice;
+extern BE1::TRangedCVar<int>        r_atmosphereAerialPerspectiveMode;
+extern BE1::TRangedCVar<int>        r_atmosphereAerialPerspectiveRayMarchingSampleCountMin;
+extern BE1::TRangedCVar<int>        r_atmosphereAerialPerspectiveRayMarchingSampleCountMax;
+extern BE1::TRangedCVar<float>      r_atmosphereAerialPerspectiveRayMarchingDistanceToSampleCountMax;
 
 extern BE1::TRangedCVar<float>      r_fogNearDepth;
 extern BE1::TRangedCVar<float>      r_fogAnisotropy;
@@ -110,20 +131,6 @@ extern BE1::TCVar<bool>             r_vfogTemporal;
 extern BE1::TRangedCVar<float>      r_vfogTemporalHistoryWeight;
 extern BE1::TRangedCVar<int>        r_vfogDebug;
 extern BE1::TRangedCVar<int>        r_vfogDebugSlice;
-
-extern BE1::TCVar<bool>             r_taa;
-extern BE1::TCVar<bool>             r_taaJitter;
-extern BE1::TRangedCVar<int>        r_taaJitterSampleCount;
-extern BE1::TRangedCVar<float>      r_taaHistoryWeight;
-extern BE1::TRangedCVar<float>      r_taaColorBoxSigma;
-extern BE1::TRangedCVar<float>      r_taaSubpixelWeight;
-extern BE1::TRangedCVar<float>      r_taaLuminanceWeight;
-extern BE1::TRangedCVar<float>      r_taaDepthFallbackThreshold;
-
-extern BE1::TCVar<bool>             r_hiZOcclusionCulling;
-extern BE1::TCVar<bool>             r_hiZOcclusionCullingFreeze;
-extern BE1::TCVar<bool>             r_hiZDebugPreview;
-extern BE1::TRangedCVar<int>        r_hiZDebugPreviewMipLevel;
 
 extern BE1::TRangedCVar<int>        r_ao;
 extern BE1::TRangedCVar<float>      r_aoRadius;
@@ -155,13 +162,6 @@ extern BE1::TRangedCVar<float>      r_ssrRoughnessFadeStart;
 extern BE1::TRangedCVar<float>      r_ssrRoughnessFadeEnd;
 extern BE1::TCVar<bool>             r_ssrTemporal;
 extern BE1::TRangedCVar<float>      r_ssrTemporalHistoryWeight;
-
-extern BE1::TRangedCVar<int>        r_textureFilter;
-extern BE1::TRangedCVar<int>        r_textureMaxAnisotropy;
-extern BE1::TCVar<int>              r_textureStreamingStreamInDelay;
-extern BE1::TCVar<int>              r_textureStreamingMaxRequestsPerFrame;
-extern BE1::TRangedCVar<int>        r_textureStreamingMaxLevelReduction;
-extern BE1::TCVar<int>              r_textureStreamingMinResidentMaxDimension;
 
 extern BE1::TCVar<bool>             r_toneMapping;
 extern BE1::TCVar<int>              r_toneMapOp;

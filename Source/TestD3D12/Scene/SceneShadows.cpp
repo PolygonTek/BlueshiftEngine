@@ -427,9 +427,11 @@ void SceneShadows::BuildImGui() {
         ImGui::SetItemTooltip("Density halves for every 1 / falloff meters above the base height and increases below it. Zero gives a uniform medium.");
         changed |= ImGui::SliderFloat("Base extinction", &desc.medium.baseExtinction, 0.0f, 1000.0f, "%.4f /m", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
         ImGui::SetItemTooltip("Extinction at the base height, before height falloff.");
-        changed |= ImGui::DragFloat("Max distance", &desc.maxDistance, 10.0f, 0.01f, 1000000.0f, "%.1f m", ImGuiSliderFlags_AlwaysClamp);
-        ImGui::SetItemTooltip("Maximum fog ray distance for surfaces and sky. Independent of the froxel far depth.");
+        changed |= ImGui::DragFloat("Max distance", &desc.maxDistance, 10.0f, 0.0f, 1000000.0f, desc.maxDistance == 0.0f ? "%.1f (unlimited)" : "%.1f m", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SetItemTooltip("Maximum fog ray distance for surfaces and sky. 0 removes the distance limit. Independent of the froxel far depth.");
         changed |= ImGui::ColorEdit3("Scattering albedo", &desc.medium.scatteringAlbedo.x, ImGuiColorEditFlags_Float);
+        changed |= ImGui::SliderFloat(App::FitImGuiItemWidth("Directional inscattering exponent"), &desc.directionalInscatteringExponent, 2.0f, 64.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SetItemTooltip("Higher values narrow the glow around directional lights in analytic height fog. Volumetric fog is unaffected.");
         if (ImGui::ColorEdit3("Base emission", &desc.medium.baseEmission.x, ImGuiColorEditFlags_Float | ImGuiColorEditFlags_HDR)) {
             desc.medium.baseEmission.x = BE1::Max(desc.medium.baseEmission.x, 0.0f);
             desc.medium.baseEmission.y = BE1::Max(desc.medium.baseEmission.y, 0.0f);

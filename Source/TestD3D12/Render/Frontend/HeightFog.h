@@ -26,10 +26,11 @@ public:
         bool                        enabled = true;
         float                       baseHeight = 0.0f;                  ///< 기준 월드 높이 (m).
         float                       heightFalloff = 0.2f;               ///< exp2 감쇠율 (1/m). 0 이면 균일 매질.
-        float                       maxDistance = 96000.0f;             ///< 하늘과 표면에 적용할 최대 광선 거리 (m).
+        float                       maxDistance = 0.0f;                 ///< 하늘과 표면에 적용할 최대 광선 거리 (m). 0 이면 거리 제한 없음.
         MediumParams                medium = { 0.04f, float3(0.9f, 0.9f, 0.9f), 0.0f, {} }; ///< 기준 높이에서의 광학적 매질 속성.
         BE1::Color3                 ambientColor = BE1::Color3::white;  ///< Height fog 에 모든 방향에서 일정하게 들어온다고 가정하는 주변광.
         float                       ambientIntensity = 0.0f;
+        float                       directionalInscatteringExponent = 4.0f; ///< Analytic Height Fog 의 방향광 산란 지수. 클수록 광원 방향에 집중된다.
 
         bool                        IsValid() const;
 

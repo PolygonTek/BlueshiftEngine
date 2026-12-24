@@ -46,8 +46,8 @@ AtmosphereSettings::AtmosphereSettings() {
     mieAbsorptionColor = BE1::Vec3::one;
     mieAbsorptionScale = 4.44e-4f;
 
-    // Mie phase G
-    miePhaseG = 0.8f;
+    // OPAC 일반 대륙 에어로졸의 평균 산란 코사인 0.703 에 맞춘 Cornette-Shanks 매개변수
+    miePhaseG = 0.64f;
 
     // 오존의 최대 밀도 높이 25 km
     ozoneLayerCenterHeight = 25.0f;

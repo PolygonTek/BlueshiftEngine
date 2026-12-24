@@ -31,12 +31,6 @@
 #include "imgui/imgui.h"
 #endif
 
-// 태평양 배경 에어로졸의 광학 두께 0.052 × (λ / 500 nm)^(-0.77) 를 680/550/440 nm 에서 구해 B 로 정규화했다.
-// 높이 스케일은 1.2 km 이고 모든 파장에서 단일 산란 알베도가 0.98 이므로 산란과 흡수의 RGB 비율이 같다.
-static constexpr BE1::Vec3 PacificMieColor(0.71519867f, 0.84213029f, 1.0f);
-static constexpr float PacificMieScatteringScale = 0.0468593776f;
-static constexpr float PacificMieAbsorptionScale = 0.00095631383f;
-
 static SharedPtr<Material> CreateOceanLitMaterial(const char *name, const BE1::Color3 &color, float roughness) {
     // A previous render frame may still retain these materials when the scene is reopened.
     SharedPtr<Material> material = materialManager.FindMaterial(name);
@@ -93,13 +87,17 @@ void SceneOcean::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsWorld)
     moonLight.SetEnabled(renderWorld, true);
 
     SkyAtmosphere::Desc skyDesc;
-    skyDesc.atmosphere.mieScatteringColor = PacificMieColor;
-    skyDesc.atmosphere.mieScatteringScale = PacificMieScatteringScale;
-    skyDesc.atmosphere.mieAbsorptionColor = PacificMieColor;
-    skyDesc.atmosphere.mieAbsorptionScale = PacificMieAbsorptionScale;
+    skyDesc.atmosphere.groundAlbedo = BE1::Vec3(0.02f, 0.04f, 0.06f);
+
+    skyDesc.atmosphere.mieScatteringColor = BE1::Vec3(0.71519867f, 0.84213029f, 1.0f);
+    skyDesc.atmosphere.mieScatteringScale = 0.0255305f;
+    skyDesc.atmosphere.mieAbsorptionColor = skyDesc.atmosphere.mieScatteringColor;
+    skyDesc.atmosphere.mieAbsorptionScale = 0.0007362f;
+    skyDesc.atmosphere.miePhaseG = 0.63f;
+
     skyDesc.extendSkyBelowHorizon = true;
-    skyDesc.horizonExtensionAngle = 20.0f;
-    skyDesc.horizonFadeEndAngle = 60.0f;
+    skyDesc.horizonExtensionAngle = 0.0f;
+    skyDesc.horizonFadeEndAngle = 15.0f;
     skyDesc.nightSkyTexture = textureManager.GetTexture("EngineTextures/NightSky/starmap_2020_8k.dds", Texture::Flag::HighQuality);
     skyDesc.nightSkyAxis = timeOfDay.GetNightSkyAxis();
     renderWorld->AddSkyAtmosphere(skyDesc);
@@ -259,10 +257,10 @@ void SceneOcean::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsWorld)
     }
 
     HeightFog::Desc fogDesc;
+    fogDesc.enabled = false;
     fogDesc.baseHeight = oceanDesc.surface.height;
-    fogDesc.heightFalloff = 0.04f;
-    fogDesc.medium.baseExtinction = 0.0004f;
-    fogDesc.medium.scatteringAlbedo = float3(0.76f, 0.88f, 0.89f);
+    fogDesc.heightFalloff = 0.01f;
+    fogDesc.medium.baseExtinction = 0.001f;
     renderWorld->AddHeightFog(fogDesc);
 }
 
@@ -398,6 +396,15 @@ void SceneOcean::BuildImGuiSkyAtmosphere() {
     };
 
     bool changed = ImGui::Checkbox("Enabled", &settings.enabled);
+
+    const BE1::Vec3 groundOffset(0.0f, 0.0f, BE1::KmToUnit(atmosphere.groundRadius));
+    BE1::Vec3 groundPosition = settings.planetCenter + groundOffset;
+    if (ImGui::DragFloat3("Ground position", groundPosition.Ptr(), 1.0f, 0.0f, 0.0f, "%.1f m")) {
+        settings.planetCenter = groundPosition - groundOffset;
+        changed = true;
+    }
+    ImGui::SetItemTooltip("World position of the surface directly above the planet center (+Z), in meters.\nAt (0, 0, -1500), the world origin is 1500 m above the surface.");
+
     changed |= ImGui::Checkbox("Extend sky below horizon", &settings.extendSkyBelowHorizon);
     ImGui::SetItemTooltip("Mirror the sky below the horizon in the scene and in environment captures.");
     ImGui::BeginDisabled(!settings.enabled || !settings.extendSkyBelowHorizon);
@@ -443,12 +450,12 @@ void SceneOcean::BuildImGuiSkyAtmosphere() {
         changed |= ImGui::ColorEdit3("Scattering color", atmosphere.mieScatteringColor.Ptr(), ImGuiColorEditFlags_Float);
         ImGui::SetItemTooltip("Linear RGB weights for light scattered by aerosols.");
         changed |= ImGui::SliderFloat("Scattering scale", &atmosphere.mieScatteringScale, 0.0f, 5.0f, "%.7f /km", scaleFlags);
-        ImGui::SetItemTooltip("Aerosol scattering at ground level. SceneOcean default %.7f /km.", PacificMieScatteringScale);
+        ImGui::SetItemTooltip("Aerosol scattering at ground level. SceneOcean default 0.0255305 /km.");
 
         changed |= ImGui::ColorEdit3("Absorption color", atmosphere.mieAbsorptionColor.Ptr(), ImGuiColorEditFlags_Float);
         ImGui::SetItemTooltip("Higher values remove more light from the corresponding RGB channels.");
         changed |= ImGui::SliderFloat("Absorption scale", &atmosphere.mieAbsorptionScale, 0.0f, 5.0f, "%.7f /km", scaleFlags);
-        ImGui::SetItemTooltip("Aerosol absorption at ground level. SceneOcean default %.7f /km.", PacificMieAbsorptionScale);
+        ImGui::SetItemTooltip("Aerosol absorption at ground level. SceneOcean default 0.0007362 /km.");
         changed |= slider("Scale height", atmosphere.mieScaleHeight, 0.1f, 100.0f, "%.2f km",
             "Altitude increase that reduces aerosol density to 1/e of its previous value.");
         changed |= slider("Phase g", atmosphere.miePhaseG, 0.0f, 0.95f, "%.3f",
@@ -994,6 +1001,7 @@ void SceneOcean::BuildImGui() {
         bool enabled = currentDesc.enabled;
         float intensity = currentDesc.intensity;
         BE1::Color3 linearColor = currentDesc.linearColor;
+        BE1::Vec3 captureOrigin = currentDesc.bakeSettings.captureOrigin;
 
         ImGui::PushID("SkyLight");
 
@@ -1006,14 +1014,20 @@ void SceneOcean::BuildImGui() {
 
         const bool rotationChanged = ImGui::SliderFloat("Rotation", &skyLightRotation, 0.0f, 360.0f, "%.1f deg", ImGuiSliderFlags_AlwaysClamp);
 
+        ImGui::BeginDisabled(currentDesc.radianceCubeMap != nullptr);
+        const bool captureOriginChanged = ImGui::DragFloat3("Capture origin", captureOrigin.Ptr(), 1.0f, 0.0f, 0.0f, "%.1f m");
+        ImGui::SetItemTooltip("World position of the sky capture in meters. Z controls height. Changing the position rebakes the sky light.");
+        ImGui::EndDisabled();
+
         ImGui::EndDisabled();
         ImGui::PopID();
 
-        if (enabledChanged || lightingChanged || rotationChanged) {
+        if (enabledChanged || lightingChanged || rotationChanged || captureOriginChanged) {
             SkyLight::Desc desc = currentDesc;
             desc.enabled = enabled;
             desc.intensity = intensity;
             desc.linearColor = linearColor;
+            desc.bakeSettings.captureOrigin = captureOrigin;
             if (rotationChanged) {
                 desc.axis = BE1::Mat3::FromRotationZ(DEG2RAD(skyLightRotation));
                 renderWorld->SetSkyboxRotation(desc.axis);
@@ -1038,9 +1052,11 @@ void SceneOcean::BuildImGui() {
         ImGui::SetItemTooltip("Density halves for every 1 / falloff meters above the base height and increases below it. Zero gives a uniform medium.");
         changed |= ImGui::SliderFloat("Base extinction", &desc.medium.baseExtinction, 0.0f, 1000.0f, "%.4f /m", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
         ImGui::SetItemTooltip("Extinction at the base height, before height falloff.");
-        changed |= ImGui::DragFloat("Max distance", &desc.maxDistance, 10.0f, 0.01f, 1000000.0f, "%.1f m", ImGuiSliderFlags_AlwaysClamp);
-        ImGui::SetItemTooltip("Maximum fog ray distance for surfaces and sky. Independent of the froxel far depth.");
+        changed |= ImGui::DragFloat("Max distance", &desc.maxDistance, 10.0f, 0.0f, 1000000.0f, desc.maxDistance == 0.0f ? "%.1f (unlimited)" : "%.1f m", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SetItemTooltip("Maximum fog ray distance for surfaces and sky. 0 removes the distance limit. Independent of the froxel far depth.");
         changed |= ImGui::ColorEdit3("Scattering albedo", &desc.medium.scatteringAlbedo.x, ImGuiColorEditFlags_Float);
+        changed |= ImGui::SliderFloat(App::FitImGuiItemWidth("Directional inscattering exponent"), &desc.directionalInscatteringExponent, 2.0f, 64.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SetItemTooltip("Higher values narrow the glow around directional lights in analytic height fog. Volumetric fog is unaffected.");
         if (ImGui::ColorEdit3("Base emission", &desc.medium.baseEmission.x, ImGuiColorEditFlags_Float | ImGuiColorEditFlags_HDR)) {
             desc.medium.baseEmission.x = BE1::Max(desc.medium.baseEmission.x, 0.0f);
             desc.medium.baseEmission.y = BE1::Max(desc.medium.baseEmission.y, 0.0f);

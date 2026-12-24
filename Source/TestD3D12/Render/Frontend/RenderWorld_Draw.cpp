@@ -856,7 +856,7 @@ void RenderWorld::PrepareVolumetricFog(FrameCamera *frameCamera, RenderCamera *r
     const float farDepth = BE1::Min(frameSettings.vfogFarDepth, cameraDesc.zFar);
 
     // Height fog 의 거리 제한은 독립적인 로컬 매질의 주입을 막지 않는다.
-    if (farDepth <= nearDepth || (frameCamera->numFrameLocalFogVolumes == 0 && hfogParams.maxDistance <= nearDepth)) {
+    if (farDepth <= nearDepth || (frameCamera->numFrameLocalFogVolumes == 0 && hfogParams.maxDistanceSquared <= nearDepth * nearDepth)) {
         vfogResources.Destroy();
         renderCamera->volumetricFogHistory.Reset();
         return;

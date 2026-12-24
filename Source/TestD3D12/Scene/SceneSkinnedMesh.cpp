@@ -567,6 +567,15 @@ void SceneSkinnedMesh::BuildImGuiSkyAtmosphere() {
     };
 
     bool changed = ImGui::Checkbox("Enabled", &settings.enabled);
+
+    const BE1::Vec3 groundOffset(0.0f, 0.0f, BE1::KmToUnit(atmosphere.groundRadius));
+    BE1::Vec3 groundPosition = settings.planetCenter + groundOffset;
+    if (ImGui::DragFloat3("Ground position", groundPosition.Ptr(), 1.0f, 0.0f, 0.0f, "%.1f m")) {
+        settings.planetCenter = groundPosition - groundOffset;
+        changed = true;
+    }
+    ImGui::SetItemTooltip("World position of the surface directly above the planet center (+Z), in meters.\nAt (0, 0, -1500), the world origin is 1500 m above the surface.");
+
     changed |= ImGui::Checkbox("Extend sky below horizon", &settings.extendSkyBelowHorizon);
     ImGui::SetItemTooltip("Mirror the sky below the horizon in the scene and in environment captures.");
     ImGui::BeginDisabled(!settings.enabled || !settings.extendSkyBelowHorizon);
@@ -803,6 +812,7 @@ void SceneSkinnedMesh::BuildImGui() {
         bool enabled = currentDesc.enabled;
         float intensity = currentDesc.intensity;
         BE1::Color3 linearColor = currentDesc.linearColor;
+        BE1::Vec3 captureOrigin = currentDesc.bakeSettings.captureOrigin;
 
         ImGui::PushID("SkyLight");
 
@@ -815,14 +825,20 @@ void SceneSkinnedMesh::BuildImGui() {
 
         const bool rotationChanged = ImGui::SliderFloat("Rotation", &skyLightRotation, 0.0f, 360.0f, "%.1f deg", ImGuiSliderFlags_AlwaysClamp);
 
+        ImGui::BeginDisabled(currentDesc.radianceCubeMap != nullptr);
+        const bool captureOriginChanged = ImGui::DragFloat3("Capture origin", captureOrigin.Ptr(), 1.0f, 0.0f, 0.0f, "%.1f m");
+        ImGui::SetItemTooltip("World position of the sky capture in meters. Z controls height. Changing the position rebakes the sky light.");
+        ImGui::EndDisabled();
+
         ImGui::EndDisabled();
         ImGui::PopID();
 
-        if (enabledChanged || lightingChanged || rotationChanged) {
+        if (enabledChanged || lightingChanged || rotationChanged || captureOriginChanged) {
             SkyLight::Desc desc = currentDesc;
             desc.enabled = enabled;
             desc.intensity = intensity;
             desc.linearColor = linearColor;
+            desc.bakeSettings.captureOrigin = captureOrigin;
             if (rotationChanged) {
                 desc.axis = BE1::Mat3::FromRotationZ(DEG2RAD(skyLightRotation));
                 renderWorld->SetSkyboxRotation(desc.axis);
@@ -847,9 +863,11 @@ void SceneSkinnedMesh::BuildImGui() {
         ImGui::SetItemTooltip("Density halves for every 1 / falloff meters above the base height and increases below it. Zero gives a uniform medium.");
         changed |= ImGui::SliderFloat("Base extinction", &desc.medium.baseExtinction, 0.0f, 1000.0f, "%.4f /m", ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
         ImGui::SetItemTooltip("Extinction at the base height, before height falloff.");
-        changed |= ImGui::DragFloat("Max distance", &desc.maxDistance, 10.0f, 0.01f, 1000000.0f, "%.1f m", ImGuiSliderFlags_AlwaysClamp);
-        ImGui::SetItemTooltip("Maximum fog ray distance for surfaces and sky. Independent of the froxel far depth.");
+        changed |= ImGui::DragFloat("Max distance", &desc.maxDistance, 10.0f, 0.0f, 1000000.0f, desc.maxDistance == 0.0f ? "%.1f (unlimited)" : "%.1f m", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SetItemTooltip("Maximum fog ray distance for surfaces and sky. 0 removes the distance limit. Independent of the froxel far depth.");
         changed |= ImGui::ColorEdit3("Scattering albedo", &desc.medium.scatteringAlbedo.x, ImGuiColorEditFlags_Float);
+        changed |= ImGui::SliderFloat(App::FitImGuiItemWidth("Directional inscattering exponent"), &desc.directionalInscatteringExponent, 2.0f, 64.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SetItemTooltip("Higher values narrow the glow around directional lights in analytic height fog. Volumetric fog is unaffected.");
         if (ImGui::ColorEdit3("Base emission", &desc.medium.baseEmission.x, ImGuiColorEditFlags_Float | ImGuiColorEditFlags_HDR)) {
             desc.medium.baseEmission.x = BE1::Max(desc.medium.baseEmission.x, 0.0f);
             desc.medium.baseEmission.y = BE1::Max(desc.medium.baseEmission.y, 0.0f);

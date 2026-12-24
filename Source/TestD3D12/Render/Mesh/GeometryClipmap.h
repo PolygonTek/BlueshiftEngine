@@ -48,7 +48,7 @@ public:
     struct Settings {
         float                   baseSpacing = 1.0f;
         uint32_t                patchCellCount = 64;    ///< 한 level 의 한 변은 4 * patchCellCount cells 이다.
-        uint32_t                levelCount = 8;
+        uint32_t                levelCount = 11;
         float                   morphWidth = 0.5f;      ///< patchCellCount 에 대한 전환 폭의 비율 (4 .. patchCellCount-6 cells)
 
         bool                    IsValid() const;

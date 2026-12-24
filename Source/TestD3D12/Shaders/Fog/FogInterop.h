@@ -45,11 +45,11 @@ struct ShaderLocalFogVolumeBounds {
 struct HeightFogParams {
     MediumParams medium;
     float baseHeight;
-    float padding0;
+    float maxDistanceSquared;       // Froxel distance test (m^2). +INF for unlimited, 0 when height fog is disabled.
     float heightFalloff;            // exp2 height falloff (1/m); zero is a homogeneous medium.
-    float maxDistance;              // World-space ray distance.
+    float maxDistance;              // World-space ray distance (m). +INF for unlimited, 0 when height fog is disabled.
     float3 ambientRadiance;         // Spatially constant, isotropic incident radiance for height fog.
-    float padding1;
+    float directionalInscatteringExponent; // Cosine power for directional lights in analytic height fog.
 };
 
 namespace VFogFlag {

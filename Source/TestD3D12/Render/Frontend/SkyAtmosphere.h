@@ -37,8 +37,8 @@ public:
         bool                                applyToDirectionalLight = true;     ///< surface 와 fog 의 천체 광원에 대기 투과율을 적용한다.
 
         bool                                extendSkyBelowHorizon = false;      ///< 수평선 아래에 같은 방위각의 하늘을 비춘다.
-        float                               horizonExtensionAngle = 2.0f;       ///< 수평선 아래로 하늘만 연장할 각도.
-        float                               horizonFadeEndAngle = 6.0f;         ///< 원래 하반구 휘도로 완전히 돌아갈 각도.
+        float                               horizonExtensionAngle = 0.0f;       ///< 수평선 아래로 하늘만 연장할 각도.
+        float                               horizonFadeEndAngle = 90.0f;        ///< 원래 하반구 휘도로 완전히 돌아갈 각도.
 
         bool                                apEnabled = true;                   ///< 카메라에서 표면까지의 대기 산란과 감쇠를 적용한다.
         float                               apStartDistance = 0.0f;             ///< 카메라에서 AP 적분을 시작하는 지점까지의 광선 거리 (m).

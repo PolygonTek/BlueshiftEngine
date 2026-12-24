@@ -2,11 +2,17 @@
 #define __FOG_SURFACE_HLSLI__
 
 #include "../BindlessResources.hlsli"
+#include "../PhaseFunctions.hlsli"
 #include "../Atmosphere/AerialPerspective.hlsli"
 #include "../Atmosphere/AerialPerspectiveLUT.hlsli"
 #include "../Lighting/AtmosphericLight.hlsli"
 #include "HeightFogCommon.hlsli"
 #include "VFogCommon.hlsli"
+
+// 1 이면 Analytic Height Fog 의 방향광 산란에도 Volumetric Fog 와 같은 HG 위상함수를 사용한다.
+#ifndef HEIGHT_FOG_MATCH_VFOG_PHASE
+#define HEIGHT_FOG_MATCH_VFOG_PHASE 0
+#endif
 
 // 실제 표면을 향하는 시선을 유지하고 대기 상단과 첫 지표 교차점으로 적분 구간을 제한한다.
 float4 FogRayMarchAerialPerspective(float3 viewDir, float surfaceDistance) {
@@ -47,8 +53,7 @@ float4 FogSampleScene(float2 rasterUV, float depth, uint fogFlags, uint integrat
     if ((fogFlags & ShaderCameraFlag::UseHeightFog) != 0 && depth > startDepth) {
         const HeightFogParams hfogParams = cameraConstants.heightFogParams;
         const HeightFogRay ray = HeightFogGetRay(rasterUV, cameraConstants);
-        const float maxFogDepth = hfogParams.maxDistance / ray.lengthPerViewDepth;
-        const float endDepth = min(depth, maxFogDepth);
+        const float endDepth = min(depth, hfogParams.maxDistance / ray.lengthPerViewDepth);
 
         if (endDepth > startDepth) {
             float3 directionalInscattering = 0.0f;
@@ -62,8 +67,14 @@ float4 FogSampleScene(float2 rasterUV, float depth, uint fogFlags, uint integrat
                     const ShaderDirectionalLight light = cameraConstants.directionalLights[i];
                     [branch]
                     if (light.fogScatteringIntensity > 0.0f) {
-                        const float phase = HenyeyGreensteinPhase(dot(light.direction, -ray.direction), cameraConstants.fogAnisotropy);
-                        directionalInscattering += GetDirectionalLightIlluminance(light, worldPos) * (phase * light.fogScatteringIntensity);
+                        const float cosTheta = dot(light.direction, -ray.direction);
+#if HEIGHT_FOG_MATCH_VFOG_PHASE
+                        const float weight = HenyeyGreensteinPhase(cosTheta, cameraConstants.fogAnisotropy);
+#else
+                        // 지평선 전체가 밝아지지 않도록 Analytic Height Fog 의 직사광 산란을 광원 방향에 집중시킨다.
+                        const float weight = CosinePowerInscattering(cosTheta, hfogParams.directionalInscatteringExponent);
+#endif
+                        directionalInscattering += GetDirectionalLightIlluminance(light, worldPos) * (weight * light.fogScatteringIntensity);
                     }
                 }
             }

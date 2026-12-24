@@ -69,7 +69,7 @@ VFogMedia VFogInitializeMedia(uint3 froxelID, float3 worldPos, float2 rayXY, flo
     const float rayLengthSquared = cameraConstants.IsOrthogonal() ? 1.0f : 1.0f + dot(rayXY, rayXY);
     const float distanceSquared = depth * depth * rayLengthSquared;
     [branch]
-    if (distanceSquared < heightFogParams.maxDistance * heightFogParams.maxDistance) {
+    if (distanceSquared < heightFogParams.maxDistanceSquared) {
         // Height fog 의 밀도를 샘플링하고 매질 속성을 계산한다.
         const float density = HeightFogSampleDensity(worldPos.z, heightFogParams);
         const FogMedium heightFogMedium = FogSampleMedium(density, heightFogParams.medium);

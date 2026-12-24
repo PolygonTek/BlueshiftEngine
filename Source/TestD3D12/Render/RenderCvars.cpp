@@ -38,6 +38,37 @@ CVAR(bool, r_hdrOutput, true, BE1::CVar::Flag::Archive, "enable HDR output when 
 CVAR_MINMAX(float, r_hdrPaperWhiteNits, 200.0f, BE1::CVar::Flag::Archive, "HDR paper white luminance in nits", 80.0f, 500.0f);
 CVAR_MINMAX(float, r_hdrPeakNits, 0.0f, BE1::CVar::Flag::Archive, "HDR peak luminance in nits (0 = use the display value)", 0.0f, 10000.0f);
 
+// Texture
+CVAR_MINMAX(int, r_textureFilter, 4, BE1::CVar::Flag::Archive, "texture filtering mode for material samplers", 0, static_cast<int>(RHI::TextureFilter::Count) - 1);
+CVAR_MINMAX(int, r_textureMaxAnisotropy, 8, BE1::CVar::Flag::Archive, "maximum anisotropy for material samplers", 1, 16);
+CVAR(int, r_textureStreamingStreamInDelay, 0, 0, "texture streaming frame delay before loading higher-resolution mips");
+CVAR(int, r_textureStreamingMaxRequestsPerFrame, 256, 0, "maximum texture streaming requests per frame");
+CVAR_MINMAX(int, r_textureStreamingMaxLevelReduction, 6, 0, "maximum mip level reduction for streaming textures", 0, 16);
+CVAR(int, r_textureStreamingMinResidentMaxDimension, 64, 0, "minimum requested resident texture max dimension");
+
+// MSAA
+CVAR_MINMAX(int, r_msaa, 1, BE1::CVar::Flag::Archive, "MSAA sample count (1 = off, 2/4/8 = enabled)", 0, 8);
+
+// TAA
+CVAR(bool, r_taa, true, BE1::CVar::Flag::Archive, "enable temporal anti-aliasing");
+CVAR(bool, r_taaJitter, true, 0, "enable temporal projection jitter");
+CVAR_MINMAX(int, r_taaJitterSampleCount, 16, 0, "temporal projection jitter sample count", 1, 64);
+CVAR_MINMAX(float, r_taaHistoryWeight, 0.95f, 0, "temporal anti-aliasing history blend weight", 0.0f, 1.0f);
+CVAR_MINMAX(float, r_taaColorBoxSigma, 2.0f, 0, "temporal anti-aliasing variance color box sigma scale", 0.0f, 15.0f);
+CVAR_MINMAX(float, r_taaSubpixelWeight, 0.5f, 0, "temporal anti-aliasing maximum subpixel current frame weight", 0.0f, 1.0f);
+CVAR_MINMAX(float, r_taaLuminanceWeight, 0.25f, 0, "temporal anti-aliasing luminance mismatch history rejection weight", 0.0f, 1.0f);
+CVAR_MINMAX(float, r_taaDepthFallbackThreshold, 1.0f, 0, "temporal anti-aliasing depth fallback linear depth threshold", 0.0f, 10000.0f);
+
+// Hi-Z Occlusion Culling
+CVAR(bool, r_hiZOcclusionCulling, false, 0, "enable Hi-Z occlusion culling");
+CVAR(bool, r_hiZOcclusionCullingFreeze, false, 0, "freeze Hi-Z occlusion culling depth pyramid updates");
+CVAR(bool, r_hiZDebugPreview, false, 0, "enable Hi-Z debug preview texture update");
+CVAR_MINMAX(int, r_hiZDebugPreviewMipLevel, 0, 0, "Hi-Z debug preview mip level", 0, RenderHiZMaxLevelCount - 1);
+
+// Mesh LOD
+CVAR(bool, r_meshLOD, true, 0, "enable mesh LOD selection (0 = force LOD0, including explicit LOD requests)");
+CVAR(float, r_meshLODPixelError2, 2.0f, 0, "estimated mesh LOD pixel error tolerance, <= 0 uses LOD0");
+
 // Lighting
 CVAR(bool, r_indirectLighting, true, 0, "enable environment lighting on surfaces and fog, and screen-space reflections on surfaces");
 CVAR(bool, r_specularEnergyCompensation2, true, BE1::CVar::Flag::Archive, "use energy compensation for multiple scattering in a microfacet model");
@@ -46,30 +77,6 @@ CVAR_MINMAX(float, r_specularAAVariance, 0.25f, BE1::CVar::Flag::Archive, "scree
 CVAR_MINMAX(float, r_specularAALimit, 0.2f, BE1::CVar::Flag::Archive, "maximum additive squared perceptual roughness for specular anti-aliasing", 0.0f, 1.0f);
 CVAR(bool, r_lightCullingZBin, true, 0, "enable light Z-bin culling in forward lighting");
 CVAR_MINMAX(int, r_lightCullingDebug, 0, 0, "light culling debug view (0 = off, 1 = tile mask, 2 = tile mask and Z-bin)", 0, 2);
-
-// Atmosphere
-CVAR_MINMAX(int, r_atmosphereTransmittanceLUTWidth, 256, BE1::CVar::Flag::Archive, "transmittance LUT width in texels", 2, 512);
-CVAR_MINMAX(int, r_atmosphereTransmittanceLUTHeight, 64, BE1::CVar::Flag::Archive, "transmittance LUT height in texels", 2, 256);
-CVAR_MINMAX(int, r_atmosphereTransmittanceLUTSampleCount, 64, BE1::CVar::Flag::Archive, "integration samples per transmittance ray", 1, 512);
-CVAR_MINMAX(int, r_atmosphereMultipleScatteringLUTWidth, 32, BE1::CVar::Flag::Archive, "multiple scattering LUT width in texels", 2, 64);
-CVAR_MINMAX(int, r_atmosphereMultipleScatteringLUTHeight, 32, BE1::CVar::Flag::Archive, "multiple scattering LUT height in texels", 2, 64);
-CVAR_MINMAX(int, r_atmosphereMultipleScatteringLUTSampleCount, 32, BE1::CVar::Flag::Archive, "integration samples per multiple scattering direction (1-512)", 1, 512);
-CVAR_MINMAX(int, r_atmosphereSkyViewLUTWidth, 200, BE1::CVar::Flag::Archive, "sky view LUT width in texels", 2, 768);
-CVAR_MINMAX(int, r_atmosphereSkyViewLUTHeight, 100, BE1::CVar::Flag::Archive, "sky view LUT height in texels (rounded down to an even height)", 4, 432);
-CVAR_MINMAX(int, r_atmosphereSkyViewLUTSampleCount, 64, BE1::CVar::Flag::Archive, "integration samples per sky view ray", 1, 512);
-CVAR_MINMAX(int, r_atmosphereAerialPerspectiveLUTWidth, 32, BE1::CVar::Flag::Archive, "aerial perspective LUT width in texels", 2, 128);
-CVAR_MINMAX(int, r_atmosphereAerialPerspectiveLUTHeight, 32, BE1::CVar::Flag::Archive, "aerial perspective LUT height in texels", 2, 128);
-CVAR_MINMAX(int, r_atmosphereAerialPerspectiveLUTSliceCount, 16, BE1::CVar::Flag::Archive, "aerial perspective LUT depth intervals (texture depth = slice count + 1)", 1, 64);
-CVAR_MINMAX(float, r_atmosphereAerialPerspectiveLUTMaxDistance, 96.0f, BE1::CVar::Flag::Archive, "ray distance from the camera to the last aerial perspective LUT boundary (km)", 0.01f, 1000.0f);
-CVAR_MINMAX(int, r_atmosphereAerialPerspectiveLUTSamplesPerSlice, 2, BE1::CVar::Flag::Archive, "integration samples added per aerial perspective LUT slice", 1, 8);
-CVAR_MINMAX(int, r_atmosphereAerialPerspectiveMode, 0, BE1::CVar::Flag::Archive, "aerial perspective mode (0 = auto, 1 = LUT, 2 = ray marching)", 0, 2);
-CVAR_MINMAX(int, r_atmosphereAerialPerspectiveRayMarchingSampleCountMin, 4, BE1::CVar::Flag::Archive, "minimum samples per aerial perspective ray", 1, 128);
-CVAR_MINMAX(int, r_atmosphereAerialPerspectiveRayMarchingSampleCountMax, 32, BE1::CVar::Flag::Archive, "maximum samples per aerial perspective ray (at least the minimum)", 1, 128);
-CVAR_MINMAX(float, r_atmosphereAerialPerspectiveRayMarchingDistanceToSampleCountMax, 100.0f, BE1::CVar::Flag::Archive, "atmospheric path length at which aerial perspective reaches the maximum sample count (km)", 0.01f, 1000.0f);
-
-// Mesh LOD
-CVAR(bool, r_meshLOD, true, 0, "enable mesh LOD selection (0 = force LOD0, including explicit LOD requests)");
-CVAR(float, r_meshLODPixelError2, 2.0f, 0, "estimated mesh LOD pixel error tolerance, <= 0 uses LOD0");
 
 // Shadows
 CVAR(bool, r_shadows2, true, BE1::CVar::Flag::Archive, "enable shadows");
@@ -100,6 +107,26 @@ CVAR_MINMAX(float, r_csmReceiverNormalBias, 2.0f, 0, "Maximum CSM normal offset 
 CVAR(float, r_csmConstantDepthBiasFraction, 0.001f, 0, "CSM depth bias relative to cascade 0's depth range");
 CVAR(float, r_csmSlopeScaledDepthBias, 1.0f, 0, "Depth slope multiplier for CSM bias");
 
+// Atmosphere
+CVAR_MINMAX(int, r_atmosphereTransmittanceLUTWidth, 256, BE1::CVar::Flag::Archive, "transmittance LUT width in texels", 2, 512);
+CVAR_MINMAX(int, r_atmosphereTransmittanceLUTHeight, 64, BE1::CVar::Flag::Archive, "transmittance LUT height in texels", 2, 256);
+CVAR_MINMAX(int, r_atmosphereTransmittanceLUTSampleCount, 64, BE1::CVar::Flag::Archive, "integration samples per transmittance ray", 1, 512);
+CVAR_MINMAX(int, r_atmosphereMultipleScatteringLUTWidth, 32, BE1::CVar::Flag::Archive, "multiple scattering LUT width in texels", 2, 64);
+CVAR_MINMAX(int, r_atmosphereMultipleScatteringLUTHeight, 32, BE1::CVar::Flag::Archive, "multiple scattering LUT height in texels", 2, 64);
+CVAR_MINMAX(int, r_atmosphereMultipleScatteringLUTSampleCount, 32, BE1::CVar::Flag::Archive, "integration samples per multiple scattering direction (1-512)", 1, 512);
+CVAR_MINMAX(int, r_atmosphereSkyViewLUTWidth, 200, BE1::CVar::Flag::Archive, "sky view LUT width in texels", 2, 768);
+CVAR_MINMAX(int, r_atmosphereSkyViewLUTHeight, 100, BE1::CVar::Flag::Archive, "sky view LUT height in texels (rounded down to an even height)", 4, 432);
+CVAR_MINMAX(int, r_atmosphereSkyViewLUTSampleCount, 64, BE1::CVar::Flag::Archive, "integration samples per sky view ray", 1, 512);
+CVAR_MINMAX(int, r_atmosphereAerialPerspectiveLUTWidth, 32, BE1::CVar::Flag::Archive, "aerial perspective LUT width in texels", 2, 128);
+CVAR_MINMAX(int, r_atmosphereAerialPerspectiveLUTHeight, 32, BE1::CVar::Flag::Archive, "aerial perspective LUT height in texels", 2, 128);
+CVAR_MINMAX(int, r_atmosphereAerialPerspectiveLUTSliceCount, 16, BE1::CVar::Flag::Archive, "aerial perspective LUT depth intervals (texture depth = slice count + 1)", 1, 64);
+CVAR_MINMAX(float, r_atmosphereAerialPerspectiveLUTMaxDistance, 96.0f, BE1::CVar::Flag::Archive, "ray distance from the camera to the last aerial perspective LUT boundary (km)", 0.01f, 1000.0f);
+CVAR_MINMAX(int, r_atmosphereAerialPerspectiveLUTSamplesPerSlice, 2, BE1::CVar::Flag::Archive, "integration samples added per aerial perspective LUT slice", 1, 8);
+CVAR_MINMAX(int, r_atmosphereAerialPerspectiveMode, 0, BE1::CVar::Flag::Archive, "aerial perspective mode (0 = auto, 1 = LUT, 2 = ray marching)", 0, 2);
+CVAR_MINMAX(int, r_atmosphereAerialPerspectiveRayMarchingSampleCountMin, 4, BE1::CVar::Flag::Archive, "minimum samples per aerial perspective ray", 1, 128);
+CVAR_MINMAX(int, r_atmosphereAerialPerspectiveRayMarchingSampleCountMax, 32, BE1::CVar::Flag::Archive, "maximum samples per aerial perspective ray (at least the minimum)", 1, 128);
+CVAR_MINMAX(float, r_atmosphereAerialPerspectiveRayMarchingDistanceToSampleCountMax, 100.0f, BE1::CVar::Flag::Archive, "atmospheric path length at which aerial perspective reaches the maximum sample count (km)", 0.01f, 1000.0f);
+
 // Fog (Common)
 CVAR_MINMAX(float, r_fogNearDepth, 0.0f, 0, "start depth for analytic height fog and volumetric fog (-view Z, meters)", 0.0f, 10000.0f);
 CVAR_MINMAX(float, r_fogAnisotropy, 0.3f, 0, "shared Henyey-Greenstein anisotropy for height fog and local fog volumes", -0.9f, 0.9f);
@@ -118,25 +145,6 @@ CVAR(bool, r_vfogTemporal, true, 0, "accumulate reprojected volumetric fog sourc
 CVAR_MINMAX(float, r_vfogTemporalHistoryWeight, 0.9f, 0, "volumetric fog history weight before view-direction attenuation", 0.0f, 0.99f);
 CVAR_MINMAX(int, r_vfogDebug, 0, 0, "volumetric fog debug output: 0 composite, 1 fog and aerial perspective optical depth (0-3, blue to red), 2 depth slices, 3 extinction coefficient, 4 scattering source, 5 accumulated scattering, 6 transmittance", 0, 6);
 CVAR_MINMAX(int, r_vfogDebugSlice, 32, 0, "volumetric fog debug slice index (zero-based); modes 3-4 sample the slice, modes 5-6 sample its far boundary", 0, 255);
-
-// MSAA
-CVAR_MINMAX(int, r_msaa, 1, BE1::CVar::Flag::Archive, "MSAA sample count (1 = off, 2/4/8 = enabled)", 0, 8);
-
-// TAA
-CVAR(bool, r_taa, true, BE1::CVar::Flag::Archive, "enable temporal anti-aliasing");
-CVAR(bool, r_taaJitter, true, 0, "enable temporal projection jitter");
-CVAR_MINMAX(int, r_taaJitterSampleCount, 16, 0, "temporal projection jitter sample count", 1, 64);
-CVAR_MINMAX(float, r_taaHistoryWeight, 0.95f, 0, "temporal anti-aliasing history blend weight", 0.0f, 1.0f);
-CVAR_MINMAX(float, r_taaColorBoxSigma, 2.0f, 0, "temporal anti-aliasing variance color box sigma scale", 0.0f, 15.0f);
-CVAR_MINMAX(float, r_taaSubpixelWeight, 0.5f, 0, "temporal anti-aliasing maximum subpixel current frame weight", 0.0f, 1.0f);
-CVAR_MINMAX(float, r_taaLuminanceWeight, 0.25f, 0, "temporal anti-aliasing luminance mismatch history rejection weight", 0.0f, 1.0f);
-CVAR_MINMAX(float, r_taaDepthFallbackThreshold, 1.0f, 0, "temporal anti-aliasing depth fallback linear depth threshold", 0.0f, 10000.0f);
-
-// Hi-Z Occlusion Culling
-CVAR(bool, r_hiZOcclusionCulling, false, 0, "enable Hi-Z occlusion culling");
-CVAR(bool, r_hiZOcclusionCullingFreeze, false, 0, "freeze Hi-Z occlusion culling depth pyramid updates");
-CVAR(bool, r_hiZDebugPreview, false, 0, "enable Hi-Z debug preview texture update");
-CVAR_MINMAX(int, r_hiZDebugPreviewMipLevel, 0, 0, "Hi-Z debug preview mip level", 0, RenderHiZMaxLevelCount - 1);
 
 // Ambient Occlusion
 CVAR_MINMAX(int, r_ao, 1, BE1::CVar::Flag::Archive, "ambient occlusion mode: 0 = off, 1 = GTAO", 0, 1);
@@ -171,14 +179,6 @@ CVAR_MINMAX(float, r_ssrRoughnessFadeStart, 0.6f, 0, "SSR roughness where reflec
 CVAR_MINMAX(float, r_ssrRoughnessFadeEnd, 0.8f, 0, "SSR roughness where reflection confidence reaches zero and tracing stops", 0.0f, 1.0f);
 CVAR(bool, r_ssrTemporal, true, 0, "enable SSR temporal accumulation");
 CVAR_MINMAX(float, r_ssrTemporalHistoryWeight, 0.95f, 0, "SSR temporal history weight", 0.0f, 0.99f);
-
-// Texture
-CVAR_MINMAX(int, r_textureFilter, 4, BE1::CVar::Flag::Archive, "texture filtering mode for material samplers", 0, static_cast<int>(RHI::TextureFilter::Count) - 1);
-CVAR_MINMAX(int, r_textureMaxAnisotropy, 8, BE1::CVar::Flag::Archive, "maximum anisotropy for material samplers", 1, 16);
-CVAR(int, r_textureStreamingStreamInDelay, 0, 0, "texture streaming frame delay before loading higher-resolution mips");
-CVAR(int, r_textureStreamingMaxRequestsPerFrame, 256, 0, "maximum texture streaming requests per frame");
-CVAR_MINMAX(int, r_textureStreamingMaxLevelReduction, 6, 0, "maximum mip level reduction for streaming textures", 0, 16);
-CVAR(int, r_textureStreamingMinResidentMaxDimension, 64, 0, "minimum requested resident texture max dimension");
 
 // Tone Mapping
 CVAR(bool, r_toneMapping, true, 0, "enable compute tone mapping");
