@@ -51,18 +51,25 @@ static uint64_t BuildOpaqueSortKey(const FrameSurf *frameSurf, RHI::PipelineStat
     return (psoSortId << 48) | (subMeshIndex << 32) | (lodLevel << 28) | (shaderMaterialIndex << 12) | roughDepth;
 }
 
-static uint64_t BuildDepthSortKey(const FrameSurf *frameSurf) {
-    //--------------------------------------------------------------
-    // 0x8000000000000000 ( 1비트, 0~1)          : alpha-test bucket
-    // 0x7FFFFFFF00000000 (31비트, 0~2147483647) : shader material index (alpha-test only)
-    // 0x00000000FFFFFFFF (32비트, 0~4294967295) : near-to-far view depth
-    //--------------------------------------------------------------
-    const bool alphaTest = (frameSurf->baseFeatureSet.flags & ShaderFeatureSet::AlphaTestMask) != 0;
-    const uint64_t alphaTestBucket = alphaTest ? 1ull : 0ull;
-    const uint64_t shaderMaterialIndex = alphaTest ? (frameSurf->shaderMaterialIndex & 0x7FFFFFFFull) : 0;
-    const uint64_t depthKey = static_cast<uint64_t>(FloatToDescendingSortKey(frameSurf->viewZ));
+static uint64_t BuildDepthSortKey(const FrameSurf *frameSurf, const RHI::PipelineState *pso) {
+    const uint64_t depthKey = FloatToDescendingSortKey(frameSurf->viewZ);
+    const uint32_t flags = frameSurf->baseFeatureSet.flags;
 
-    return (alphaTestBucket << 63) | (shaderMaterialIndex << 32) | depthKey;
+    if (flags & ShaderFeatureSet::AlphaTestMask) {
+        // Alpha-test bucket (1 bit), shader material index (31 bits), near-to-far depth (32 bits).
+        const uint64_t shaderMaterialIndex = frameSurf->shaderMaterialIndex & 0x7FFFFFFFu;
+        return (1ull << 63) | (shaderMaterialIndex << 32) | depthKey;
+    }
+
+    // 깊이 상위 12비트로 front-to-back 순서를 유지하고, 버킷 안에서 인스턴싱 가능한 표면을 모은다.
+    // Alpha test (1) | Depth bucket (12) | PSO (13) | SubMesh (11) | LOD (7) | Fine depth (20)
+    static_assert(SubMesh::MaxLODLevel <= 0x7F);
+    const uint64_t depthBucket = depthKey >> 20;
+    const uint64_t psoSortId = pso ? (pso->sortId & 0x1FFFu) : 0;
+    const uint64_t subMeshIndex = frameSurf->subMesh->GetID() & 0x7FFu;
+    const uint64_t lodLevel = frameSurf->lodLevel;
+    const uint64_t fineDepth = depthKey & 0xFFFFFu;
+    return (depthBucket << 51) | (psoSortId << 38) | (subMeshIndex << 27) | (lodLevel << 20) | fineDepth;
 }
 
 static uint64_t BuildTransparentSortKey(const FrameSurf *frameSurf) {
@@ -474,7 +481,7 @@ void RenderPassBuilder::AddSceneDrawSurfs(const FrameCamera *frameCamera, const 
             if (transparentSSRPrepass && IsTransparentSSRReceiver(frameSurf)) {
                 const ShaderFeatureSet featureSet = frameSurf->baseFeatureSet | transparentSSRPrepass->featureSet;
                 const RenderPassPSOResolver::ResolveResult rr = transparentSSRPrepassPSOResolver.Resolve(frameSurf, featureSet, allowAsyncPSOBuild);
-                AddDrawSurf(transparentSSRPrepass, frameSurf, BuildDepthSortKey(frameSurf), rr.inputLayoutId, rr.pso);
+                AddDrawSurf(transparentSSRPrepass, frameSurf, BuildDepthSortKey(frameSurf, rr.pso), rr.inputLayoutId, rr.pso);
             }
             assert(blendPass);
             const ShaderFeatureSet featureSet = BuildSurfaceFeatureSet(frameSurf, blendPass, directLighting, indirectLighting);
@@ -512,7 +519,7 @@ void RenderPassBuilder::AddOpaqueDrawSurfs(const FrameSurf *frameSurf, const Sce
         if (!prepassPSO || !rr.pso) {
             return;
         }
-        AddDrawSurf(prepass, frameSurf, BuildDepthSortKey(frameSurf), prepassInputLayoutId, prepassPSO);
+        AddDrawSurf(prepass, frameSurf, BuildDepthSortKey(frameSurf, prepassPSO), prepassInputLayoutId, prepassPSO);
     }
     AddDrawSurf(opaquePass, frameSurf, BuildOpaqueSortKey(frameSurf, rr.pso), rr.inputLayoutId, rr.pso);
 }
@@ -522,12 +529,15 @@ void RenderPassBuilder::SortSceneDrawSurfs(RenderFrame *frame, const ScenePasses
     if (passes.prepass) {
         SortDrawSurfs(frame, passes.prepass);
     }
+
     if (passes.opaquePass) {
         SortDrawSurfs(frame, passes.opaquePass);
     }
+
     if (passes.transparentSSRPrepass) {
         SortDrawSurfs(frame, passes.transparentSSRPrepass);
     }
+
     if (passes.blendPass) {
         SortDrawSurfs(frame, passes.blendPass);
     }
