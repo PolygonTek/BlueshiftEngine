@@ -1373,8 +1373,29 @@ void RenderWorld::SetupFrameCascadedShadow(RenderFrame *frame, const RenderCamer
     }
     frameCascadedShadow->PrepareCasterCulling(frameSettings, cascadeFilterRadii, receiverViewMargin);
 
-    // RenderObject 를 한 번 순회하여 caster 와 cascade mask 를 수집한다.
-    FindDirectionalShadowCasters(frame, renderCamera, frameCascadedShadow);
+    // 바다와 볼류메트릭 안개는 가시 객체의 worldAABB 밖에서도 그림자를 샘플링할 수 있다.
+    uint32_t casterCascadeCount = frameCascadedShadow->cascadeCount;
+    if (!singleCascade && !hasOceanSurface && !frameCamera->fog.volumetric.HasLightScattering() && !frameCamera->worldAABB.IsCleared()) {
+        const BE1::Mat3 &lightAxis = frameCascadedShadow->lightAxis;
+        const BE1::Vec3 center = frameCamera->worldAABB.Center();
+        const BE1::Vec3 extents = frameCamera->worldAABB[1] - center;
+        const BE1::Vec3 receiverCenter = lightAxis.TransposedMulVec(center);
+        const BE1::Vec3 receiverExtents(extents.AbsDot(lightAxis[0]), extents.AbsDot(lightAxis[1]), extents.AbsDot(lightAxis[2]));
+
+        // halfWidth 는 전환 영역과 샘플링 여유를 뺀 XY 반폭이며 Z 반폭보다 작다.
+        // 모든 receiver 가 이 범위 안이면 셰이더의 첫 번째/두 번째 유효 cascade 검색은 여기서 끝난다.
+        for (uint32_t i = 0; i + 1 < casterCascadeCount; ++i) {
+            const BE1::Vec3 offset = (receiverCenter - frameCascadedShadow->cascades[i].lightSpaceCenter).Abs();
+            if ((offset + receiverExtents).MaxComponent() < frameCascadedShadow->overlaps[i].halfWidth) {
+                casterCascadeCount = i + 1;
+                break;
+            }
+        }
+    }
+
+    // RenderObject 를 한 번 순회하여 caster 와 cascade mask 를 수집한다. 비어 있는 slice 도 기존대로 clear 한다.
+    const uint8_t cascadeMask = static_cast<uint8_t>(BIT(casterCascadeCount) - 1);
+    FindDirectionalShadowCasters(frame, renderCamera, frameCascadedShadow, cascadeMask);
 
     const float farFadeRange = (csmMaxDistance - cameraDesc.zNear) * frameSettings.csmFadeFraction;
     frameCascadedShadow->shaderData.farFadeStart = csmMaxDistance - farFadeRange;
@@ -1407,13 +1428,12 @@ static float CalcDirectionalShadowSquaredLODErrorLimit(const FrameCascadedShadow
     return CalcLocalLODErrorLimitSqr(worldMatrix, cascadePixelsPerWorldUnit, shadowTexelErrorLimit);
 }
 
-void RenderWorld::FindDirectionalShadowCasters(RenderFrame *frame, const RenderCamera *renderCamera, const FrameCascadedShadow *cascadedShadow) {
+void RenderWorld::FindDirectionalShadowCasters(RenderFrame *frame, const RenderCamera *renderCamera, const FrameCascadedShadow *cascadedShadow, uint8_t cascadeMask) {
     PROFILER_CPU_SCOPED_EVENT("RenderWorld::FindDirectionalShadowCasters");
 
     const RenderCamera::Desc &cameraDesc = renderCamera->GetDesc();
     const bool renderStaticOnly = BE1::HasFlag(cameraDesc.flags, RenderCamera::Flag::StaticOnly);
     const float meshLODPixelError = frame->GetRenderFrameSettings().meshLODPixelError;
-    const uint8_t allCascades = static_cast<uint8_t>(BIT(cascadedShadow->cascadeCount) - 1);
 
     for (RenderObject *renderObject : renderObjects) {
         if (!renderObject || !renderObject->desc.meshInstance || !BE1::HasFlag(renderObject->desc.flags, RenderObject::Flag::CastShadows)) {
@@ -1428,7 +1448,7 @@ void RenderWorld::FindDirectionalShadowCasters(RenderFrame *frame, const RenderC
             continue;
         }
 
-        const uint8_t shadowCascadeMask = cascadedShadow->FilterCasterCascadeMask(renderObject->worldAABB, allCascades);
+        const uint8_t shadowCascadeMask = cascadedShadow->FilterCasterCascadeMask(renderObject->worldAABB, cascadeMask);
 
         // 오브젝트가 모든 캐스캐이드에서 컬링되면 shadow-map 에 그릴 필요가 없다.
         if (shadowCascadeMask == 0) {

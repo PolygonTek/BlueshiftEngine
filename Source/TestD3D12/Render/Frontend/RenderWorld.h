@@ -263,7 +263,7 @@ private:
     void                        FindFrameLights(RenderFrame *frame, RenderCamera *renderCamera, FrameCamera *frameCamera);
     void                        SetupFrameShadowAtlas(RenderFrame *frame, RenderCamera *renderCamera, FrameCamera *frameCamera);
     void                        SetupFrameCascadedShadow(RenderFrame *frame, const RenderCamera *renderCamera, FrameCamera *frameCamera);
-    void                        FindDirectionalShadowCasters(RenderFrame *frame, const RenderCamera *renderCamera, const FrameCascadedShadow *cascadedShadow);
+    void                        FindDirectionalShadowCasters(RenderFrame *frame, const RenderCamera *renderCamera, const FrameCascadedShadow *cascadedShadow, uint8_t cascadeMask);
     void                        FindLocalShadowCasters(RenderFrame *frame, const RenderCamera *renderCamera, FrameCamera *frameCamera);
     void                        BuildLocalShadowSurfaceLists(RenderFrame *frame, FrameShadowAtlas *frameShadowAtlas);
     bool                        IsFrameObjectRegisteredInCurrentView(const RenderObject *renderObject) const;
