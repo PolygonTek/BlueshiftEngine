@@ -94,7 +94,7 @@ public:
 
         friend constexpr std::true_type EnableBitmaskEnum(ChangeFlag) noexcept { return {}; }
 
-        GpuFFT::FFTSize             fftSize = GpuFFT::FFTSize::FFT512;
+        GpuFFT::FFTSize             fftSize = GpuFFT::FFTSize::FFT256;
         float                       displacementScale = 1.3f;       ///< linear scale applied to the final displacement and derivatives
         float                       choppiness = 1.0f;              ///< horizontal displacement 배율. 클수록 파봉이 날카로워지지만 surface folding 이 발생할 수 있다.
         bool                        crossDerivativeEnabled = true;  ///< Dxdy 를 생성하여 정확한 Jacobian, normal 및 foam source 계산에 사용한다.
@@ -109,10 +109,10 @@ public:
         float                       depth = 50.0f;                  ///< 유한 수심 분산 관계와 TMA 수심 보정에 사용하는 수심 (m)
         float                       smallWaveDamping = 0.02f;       ///< 짧은 파장을 exp(-k^2 * damping^2) 로 감쇠하는 길이 척도
 
-        uint32_t                    cascadeCount = 3;               ///< 활성 cascade 개수 [1, MaxCascadeCount]
+        uint32_t                    cascadeCount = 4;               ///< 활성 cascade 개수 [1, MaxCascadeCount]
         CascadeDesc                 cascades[MaxCascadeCount];
         CascadeSettings             cascadeSettings[MaxCascadeCount]; ///< cascades 와 같은 index 를 사용하는 spectrum 재생성 비의존 설정
-        float                       cascadeBeta = 0.5f;             ///< high frequency boundary ratio
+        float                       cascadeBeta = 0.559f;           ///< high frequency boundary ratio
 
         bool                        foamEnabled = true;             ///< foam 생성, history 갱신 및 surface 합성을 활성화한다.
 

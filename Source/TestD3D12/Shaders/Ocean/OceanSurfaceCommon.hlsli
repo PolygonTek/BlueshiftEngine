@@ -115,6 +115,7 @@ PSInput VSMain(uint vertexID : SV_VertexID, uint instanceID : SV_InstanceID) {
     const GeometryClipmapVertex vertex = GetGeometryClipmapVertex(vertexID, patch, cameraConstants.cameraOrigin.xy);
     float2 samplePositionXY;
     float3 worldPos;
+
     // 전환 구간 밖은 한 번만 샘플링한다. 경계에서는 parent 와 같은 좌표/mip/거리 가중치를 사용한다.
     [branch]
     if (vertex.morph <= 0.0f) {
@@ -152,19 +153,19 @@ struct OceanSurfaceInput {
     float viewDistance;
     float3 normal;
     float roughness;
-    float foamComplement;
-    bool foamEnabled;
+    float jacobian;
+    float foamHistoryComplement;
 };
 
 // Main 과 Prepass 가 같은 displacement derivative, 양면 normal, Specular AA 를 사용한다.
 OceanSurfaceInput PrepareOceanSurfaceInput(PSInput input, bool isFrontFace) {
-    const bool foamEnabled = (oceanSurfaceParams.surfaceOptions & OceanSurfaceFlag::FoamEnabled) != 0u;
+    const bool showFoamHistory = (oceanSurfaceParams.surfaceOptions & OceanSurfaceFlag::FoamHistoryVisible) != 0u;
     const float3 viewVector = cameraConstants.cameraOrigin - input.worldPos;
     const float viewDistance = length(viewVector);
     const float4 cascadeLodWeights = GetOceanCascadeLodWeights(viewDistance);
     float Dxdy = 0.0f;
     float4 derivatives = 0.0f;
-    float foamComplement = 1.0f;
+    float foamHistoryComplement = 1.0f;
 
     // 활성 cascade 의 displacement derivative 와 foam history 를 pixel 단위로 합성한다.
     [unroll]
@@ -173,6 +174,7 @@ OceanSurfaceInput PrepareOceanSurfaceInput(PSInput input, bool isFrontFace) {
         if (cascadeIndex >= oceanSurfaceParams.cascadeCount) {
             break;
         }
+
         const float cascadeLodWeight = cascadeLodWeights[cascadeIndex];
         if (cascadeLodWeight > OceanCascadeLodThreshold) {
             const float2 uv = input.samplePositionXY / GetCascadePatchSize(cascadeIndex);
@@ -182,9 +184,9 @@ OceanSurfaceInput PrepareOceanSurfaceInput(PSInput input, bool isFrontFace) {
             Dxdy += displacementAndDerivativeMap.Sample(linearWrapSampler, float3(uv, displacementSlice)).w * cascadeLodWeight;
             derivatives += displacementAndDerivativeMap.Sample(linearWrapSampler, float3(uv, derivativeSlice)) * cascadeLodWeight;
 
-            if (foamEnabled) {
+            if (showFoamHistory) {
                 const float cascadeFoam = saturate(foamHistoryMap.Sample(linearWrapSampler, float3(uv, float(cascadeIndex))));
-                foamComplement *= 1.0f - cascadeFoam * cascadeLodWeight;
+                foamHistoryComplement *= 1.0f - cascadeFoam * cascadeLodWeight;
             }
         }
     }
@@ -192,12 +194,14 @@ OceanSurfaceInput PrepareOceanSurfaceInput(PSInput input, bool isFrontFace) {
     Dxdy *= oceanSurfaceParams.displacementScale;
     derivatives *= oceanSurfaceParams.displacementScale;
 
-    // 합성한 derivative 의 Jacobian 으로 변위된 수면의 geometric normal 을 복원한다.
-    const float3 geometricNormal = CalculateOceanSurfaceNormal(Dxdy, derivatives);
+    // 합성한 derivative 로 geometric normal 을 복원하고 정규화 전의 Jacobian 을 흰 파봉에 사용한다.
+    float jacobian;
+    const float3 geometricNormal = CalculateOceanSurfaceNormal(Dxdy, derivatives, jacobian);
 
     // 직교 투영은 평행한 시선을 사용한다. 원근 투영은 LOD 용으로 구한 거리를 재사용한다.
     const float3 V = cameraConstants.IsOrthogonal() ? -cameraConstants.cameraForward : viewVector / max(viewDistance, 0.0001f);
     float3 normal = geometricNormal * (isFrontFace ? 1.0f : -1.0f);
+
     // 시선에 수직인 성분을 유지하고 카메라 반대쪽을 향하는 성분만 뒤집는다.
     if (dot(normal, V) < 0.0f) {
         normal = reflect(normal, V);
@@ -213,8 +217,8 @@ OceanSurfaceInput PrepareOceanSurfaceInput(PSInput input, bool isFrontFace) {
     surface.viewDistance = viewDistance;
     surface.normal = normal;
     surface.roughness = specularRoughness;
-    surface.foamComplement = foamComplement;
-    surface.foamEnabled = foamEnabled;
+    surface.jacobian = jacobian;
+    surface.foamHistoryComplement = foamHistoryComplement;
     return surface;
 }
 

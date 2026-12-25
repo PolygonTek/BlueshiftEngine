@@ -81,7 +81,12 @@ public:
         float                       scatterHeight = 12.0f;          ///< 산란색이 최대 강도에 도달하는 기준 수면 위 높이 (m)
         BE1::Color3                 foamColor = BE1::Color3(0.955f, 0.978f, 1.0f); ///< sRGB foam color
         float                       foamDetailMapSize = 16.0f;      ///< foam detail map 이 world-space 에서 한 번 반복되는 크기 (m)
-        float                       foamDetailStrength = 1.0f;      ///< foam history mask 에 foam detail map 을 적용하는 강도 [0, 1]
+        float                       foamDetailStrength = 1.0f;      ///< 합성한 foam mask 에 foam detail map 을 적용하는 강도 [0, 1]
+        bool                        showFoamHistory = true;         ///< 누적 거품의 표시만 제어하며 history 갱신은 유지한다.
+        bool                        whitecapsEnabled = true;        ///< 현재 파면의 압축으로 생기는 흰 파봉을 표시한다.
+        float                       whitecapThreshold = 0.5f;       ///< 합성한 수평 변위의 Jacobian 이 이 값보다 작을 때 흰 파봉이 나타난다.
+        float                       whitecapTransition = 0.2f;      ///< 발생 임계값부터 최대 강도까지의 Jacobian 감소 폭
+        float                       whitecapStrength = 1.0f;        ///< 흰 파봉의 최대 불투명도 [0, 1]
         float                       cascadeFadeScale = 20.0f;       ///< cascade patch size 에 곱해 거리 기반 fade 구간을 정하는 배율
 
         bool                        IsValid() const;

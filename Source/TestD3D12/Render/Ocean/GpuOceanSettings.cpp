@@ -24,7 +24,7 @@ GpuOcean::SimulationSettings::SimulationSettings() {
     for (uint32_t cascadeIndex = 0; cascadeIndex < MaxCascadeCount; ++cascadeIndex) {
         cascades[cascadeIndex].randomSeed = 123 * (cascadeIndex + 1);
     }
-    InitCascades(512.0f, 0.5f);
+    InitCascades(1000.0f, 0.5f);
 }
 
 void GpuOcean::SimulationSettings::InitCascades(float largestPatchSize, float beta) {

@@ -28,7 +28,8 @@
 static constexpr float MinOceanSurfaceShaderDivisor = 1.0e-4f;
 
 bool GpuOceanSurface::Settings::IsValid() const {
-    return clipmap.IsValid() && maxDisplacement >= 0.0f && horizonPixelError > 0.0f;
+    return clipmap.IsValid() && maxDisplacement >= 0.0f && horizonPixelError > 0.0f &&
+        whitecapThreshold >= -1.0f && whitecapThreshold <= 1.0f && whitecapTransition > 0.0f && whitecapTransition <= 1.0f && whitecapStrength >= 0.0f && whitecapStrength <= 1.0f;
 }
 
 void GpuOceanSurface::Init(GpuOcean *gpuOcean) {
@@ -288,6 +289,12 @@ void GpuOceanSurface::UpdateShaderParams(const Settings &settings, uint64_t sett
         cascadeVertexMipLevels[cascadeIndex] = BE1::Math::Log2(scaledBaseSpacing / patchSize);
     }
 
+    const float cascadeFadeScale = BE1::Max(settings.cascadeFadeScale, MinOceanSurfaceShaderDivisor);
+    const float sqrtF0 = BE1::Math::Sqrt(BE1::Clamp(settings.fresnelF0, 0.0f, 0.99f));
+
+    // GetOceanCascadeLodWeights 에서 모든 cascade 의 변위가 사라지는 거리.
+    cascadeFadeEnd = 2.0f * largestPatchSize * cascadeFadeScale;
+
     shaderParams.cascadePatchSizes = float4(cascadePatchSizes);
     shaderParams.cascadeVertexMipLevels = float4(cascadeVertexMipLevels);
     shaderParams.surfaceHeight = settings.height;
@@ -298,14 +305,14 @@ void GpuOceanSurface::UpdateShaderParams(const Settings &settings, uint64_t sett
     shaderParams.scatterColor = float3(settings.scatterColor.SRGBToLinear());
     shaderParams.scatterHeight = BE1::Max(settings.scatterHeight, MinOceanSurfaceShaderDivisor);
     shaderParams.foamColor = float3(settings.foamColor.SRGBToLinear());
-    shaderParams.cascadeFadeScale = BE1::Max(settings.cascadeFadeScale, MinOceanSurfaceShaderDivisor);
-    // GetOceanCascadeLodWeights 에서 모든 cascade 의 변위가 사라지는 거리.
-    cascadeFadeEnd = 2.0f * largestPatchSize * shaderParams.cascadeFadeScale;
+    shaderParams.cascadeFadeScale = cascadeFadeScale;
     shaderParams.foamDetailMapSize = BE1::Max(settings.foamDetailMapSize, MinOceanSurfaceShaderDivisor);
     shaderParams.foamDetailStrength = settings.foamDetailStrength;
+    shaderParams.whitecapThreshold = settings.whitecapThreshold;
+    shaderParams.whitecapInvTransition = 1.0f / BE1::Max(settings.whitecapTransition, MinOceanSurfaceShaderDivisor);
+    shaderParams.whitecapStrength = settings.whitecapStrength;
     shaderParams.refractionDistance = BE1::Max(settings.refractionDistance, 0.0f);
     shaderParams.absorptionDistance = BE1::Max(settings.absorptionDistance, MinOceanSurfaceShaderDivisor);
-    const float sqrtF0 = BE1::Math::Sqrt(BE1::Clamp(settings.fresnelF0, 0.0f, 0.99f));
     shaderParams.airToWaterEta = (1.0f - sqrtF0) / (1.0f + sqrtF0);
     shaderParams.waterToAirEta = (1.0f + sqrtF0) / (1.0f - sqrtF0);
     shaderParams.cascadeCount = cascadeCount;
@@ -376,8 +383,7 @@ static uint32_t CalculateClipmapLevelCount(const GpuOceanSurface::Settings &sett
     return levelCount;
 }
 
-bool GpuOceanSurface::PrepareDraw(RHI::FrameThreadData *frameThreadData, const Settings &settings, const View &view,
-    const RHI::Texture *sceneColorTexture, const RHI::Texture *sceneDepthTexture, PreparedDraw &preparedDraw, uint64_t settingsRevision) {
+bool GpuOceanSurface::PrepareDraw(RHI::FrameThreadData *frameThreadData, const Settings &settings, const View &view, const RHI::Texture *sceneColorTexture, const RHI::Texture *sceneDepthTexture, PreparedDraw &preparedDraw, uint64_t settingsRevision) {
     PROFILER_CPU_SCOPED_EVENT("GpuOceanSurface::PrepareDraw");
 
     preparedDraw = {};
@@ -443,14 +449,23 @@ bool GpuOceanSurface::PrepareDraw(RHI::FrameThreadData *frameThreadData, const S
         return true;
     }
 
-    preparedDraw.patchInstanceBuffer = frameThreadData->AllocStructuredBuffer(
-        sizeof(GeometryClipmapPatch), preparedDraw.patchBatch.instanceCount, preparedDraw.patchBatch.instances);
+    preparedDraw.patchInstanceBuffer = frameThreadData->AllocStructuredBuffer(sizeof(GeometryClipmapPatch), preparedDraw.patchBatch.instanceCount, preparedDraw.patchBatch.instances);
     if (!preparedDraw.patchInstanceBuffer) {
         return false;
     }
 
     // 카메라별로 달라지는 값은 업로드 전에 모두 덮어쓴다.
-    shaderParams.surfaceOptions = gpuOcean->IsFoamEnabled() ? OceanSurfaceFlag::FoamEnabled : 0u;
+    shaderParams.surfaceOptions = 0u;
+
+    if (gpuOcean->IsFoamEnabled()) {
+        if (settings.showFoamHistory) {
+            shaderParams.surfaceOptions |= OceanSurfaceFlag::FoamHistoryVisible;
+        }
+        if (settings.whitecapsEnabled && settings.whitecapStrength > 0.0f) {
+            shaderParams.surfaceOptions |= OceanSurfaceFlag::WhitecapsEnabled;
+        }
+    }
+
     if (refractionEnabled) {
         shaderParams.surfaceOptions |= OceanSurfaceFlag::RefractionEnabled;
     }

@@ -66,7 +66,7 @@ void SceneOcean::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsWorld)
     app.SetCameraPitchYaw(9.0f, initialCameraYaw);
     app.SetCameraDistance(80.0f);
 
-    timeOfDay.SetHour(7.5);
+    timeOfDay.SetHour(9.0);
     timeOfDay.SetTimeScale(60.0);
     timeOfDay.SetPlaying(true);
 
@@ -878,27 +878,45 @@ void SceneOcean::BuildImGuiOcean() {
             oceanSettingsChanged = true;
         }
 
-        for (uint32_t cascadeIndex = 0; cascadeIndex < simulationSettings.cascadeCount; ++cascadeIndex) {
-            ImGui::PushID(static_cast<int>(cascadeIndex));
-            const GpuOcean::CascadeDesc &cascadeDesc = simulationSettings.cascades[cascadeIndex];
-            GpuOcean::CascadeSettings &cascadeSettings = simulationSettings.cascadeSettings[cascadeIndex];
-            if (ImGui::TreeNodeEx("FoamCascadeSettings", ImGuiTreeNodeFlags_DefaultOpen, "Cascade %u (%.2f m)", cascadeIndex, cascadeDesc.patchSize)) {
-                if (ImGui::SliderFloat("Threshold", &cascadeSettings.foamThreshold, -1.0f, 1.0f, "%.3f")) {
-                    oceanSettingsChanged = true;
-                }
+        if (ImGui::TreeNodeEx("Whitecaps", sectionFlags | ImGuiTreeNodeFlags_DefaultOpen)) {
+            oceanSettingsChanged |= ImGui::Checkbox("Enabled", &surfaceSettings.whitecapsEnabled);
+            ImGui::BeginDisabled(!surfaceSettings.whitecapsEnabled);
+            oceanSettingsChanged |= ImGui::SliderFloat("Threshold", &surfaceSettings.whitecapThreshold, -1.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SetItemTooltip("Whitecaps appear when the combined surface Jacobian falls below this value.");
+            oceanSettingsChanged |= ImGui::SliderFloat("Transition", &surfaceSettings.whitecapTransition, 0.01f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SetItemTooltip("Drop in the Jacobian from the threshold to full whitecap strength.");
+            oceanSettingsChanged |= ImGui::SliderFloat("Strength", &surfaceSettings.whitecapStrength, 0.0f, 1.0f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
+            ImGui::EndDisabled();
+            ImGui::TreePop();
+        }
 
-                if (ImGui::DragFloat("Generation rate", &cascadeSettings.foamGenerationRate, 0.05f, 0.0f, 20.0f, "%.3f 1/s")) {
-                    cascadeSettings.foamGenerationRate = BE1::Max(cascadeSettings.foamGenerationRate, 0.0f);
-                    oceanSettingsChanged = true;
-                }
+        if (ImGui::TreeNodeEx("Foam History", sectionFlags | ImGuiTreeNodeFlags_DefaultOpen)) {
+            oceanSettingsChanged |= ImGui::Checkbox("Show history", &surfaceSettings.showFoamHistory);
+            ImGui::SetItemTooltip("Foam history keeps updating while hidden.");
 
-                if (ImGui::DragFloat("Half-life", &cascadeSettings.foamHalfLife, 0.01f, 0.01f, 60.0f, "%.3f s")) {
-                    cascadeSettings.foamHalfLife = BE1::Max(cascadeSettings.foamHalfLife, 0.01f);
-                    oceanSettingsChanged = true;
+            for (uint32_t cascadeIndex = 0; cascadeIndex < simulationSettings.cascadeCount; ++cascadeIndex) {
+                ImGui::PushID(static_cast<int>(cascadeIndex));
+                const GpuOcean::CascadeDesc &cascadeDesc = simulationSettings.cascades[cascadeIndex];
+                GpuOcean::CascadeSettings &cascadeSettings = simulationSettings.cascadeSettings[cascadeIndex];
+                if (ImGui::TreeNodeEx("FoamCascadeSettings", ImGuiTreeNodeFlags_DefaultOpen, "Cascade %u (%.2f m)", cascadeIndex, cascadeDesc.patchSize)) {
+                    if (ImGui::SliderFloat("Threshold", &cascadeSettings.foamThreshold, -1.0f, 1.0f, "%.3f")) {
+                        oceanSettingsChanged = true;
+                    }
+
+                    if (ImGui::DragFloat("Generation rate", &cascadeSettings.foamGenerationRate, 0.05f, 0.0f, 20.0f, "%.3f 1/s")) {
+                        cascadeSettings.foamGenerationRate = BE1::Max(cascadeSettings.foamGenerationRate, 0.0f);
+                        oceanSettingsChanged = true;
+                    }
+
+                    if (ImGui::DragFloat("Half-life", &cascadeSettings.foamHalfLife, 0.01f, 0.01f, 60.0f, "%.3f s")) {
+                        cascadeSettings.foamHalfLife = BE1::Max(cascadeSettings.foamHalfLife, 0.01f);
+                        oceanSettingsChanged = true;
+                    }
+                    ImGui::TreePop();
                 }
-                ImGui::TreePop();
+                ImGui::PopID();
             }
-            ImGui::PopID();
+            ImGui::TreePop();
         }
         ImGui::EndDisabled();
         ImGui::TreePop();

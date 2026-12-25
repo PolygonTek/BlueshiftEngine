@@ -140,6 +140,30 @@ float3 SampleOceanRefraction(float2 pixelPosition, float3 worldPos, float viewDi
     return sceneColor * transmittance + waterBodyColor * (1.0f - transmittance);
 }
 
+float CalculateOceanFoam(float2 samplePositionXY, float historyComplement, float jacobian) {
+    const uint options = oceanSurfaceParams.surfaceOptions;
+    if ((options & (OceanSurfaceFlag::FoamHistoryVisible | OceanSurfaceFlag::WhitecapsEnabled)) == 0u) {
+        return 0.0f;
+    }
+
+    // 낮은 history 값이 넓은 회색 막처럼 보이지 않도록 cascade 합성 결과의 대비를 높인다.
+    float foam = smoothstep(0.0f, 1.0f, 1.0f - historyComplement);
+
+    // 현재 파면이 압축되는 순간에만 흰 파봉을 표시하며 이미 거품이 덮은 부분은 중복해서 더하지 않는다.
+    if ((options & OceanSurfaceFlag::WhitecapsEnabled) != 0u) {
+        const float compression = (oceanSurfaceParams.whitecapThreshold - jacobian) * oceanSurfaceParams.whitecapInvTransition;
+        const float whitecaps = smoothstep(0.0f, 1.0f, compression) * oceanSurfaceParams.whitecapStrength;
+        foam += whitecaps * (1.0f - foam);
+    }
+
+    if (oceanSurfaceParams.foamDetailStrength > 0.0f) {
+        const float2 foamDetailUV = samplePositionXY / oceanSurfaceParams.foamDetailMapSize;
+        const float foamDetail = foamDetailMap.Sample(linearWrapSampler, foamDetailUV).a;
+        foam *= lerp(1.0f, foamDetail, oceanSurfaceParams.foamDetailStrength);
+    }
+    return foam;
+}
+
 [RootSignature(OCEAN_ROOT_SIGNATURE)]
 OceanMainPSOutput PSMain(PSInput input, bool isFrontFace : SV_IsFrontFace) {
 #if DEBUG_CASCADED_SHADOW_MAP == 2
@@ -157,8 +181,6 @@ OceanMainPSOutput PSMain(PSInput input, bool isFrontFace : SV_IsFrontFace) {
     const float viewDistance = surface.viewDistance;
     const float3 normal = surface.normal;
     const float specularRoughness = surface.roughness;
-    const float foamComplement = surface.foamComplement;
-    const bool foamEnabled = surface.foamEnabled;
     const float NdotV = saturate(dot(normal, V));
     float fresnel = oceanSurfaceParams.fresnelF0 + (1.0f - oceanSurfaceParams.fresnelF0) * Pow5(1.0f - NdotV);
 
@@ -239,14 +261,7 @@ OceanMainPSOutput PSMain(PSInput input, bool isFrontFace : SV_IsFrontFace) {
     const float3 relativeScatter = oceanSurfaceParams.scatterColor * (1.0f - oceanSurfaceParams.waterColor);
     color += specularLighting + crestLighting * relativeScatter * ((1.0f - fresnel) * crestScatter);
 
-    // 낮은 history 값이 넓은 회색 막처럼 보이지 않도록 cascade 합성 결과의 대비를 높인다.
-    float foam = smoothstep(0.0f, 1.0f, 1.0f - foamComplement);
-
-    if (foamEnabled && oceanSurfaceParams.foamDetailStrength > 0.0f) {
-        const float2 foamDetailUV = input.samplePositionXY / oceanSurfaceParams.foamDetailMapSize;
-        const float foamDetail = foamDetailMap.Sample(linearWrapSampler, foamDetailUV).a;
-        foam *= lerp(1.0f, foamDetail, oceanSurfaceParams.foamDetailStrength);
-    }
+    const float foam = CalculateOceanFoam(input.samplePositionXY, surface.foamHistoryComplement, surface.jacobian);
 
     // 거품은 수면 normal 을 따르는 diffuse 재질로 조명한다. 거품이 없으면 Sky Light 샘플링을 생략한다.
     [branch]

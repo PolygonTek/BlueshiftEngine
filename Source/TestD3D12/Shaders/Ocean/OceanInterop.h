@@ -43,8 +43,9 @@ namespace OceanFoamFlag {
 }
 
 namespace OceanSurfaceFlag {
-    static const uint FoamEnabled = 1u << 0;
+    static const uint FoamHistoryVisible = 1u << 0;
     static const uint RefractionEnabled = 1u << 1;
+    static const uint WhitecapsEnabled = 1u << 2;
 }
 
 #ifdef __cplusplus
@@ -183,12 +184,16 @@ struct OceanSurfaceParams {
     float2 sceneSnapshotSize;
     float2 sceneSnapshotSizeRcp;
     uint cascadeCount;
+    float whitecapThreshold;
+    float whitecapInvTransition;
+    float whitecapStrength;
 };
 
 #ifdef __cplusplus
-static_assert(sizeof(OceanSurfaceParams) == 148, "OceanSurfaceParams must match the HLSL constant-buffer layout");
+static_assert(sizeof(OceanSurfaceParams) == 160, "OceanSurfaceParams must match the HLSL constant-buffer layout");
 static_assert(offsetof(OceanSurfaceParams, sceneSizeRcp) == 120, "Scene size reciprocal must match the HLSL offset");
 static_assert(offsetof(OceanSurfaceParams, cascadeCount) == 144, "Cascade count must follow the scene size parameters");
+static_assert(offsetof(OceanSurfaceParams, whitecapThreshold) == 148, "Whitecap parameters must share the cascade count register");
 #endif
 
 #endif // __OCEAN_INTEROP_H__
