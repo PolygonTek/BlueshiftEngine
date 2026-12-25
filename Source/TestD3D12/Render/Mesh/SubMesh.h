@@ -17,6 +17,7 @@
 #include "RHI/RHI.h"
 
 class Mesh;
+class MeshImporter;
 class RenderWorld;
 class RenderBackend;
 enum class MeshType : uint8_t;
@@ -49,6 +50,7 @@ struct Edge {
 
 class SubMesh {
     friend class Mesh;
+    friend class MeshImporter;
     friend class MeshManager;
     friend class RenderWorld;
     friend class RenderBackend;
@@ -142,6 +144,13 @@ private:
 
     void                    Alloc(uint32_t numVerts, uint32_t numIndexes);
     void                    Purge();
+
+                            /// 삼각형 순서를 최적화한다. 기존 edge 정보는 무효화된다.
+    bool                    OptimizeVertexCache();
+
+                            /// 인덱스 버퍼의 내용 중 firstLOD 부터 LOD 0 까지 순회하며 vertex 가 처음 참조되는 순서로
+                            /// 공유 vertex 와 weight 를 재배치하고, 모든 LOD 의 인덱스를 갱신한다.
+    void                    OptimizeVertexFetch(int firstLOD);
 
                             /// Copies CPU sub-mesh data. The destination should be allocated but not uploaded to the GPU.
     void                    CopyFrom(const SubMesh *other);

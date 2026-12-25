@@ -1589,20 +1589,53 @@ void SubMesh::GenerateLODs(int maxLevels) {
 }
 
 void SubMesh::OptimizeIndexedTriangles() {
+    if (OptimizeVertexCache()) {
+        OptimizeVertexFetch(0);
+    }
+}
+
+bool SubMesh::OptimizeVertexCache() {
     if (!alloced || numVerts == 0 || numIndexes == 0) {
-        return;
+        return false;
     }
 
     if (type != Mesh::Type::Reference || vertexCache->buffer != Graphics::NullBuffer || indexCache->buffer != Graphics::NullBuffer || lodIndexCaches) {
-        BE_WARNLOG("SubMesh::OptimizeIndexedTriangles: requires a reference mesh before GPU upload\n");
-        return;
+        BE_WARNLOG("SubMesh::OptimizeVertexCache: requires a reference mesh before GPU upload\n");
+        return false;
     }
 
     assert(numIndexes % 3 == 0);
     meshopt_optimizeVertexCache(indexes, indexes, numIndexes, numVerts);
 
+    // 정점 순서가 그대로여도 삼각형 순서가 바뀌면 각 모서리에 저장된 인접 삼각형 인덱스가 무효화된다.
+    // ComputeEdges 플래그가 설정되어 있으면 FinishSurfaces 에서 모서리 정보를 다시 계산한다.
+    if (edgesCalculated) {
+        Mem_AlignedFree(edges);
+        Mem_AlignedFree(edgeIndexes);
+        edges = nullptr;
+        edgeIndexes = nullptr;
+        numEdges = 0;
+        edgesCalculated = false;
+    }
+    return true;
+}
+
+void SubMesh::OptimizeVertexFetch(int firstLOD) {
     unsigned int *remap = (unsigned int *)Mem_Alloc16(sizeof(*remap) * numVerts);
-    unsigned int nextVertex = static_cast<unsigned int>(meshopt_optimizeVertexFetchRemap(remap, indexes, numIndexes, numVerts));
+    unsigned int nextVertex = static_cast<unsigned int>(meshopt_optimizeVertexFetchRemap(remap, Indexes(firstLOD), NumIndexes(firstLOD), numVerts));
+
+    // 더 정밀한 LOD 에서 처음 참조하는 정점만 뒤에 붙여 각 LOD 의 삼각형 순서를 유지한다.
+    for (int level = firstLOD - 1; level >= 0 && nextVertex < numVerts; --level) {
+        const VertIndex *levelIndexes = Indexes(level);
+        const int count = NumIndexes(level);
+        for (int i = 0; i < count; ++i) {
+            unsigned int &index = remap[levelIndexes[i]];
+            if (index == ~0u) {
+                index = nextVertex++;
+            }
+        }
+    }
+
     bool remapNeeded = false;
     for (int i = 0; i < numVerts; i++) {
         // Preserve unreferenced vertices so bounds and auxiliary vertex data remain valid.
@@ -1714,17 +1747,6 @@ void SubMesh::OptimizeIndexedTriangles() {
         }
     }
     Mem_AlignedFree(remap);
-
-    // Triangle order changes invalidate edge adjacency even when vertex order stays the same.
-    // FinishSurfaces rebuilds edges when requested by its finish flags.
-    if (edgesCalculated) {
-        Mem_AlignedFree(edges);
-        Mem_AlignedFree(edgeIndexes);
-        edges = nullptr;
-        edgeIndexes = nullptr;
-        numEdges = 0;
-        edgesCalculated = false;
-    }
 }
 
 BE_NAMESPACE_END
