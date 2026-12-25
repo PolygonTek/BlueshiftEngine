@@ -524,6 +524,70 @@ void RenderPassBuilder::AddOpaqueDrawSurfs(const FrameSurf *frameSurf, const Sce
     AddDrawSurf(opaquePass, frameSurf, BuildOpaqueSortKey(frameSurf, rr.pso), rr.inputLayoutId, rr.pso);
 }
 
+template <uint32_t BitsPerPass, typename Counter>
+static void RadixSortDrawSurfs(const DrawSurf2 **drawSurfs, uint32_t numDrawSurfs, const DrawSurf2 **tempDrawSurfs) {
+    constexpr uint32_t NumBuckets = 1u << BitsPerPass;
+    constexpr uint32_t BucketMask = NumBuckets - 1;
+    constexpr uint32_t NumPasses = (64 + BitsPerPass - 1) / BitsPerPass;
+    assert(numDrawSurfs > 0 && numDrawSurfs <= std::numeric_limits<Counter>::max());
+
+    Counter buckets[NumPasses][NumBuckets] = {};
+    for (uint32_t i = 0; i < numDrawSurfs; ++i) {
+        const uint64_t key = drawSurfs[i]->sortKey;
+        for (uint32_t pass = 0; pass < NumPasses; ++pass) {
+            ++buckets[pass][(key >> (pass * BitsPerPass)) & BucketMask];
+        }
+    }
+
+    const DrawSurf2 **src = drawSurfs;
+    const DrawSurf2 **dst = tempDrawSurfs;
+    for (uint32_t pass = 0; pass < NumPasses; ++pass) {
+        const uint32_t shift = pass * BitsPerPass;
+        Counter *offsets = buckets[pass];
+
+        // 모든 키가 같은 버킷에 속하면 현재 순서를 그대로 유지한다.
+        if (offsets[(src[0]->sortKey >> shift) & BucketMask] == numDrawSurfs) {
+            continue;
+        }
+
+        uint32_t sum = 0;
+        for (uint32_t i = 0; i < NumBuckets; ++i) {
+            const uint32_t count = offsets[i];
+            offsets[i] = static_cast<Counter>(sum);
+            sum += count;
+        }
+
+        for (uint32_t i = 0; i < numDrawSurfs; ++i) {
+            const DrawSurf2 *drawSurf = src[i];
+            const uint32_t bucket = (drawSurf->sortKey >> shift) & BucketMask;
+            dst[offsets[bucket]++] = drawSurf;
+        }
+        std::swap(src, dst);
+    }
+
+    // 실제 정렬 횟수가 홀수이면 최종 목록이 임시 버퍼에 남는다.
+    if (src != drawSurfs) {
+        memcpy(drawSurfs, src, numDrawSurfs * sizeof(drawSurfs[0]));
+    }
+}
+
+static void RadixSortDrawSurfs(const RenderPass *renderPass, const DrawSurf2 **tempDrawSurfs) {
+    const uint32_t numDrawSurfs = renderPass->numDrawSurfs;
+    const DrawSurf2 **drawSurfs = renderPass->drawSurfs;
+
+    // DrawSurf 가 1280 개 이상이면 11 또는 12 비트씩 처리해 최대 정렬 횟수를 8 회에서 6 회로 줄인다.
+    // 11 비트와 12 비트 정렬은 65535 개까지 16 비트 카운터를 사용해 집계 테이블 크기를 절반으로 줄인다.
+    if (numDrawSurfs < 1280) {
+        RadixSortDrawSurfs<8, uint32_t>(drawSurfs, numDrawSurfs, tempDrawSurfs);
+    } else if (numDrawSurfs < 2816) {
+        RadixSortDrawSurfs<11, uint16_t>(drawSurfs, numDrawSurfs, tempDrawSurfs);
+    } else if (numDrawSurfs <= UINT16_MAX) {
+        RadixSortDrawSurfs<12, uint16_t>(drawSurfs, numDrawSurfs, tempDrawSurfs);
+    } else {
+        RadixSortDrawSurfs<12, uint32_t>(drawSurfs, numDrawSurfs, tempDrawSurfs);
+    }
+}
+
 void RenderPassBuilder::SortSceneDrawSurfs(RenderFrame *frame, const ScenePasses &passes) {
     // 필요한 경우 각 render pass 마다 surface 들을 sorting 한다.
     if (passes.prepass) {
@@ -595,48 +659,5 @@ void RenderPassBuilder::SortDrawSurfs(RenderFrame *frame, RenderPass *renderPass
     }
 
     const DrawSurf2 **tempDrawSurfs = (const DrawSurf2 **)frame->MemAlloc(renderPass->numDrawSurfs * sizeof(tempDrawSurfs[0]));
-    RadixSortDrawSurfs(renderPass->drawSurfs, renderPass->numDrawSurfs, tempDrawSurfs);
-}
-
-void RenderPassBuilder::RadixSortDrawSurfs(const DrawSurf2 **drawSurfs, uint32_t numDrawSurfs, const DrawSurf2 **tempDrawSurfs) {
-    constexpr uint32_t NumBuckets = 256;
-    constexpr uint32_t NumPasses = 8;
-
-    const DrawSurf2 **src = drawSurfs;
-    const DrawSurf2 **dst = tempDrawSurfs;
-
-    for (uint32_t pass = 0; pass < NumPasses; pass++) {
-        const uint32_t shift = pass * 8;
-
-        uint32_t counts[NumBuckets] = {};
-
-        for (uint32_t i = 0; i < numDrawSurfs; i++) {
-            const uint32_t bucket = (src[i]->sortKey >> shift) & 0xFF;
-            counts[bucket]++;
-        }
-
-        uint32_t offsets[NumBuckets];
-        uint32_t sum = 0;
-
-        for (uint32_t i = 0; i < NumBuckets; i++) {
-            offsets[i] = sum;
-            sum += counts[i];
-        }
-
-        for (uint32_t i = 0; i < numDrawSurfs; i++) {
-            const DrawSurf2 *drawSurf = src[i];
-            const uint32_t bucket = (drawSurf->sortKey >> shift) & 0xFF;
-            dst[offsets[bucket]++] = drawSurf;
-        }
-
-        const DrawSurf2 **swap = src;
-        src = dst;
-        dst = swap;
-    }
-
-    // 8 passes 라 짝수 번 swap 되므로 보통 src == drawSurfs 이지만,
-    // pass 수가 바뀌어도 안전하게 유지.
-    if (src != drawSurfs) {
-        memcpy(drawSurfs, src, numDrawSurfs * sizeof(drawSurfs[0]));
-    }
+    RadixSortDrawSurfs(renderPass, tempDrawSurfs);
 }

@@ -52,7 +52,6 @@ private:
     RenderPass *                    AllocRenderPass(FrameCamera *frameCamera, RenderPassType type, ShaderFeatureSet passFeatureSet, VertexInputLayoutId passBaseInputLayoutId, uint32_t maxDrawSurfs);
     void                            AddDrawSurf(RenderPass *renderPass, const FrameSurf *frameSurf, uint64_t sortKey, VertexInputLayoutId inputLayoutId, RHI::PipelineState *pso);
     void                            SortDrawSurfs(RenderFrame *frame, RenderPass *renderPass);
-    void                            RadixSortDrawSurfs(const DrawSurf2 **drawSurfs, uint32_t numDrawSurfs, const DrawSurf2 **tempDrawSurfs);
 
     RenderPassPSOResolver           shadowPSOResolver;
     RenderPassPSOResolver           prepassPSOResolver;
