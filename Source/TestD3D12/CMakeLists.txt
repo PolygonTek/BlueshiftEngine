@@ -312,6 +312,8 @@ set(SRC_FILES
     Render/RenderInternal.cpp
     Render/Frontend/RenderPassPSOResolver.h
     Render/Frontend/RenderPassPSOResolver.cpp
+    Render/Frontend/DrawSurfSorter.h
+    Render/Frontend/DrawSurfSorter.cpp
     Render/Frontend/RenderPassBuilder.h
     Render/Frontend/RenderPassBuilder.cpp
     Render/Frontend/LightCullingBuilder.h

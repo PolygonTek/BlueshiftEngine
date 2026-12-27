@@ -21,7 +21,6 @@
 class RenderFrame;
 struct FrameShadowAtlas;
 struct RenderPass;
-struct DrawSurf2;
 struct FrameCamera;
 struct FrameSurf;
 enum class RenderPassType : uint8_t;
@@ -46,12 +45,10 @@ private:
     ScenePasses                     CreateScenePasses(FrameCamera *frameCamera, const ScenePassCounts &counts);
     void                            AddSceneDrawSurfs(const FrameCamera *frameCamera, const ScenePasses &passes);
     void                            AddOpaqueDrawSurfs(const FrameSurf *frameSurf, const ScenePasses &passes, bool directLighting, bool indirectLighting, bool allowAsyncPSOBuild);
-    void                            SortSceneDrawSurfs(RenderFrame *frame, const ScenePasses &passes);
 
     void                            AllocDrawSurfs(RenderFrame *frame, FrameCamera *frameCamera, uint32_t maxDrawSurfs);
     RenderPass *                    AllocRenderPass(FrameCamera *frameCamera, RenderPassType type, ShaderFeatureSet passFeatureSet, VertexInputLayoutId passBaseInputLayoutId, uint32_t maxDrawSurfs);
     void                            AddDrawSurf(RenderPass *renderPass, const FrameSurf *frameSurf, uint64_t sortKey, VertexInputLayoutId inputLayoutId, RHI::PipelineState *pso);
-    void                            SortDrawSurfs(RenderFrame *frame, RenderPass *renderPass);
 
     RenderPassPSOResolver           shadowPSOResolver;
     RenderPassPSOResolver           prepassPSOResolver;
