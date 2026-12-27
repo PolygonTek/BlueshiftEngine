@@ -43,6 +43,10 @@ void MaterialManager::Shutdown() {
 
     materialHashMap.Clear();
     streamingMaterials.Clear();
+    pipelineKeyHash.Free();
+    pipelineKeys.Clear();
+    freePipelineKeyIndices.Clear();
+    pendingDefines.Clear();
 }
 
 void MaterialManager::UpdateFrame() {
@@ -223,6 +227,83 @@ SharedPtr<Material> MaterialManager::GetSingleTextureMaterial(const char *textur
     }
 
     return material;
+}
+
+void MaterialManager::UpdatePipelineKey(Material *material) {
+    ReleasePipelineKey(material);
+
+    const auto &data = material->internalData;
+    const ShaderTemplate *shaderTemplate = data.shaderTemplate.get();
+    if (!shaderTemplate) {
+        return;
+    }
+
+    // renderingMode 가 RenderingMode::Blend 일 때만 blendType 을 반영한다.
+    const RHI::BlendStateType blendType = data.renderingMode == Material::RenderingMode::Blend ? data.blendType : RHI::BlendStateType::Disabled;
+
+    // pipelineKeyHash 용 hash 키를 계산해 나간다.
+    uint64_t hash = reinterpret_cast<uintptr_t>(shaderTemplate);
+    hash = hash_combine(hash, data.renderingMode);
+    hash = hash_combine(hash, data.cullMode);
+    hash = hash_combine(hash, blendType);
+
+    pendingDefines.SetCount(0, false);
+
+    const BE1::Array<ShaderPropertyDesc> &properties = shaderTemplate->GetProperties();
+    for (int i = 0; i < properties.Count(); ++i) {
+        if (properties[i].IsShaderDefine()) {
+            const BE1::Variant &value = data.propertyValues.IsValidIndex(i) ? data.propertyValues[i] : properties[i].GetDefaultValue();
+            const int valueInt = value.GetType() == BE1::Variant::Type::Bool ? int(value.As<bool>()) : value.As<int>();
+
+            pendingDefines.Append(valueInt);
+            hash = hash_combine(hash, valueInt);
+        }
+    }
+
+    const int hashKey = pipelineKeyHash.GenerateHash(hash);
+
+    for (int index = pipelineKeyHash.First(hashKey); index != -1; index = pipelineKeyHash.Next(index)) {
+        MaterialPipelineKey &key = pipelineKeys[index];
+
+        if (key.shaderTemplate == shaderTemplate && key.renderingMode == data.renderingMode &&
+            key.cullMode == data.cullMode && key.blendType == blendType && key.shaderDefineValues == pendingDefines) {
+            key.refCount++;
+            material->pipelineKeyIndex = index;
+            return;
+        }
+    }
+
+    if (freePipelineKeyIndices.IsEmpty()) {
+        material->pipelineKeyIndex = pipelineKeys.Count();
+        pipelineKeys.Alloc();
+    } else {
+        material->pipelineKeyIndex = freePipelineKeyIndices.TakeLast();
+    }
+
+    MaterialPipelineKey &key = pipelineKeys[material->pipelineKeyIndex];
+    key.shaderTemplate = shaderTemplate;
+    key.shaderDefineValues.Swap(pendingDefines);
+    key.renderingMode = data.renderingMode;
+    key.cullMode = data.cullMode;
+    key.blendType = blendType;
+    key.hashKey = hashKey;
+    key.refCount = 1;
+    pipelineKeyHash.Add(hashKey, material->pipelineKeyIndex);
+}
+
+void MaterialManager::ReleasePipelineKey(Material *material) {
+    const int index = material->pipelineKeyIndex;
+    if (!pipelineKeys.IsValidIndex(index)) {
+        return;
+    }
+
+    MaterialPipelineKey &key = pipelineKeys[index];
+    assert(key.refCount > 0);
+    if (--key.refCount == 0) {
+        pipelineKeyHash.Remove(key.hashKey, index);
+        freePipelineKeyIndices.Append(index);
+    }
+    material->pipelineKeyIndex = -1;
 }
 
 void MaterialManager::OnShaderTemplateReloaded(const ShaderTemplate *shaderTemplate, const BE1::Array<ShaderPropertyDesc> &oldProperties) {

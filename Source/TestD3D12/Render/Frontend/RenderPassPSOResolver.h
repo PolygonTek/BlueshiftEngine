@@ -22,7 +22,6 @@
 #include "Render/ShaderPipeline/GraphicsPipelineDesc.h"
 #include "Render/ShaderPipeline/VertexInputLayoutFactory.h"
 
-class Material;
 struct RenderPass;
 struct FrameSurf;
 
@@ -42,7 +41,7 @@ public:
 
 private:
     struct PSOEntry {
-        const Material *            material = nullptr;
+        int                         materialPipelineKeyIndex = -1;
         uint32_t                    featureFlags = 0;
         VertexInputLayoutId         inputLayoutId;
         RHI::PipelineState *        pso = nullptr;
@@ -51,7 +50,7 @@ private:
                                     // basePipelineDesc 를 기반으로 input layout 별 graphics pipeline desc 를 얻는다.
     const GraphicsPipelineDesc &    GetGraphicsPipelineDesc(VertexInputLayoutId inputLayoutId);
 
-    PSOEntry *                      FindPSOEntry(const Material *material, const ShaderFeatureSet &featureSet, VertexInputLayoutId inputLayoutId, int &hashKey);
+    PSOEntry *                      FindPSOEntry(int materialPipelineKeyIndex, const ShaderFeatureSet &featureSet, VertexInputLayoutId inputLayoutId, int &hashKey);
 
     static constexpr int            NumInputLayouts = static_cast<int>(VertexInputLayoutId::Count);
 

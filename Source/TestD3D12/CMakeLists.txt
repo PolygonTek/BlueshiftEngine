@@ -312,6 +312,7 @@ set(SRC_FILES
     Render/RenderInternal.cpp
     Render/Frontend/RenderPassPSOResolver.h
     Render/Frontend/RenderPassPSOResolver.cpp
+    Render/Frontend/DrawSurfSortKey.h
     Render/Frontend/DrawSurfSorter.h
     Render/Frontend/DrawSurfSorter.cpp
     Render/Frontend/RenderPassBuilder.h

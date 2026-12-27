@@ -51,6 +51,7 @@ void Material::InternalData::Swap(InternalData &rhs) {
 }
 
 void Material::Purge() {
+    materialManager.ReleasePipelineKey(this);
     materialManager.UnregisterStreamingMaterial(this);
 
     if (sampler) {
@@ -125,6 +126,7 @@ bool Material::SetShaderTemplate(const SharedPtr<ShaderTemplate> &shaderTemplate
         internalData.shaderTemplate->BuildDefaultPropertyValues(internalData.propertyValues);
         UpdateTextureProperties();
         InvalidatePermutationKeys();
+        materialManager.UpdatePipelineKey(this);
     }
 
     return true;
@@ -144,6 +146,7 @@ void Material::SetRenderingMode(RenderingMode renderingMode) {
     if (renderingMode == RenderingMode::Blend && internalData.blendType == RHI::BlendStateType::Disabled) {
         internalData.blendType = RHI::BlendStateType::AlphaBlend;
     }
+    materialManager.UpdatePipelineKey(this);
 }
 
 void Material::SetTextureFilter(TextureFilter filter) {
@@ -250,6 +253,7 @@ bool Material::SetPropertyValue(int propertyIndex, const ShaderTemplate::Propert
 
     if (propertyDesc.IsShaderDefine()) {
         InvalidatePermutationKeys();
+        materialManager.UpdatePipelineKey(this);
     }
 
     if (propertyDesc.IsTexture()) {
@@ -530,6 +534,7 @@ void Material::ApplyPrepared(InternalData &newInternalData) {
     Purge();
 
     internalData.Swap(newInternalData);
+    materialManager.UpdatePipelineKey(this);
     UpdateTextureProperties();
     UpdateSampler();
 }
@@ -858,6 +863,7 @@ void Material::RemapShaderTemplateProperties(const BE1::Array<ShaderPropertyDesc
 
     UpdateTextureProperties();
     InvalidatePermutationKeys();
+    materialManager.UpdatePipelineKey(this);
 }
 
 bool Material::Prepare(const char *filename, InternalData &outInternalData) {

@@ -15,6 +15,7 @@
 #include "Precompiled.h"
 #include "Profiler.h"
 #include "RenderPassBuilder.h"
+#include "DrawSurfSortKey.h"
 #include "DrawSurfSorter.h"
 #include "Render/RenderContext.h"
 #include "Render/RenderFrame.h"
@@ -22,69 +23,6 @@
 #include "Render/Material/Material.h"
 #include "Render/ShaderPipeline/ShaderTemplate.h"
 #include "Render/ShaderPipeline/VertexInputLayoutFactory.h"
-
-// float 값을 작은 수에서 큰 수 순으로 정렬할 수 있도록 uint32_t 값을 계산한다.
-static uint32_t FloatToAscendingSortKey(float value) {
-    uint32_t bits;
-    memcpy(&bits, &value, sizeof(bits));
-    return (bits & 0x80000000u) ? ~bits : (bits ^ 0x80000000u);
-}
-
-// float 값을 큰 수에서 작은 수 순으로 정렬할 수 있도록 uint32_t 값을 계산한다.
-static uint32_t FloatToDescendingSortKey(float value) {
-    return FloatToAscendingSortKey(value) ^ 0xFFFFFFFFu;
-}
-
-static uint64_t BuildOpaqueSortKey(const FrameSurf *frameSurf, RHI::PipelineState *pso) {
-    //--------------------------------------------------------------
-    // 0xFFFF000000000000 (16비트, 0~65535)  : PSO sort ID
-    // 0x0000FFFF00000000 (16비트, 0~65535)  : subMesh index
-    // 0x00000000F0000000 ( 4비트, 0~15)     : LOD level
-    // 0x000000000FFFF000 (16비트, 0~65535)  : shader material index
-    // 0x0000000000000FFF (12비트, 0~4095)   : rough view depth
-    //--------------------------------------------------------------
-    const uint64_t psoSortId = pso ? (pso->sortId & 0xFFFF) : 0;
-    const uint64_t subMeshIndex = frameSurf->subMesh ? (frameSurf->subMesh->GetID() & 0xFFFF) : 0;
-    const uint64_t lodLevel = frameSurf->lodLevel & 0xF;
-    const uint64_t shaderMaterialIndex = frameSurf->shaderMaterialIndex & 0xFFFF;
-    const uint64_t roughDepth = (FloatToDescendingSortKey(frameSurf->viewZ) >> 20) & 0xFFF;
-
-    return (psoSortId << 48) | (subMeshIndex << 32) | (lodLevel << 28) | (shaderMaterialIndex << 12) | roughDepth;
-}
-
-static uint64_t BuildShadowSortKey(const FrameSurf *frameSurf, const RHI::PipelineState *pso) {
-    // PSO (24) | SubMesh (32) | LOD (8)
-    const uint64_t psoSortId = pso ? (pso->sortId & 0xFFFFFFu) : 0;
-    const uint64_t subMeshIndex = frameSurf->subMesh ? static_cast<uint32_t>(frameSurf->subMesh->GetID()) : 0;
-
-    return (psoSortId << 40) | (subMeshIndex << 8) | frameSurf->lodLevel;
-}
-
-static uint64_t BuildDepthSortKey(const FrameSurf *frameSurf, const RHI::PipelineState *pso) {
-    const uint64_t depthKey = FloatToDescendingSortKey(frameSurf->viewZ);
-    const uint32_t flags = frameSurf->baseFeatureSet.flags;
-
-    if (flags & ShaderFeatureSet::AlphaTestMask) {
-        // Alpha-test bucket (1 bit), shader material index (31 bits), near-to-far depth (32 bits).
-        const uint64_t shaderMaterialIndex = frameSurf->shaderMaterialIndex & 0x7FFFFFFFu;
-        return (1ull << 63) | (shaderMaterialIndex << 32) | depthKey;
-    }
-
-    // 깊이 상위 12비트로 front-to-back 순서를 유지하고, 버킷 안에서 인스턴싱 가능한 표면을 모은다.
-    // Alpha test (1) | Depth bucket (12) | PSO (13) | SubMesh (11) | LOD (7) | Fine depth (20)
-    static_assert(SubMesh::MaxLODLevel <= 0x7F);
-    const uint64_t depthBucket = depthKey >> 20;
-    const uint64_t psoSortId = pso ? (pso->sortId & 0x1FFFu) : 0;
-    const uint64_t subMeshIndex = frameSurf->subMesh->GetID() & 0x7FFu;
-    const uint64_t lodLevel = frameSurf->lodLevel;
-    const uint64_t fineDepth = depthKey & 0xFFFFFu;
-    return (depthBucket << 51) | (psoSortId << 38) | (subMeshIndex << 27) | (lodLevel << 20) | fineDepth;
-}
-
-static uint64_t BuildTransparentSortKey(const FrameSurf *frameSurf) {
-    // viewZ 는 전방이 음수를 나타내므로, 먼 물체에서 가까운 물체 순으로 정렬하도록 한다.
-    return FloatToAscendingSortKey(frameSurf->viewZ);
-}
 
 static ShaderFeatureSet BuildSurfaceFeatureSet(const FrameSurf *frameSurf, const RenderPass *renderPass, bool directLighting, bool indirectLighting) {
     ShaderFeatureSet featureSet = frameSurf->baseFeatureSet | renderPass->featureSet;
@@ -103,13 +41,17 @@ static ShaderFeatureSet BuildSurfaceFeatureSet(const FrameSurf *frameSurf, const
 }
 
 static bool IsTransparentSSRReceiver(const FrameSurf *frameSurf) {
-    const SharedPtr<ShaderTemplate> &shaderTemplate = frameSurf->material->GetShaderTemplate();
     // TransparentSSRPrepass declares support for receiving transparent SSR.
+    constexpr ShaderFeatureSet requiredFeatures {
+        ShaderFeatureSet::TransparentSSRPrepass |
+        ShaderFeatureSet::OutputNormal |
+        ShaderFeatureSet::OutputVelocity |
+        ShaderFeatureSet::OutputRoughness
+    };
+
+    const SharedPtr<ShaderTemplate> &shaderTemplate = frameSurf->material->GetShaderTemplate();
     return shaderTemplate &&
-        shaderTemplate->SupportsFeature(ShaderProgram::Prepass, ShaderFeature::TransparentSSRPrepass) &&
-        shaderTemplate->SupportsFeature(ShaderProgram::Prepass, ShaderFeature::OutputNormal) &&
-        shaderTemplate->SupportsFeature(ShaderProgram::Prepass, ShaderFeature::OutputVelocity) &&
-        shaderTemplate->SupportsFeature(ShaderProgram::Prepass, ShaderFeature::OutputRoughness);
+        shaderTemplate->MaskSupportedFeatures(ShaderProgram::Prepass, requiredFeatures) == requiredFeatures;
 }
 
 void RenderPassBuilder::AllocDrawSurfs(RenderFrame *frame, FrameCamera *frameCamera, uint32_t maxDrawSurfs) {
@@ -252,10 +194,10 @@ void RenderPassBuilder::BuildShadowCascadePasses(RenderFrame *frame, const Frame
         }
 
         // Surface 당 한 번 구한 PSO 와 정렬 키를 mask 에 포함된 모든 cascade 에 사용한다.
-        const uint64_t sortKey = BuildShadowSortKey(frameSurf, rr.pso);
+        const uint64_t sortKey = DrawSurfSortKey::BuildShadow(frameSurf, rr.pso);
         do {
             const uint32_t cascadeIndex = CountTrailingZeros(mask);
-            AddDrawSurf(cascadePasses[cascadeIndex], frameSurf, sortKey, rr.inputLayoutId, rr.pso);
+            cascadePasses[cascadeIndex]->AddDrawSurf(frameSurf, sortKey, rr.inputLayoutId, rr.pso);
             mask &= mask - 1u;
         } while (mask);
     }
@@ -301,13 +243,13 @@ void RenderPassBuilder::BuildLocalShadowPass(RenderFrame *frame, FrameShadowAtla
         if (!ResolveShadowPSO(shadowPass, frameSurf, allowAsyncPSOBuild, rr)) {
             continue;
         }
-        AddDrawSurf(shadowPass, frameSurf, BuildShadowSortKey(frameSurf, rr.pso), rr.inputLayoutId, rr.pso);
+        shadowPass->AddDrawSurf(frameSurf, DrawSurfSortKey::BuildShadow(frameSurf, rr.pso), rr.inputLayoutId, rr.pso);
     }
 
     DrawSurfSorter::SortSinglePass(frame, shadowPass);
 }
 
-struct RenderPassBuilder::ScenePassCounts {
+struct RenderPassBuilder::ScenePassDrawSurfCounts {
     int prepass = 0;
     int opaque = 0;
     int skybox = 0;
@@ -332,7 +274,7 @@ void RenderPassBuilder::BuildScenePasses(RenderFrame *frame, FrameCamera *frameC
         return;
     }
 
-    const ScenePassCounts counts = CountSceneDrawSurfs(frameCamera);
+    const ScenePassDrawSurfCounts counts = CountSceneDrawSurfs(frameCamera);
     const uint32_t numDrawSurfs = counts.Total();
     if (numDrawSurfs == 0) {
         return;
@@ -353,8 +295,9 @@ void RenderPassBuilder::BuildScenePasses(RenderFrame *frame, FrameCamera *frameC
     DrawSurfSorter::SortPasses(frame, sortPasses, COUNT_OF(sortPasses));
 }
 
-RenderPassBuilder::ScenePassCounts RenderPassBuilder::CountSceneDrawSurfs(const FrameCamera *frameCamera) {
-    ScenePassCounts counts;
+RenderPassBuilder::ScenePassDrawSurfCounts RenderPassBuilder::CountSceneDrawSurfs(const FrameCamera *frameCamera) {
+    ScenePassDrawSurfCounts counts;
+
     for (int i = 0; i < frameCamera->numFrameSurfs; ++i) {
         const FrameSurf *frameSurf = frameCamera->frameSurfs[i];
 
@@ -378,7 +321,7 @@ RenderPassBuilder::ScenePassCounts RenderPassBuilder::CountSceneDrawSurfs(const 
     return counts;
 }
 
-RenderPassBuilder::ScenePasses RenderPassBuilder::CreateScenePasses(FrameCamera *frameCamera, const ScenePassCounts &counts) {
+RenderPassBuilder::ScenePasses RenderPassBuilder::CreateScenePasses(FrameCamera *frameCamera, const ScenePassDrawSurfCounts &counts) {
     // AllocRenderPass 호출 순서대로 백엔드에서 RenderPass 가 렌더링된다.
     // 
     // 1. Prepass RenderPass 를 할당한다.
@@ -403,8 +346,6 @@ RenderPassBuilder::ScenePasses RenderPassBuilder::CreateScenePasses(FrameCamera 
     if (prepass) {
         prepass->graphicsPipelineDesc.depthStencilStateType = GetDepthState(frameCamera->projectionPolicy, true);
         RHI::RenderDest &renderDest = prepass->graphicsPipelineDesc.renderDest;
-        renderDest = RHI::RenderDest();
-        renderDest.renderTargetCount = 0;
 
         if (frameCamera->needNormalOutput || frameCamera->needRoughnessOutput) {
             renderDest.renderTargetFormats[renderDest.renderTargetCount++] = frameCamera->normalRoughnessTexture->GetFormat();
@@ -468,13 +409,21 @@ RenderPassBuilder::ScenePasses RenderPassBuilder::CreateScenePasses(FrameCamera 
     return { prepass, opaquePass, skyboxPass, transparentSSRPrepass, blendPass };
 }
 
+struct RenderPassBuilder::OpaquePSOs {
+    int                                     materialPipelineKeyIndex = -1;
+    ShaderFeatureSet                        baseFeatureSet;
+    int                                     maxVertexWeights = -1;
+    RenderPassPSOResolver::ResolveResult    prepass;
+    RenderPassPSOResolver::ResolveResult    opaque;
+};
+
 void RenderPassBuilder::AddSceneDrawSurfs(const FrameCamera *frameCamera, const ScenePasses &passes) {
     const bool allowAsyncPSOBuild = !BE1::HasFlag(frameCamera->flags, RenderCamera::Flag::DisableAsyncPSOBuild);
     const bool directLighting = frameCamera->numFrameDirectionalLights > 0 || frameCamera->numFrameLocalLights > 0;
     const bool indirectLighting = frameCamera->skyLightDiffuseIrradianceCubeMap && frameCamera->skyLightSpecularPrefilteredCubeMap;
-    RenderPass *skyboxPass = passes.skyboxPass;
-    RenderPass *transparentSSRPrepass = passes.transparentSSRPrepass;
-    RenderPass *blendPass = passes.blendPass;
+
+    // 패스 구성 중 자주 쓰는 조합만 보관한다. 충돌 시 기존 resolver 로 다시 조회한다.
+    OpaquePSOs cachedPSOs[64];
 
     // 카메라에 보이는 모든 surfaces 를 순회하면서, 각 render pass 에 visible surfaces 를 추가한다.
     for (int i = 0; i < frameCamera->numFrameSurfs; ++i) {
@@ -484,56 +433,80 @@ void RenderPassBuilder::AddSceneDrawSurfs(const FrameCamera *frameCamera, const 
             continue;
         }
 
-        // 각 surface 의 특성 (material, featureSet, maxVertexWeights) 에 따라 PSO, inputLayoutId 를 얻고, DrawSurf2 를 추가한다.
         if (BE1::HasFlag(frameSurf->flags, FrameSurf::Flag::Skybox)) {
-            assert(skyboxPass);
-            const RenderPassPSOResolver::ResolveResult rr = skyboxPSOResolver.Resolve(frameSurf, frameSurf->baseFeatureSet | skyboxPass->featureSet, allowAsyncPSOBuild);
-            AddDrawSurf(skyboxPass, frameSurf, 0, rr.inputLayoutId, rr.pso);
+            AddSkyboxDrawSurfs(frameSurf, passes, allowAsyncPSOBuild);
         } else if (frameSurf->material->GetRenderingMode() == Material::RenderingMode::Blend) {
-            if (transparentSSRPrepass && IsTransparentSSRReceiver(frameSurf)) {
-                const ShaderFeatureSet featureSet = frameSurf->baseFeatureSet | transparentSSRPrepass->featureSet;
-                const RenderPassPSOResolver::ResolveResult rr = transparentSSRPrepassPSOResolver.Resolve(frameSurf, featureSet, allowAsyncPSOBuild);
-                AddDrawSurf(transparentSSRPrepass, frameSurf, BuildDepthSortKey(frameSurf, rr.pso), rr.inputLayoutId, rr.pso);
-            }
-            assert(blendPass);
-            const ShaderFeatureSet featureSet = BuildSurfaceFeatureSet(frameSurf, blendPass, directLighting, indirectLighting);
-            const RenderPassPSOResolver::ResolveResult rr = blendPSOResolver.Resolve(frameSurf, featureSet, allowAsyncPSOBuild);
-            AddDrawSurf(blendPass, frameSurf, BuildTransparentSortKey(frameSurf), rr.inputLayoutId, rr.pso);
+            AddTransparentDrawSurfs(frameSurf, passes, directLighting, indirectLighting, allowAsyncPSOBuild);
         } else {
-            AddOpaqueDrawSurfs(frameSurf, passes, directLighting, indirectLighting, allowAsyncPSOBuild);
+            // 같은 파이프라인 키를 공유하는 메시 파트가 서로 다른 스키닝 조합을 덮어쓰지 않도록 가중치 비트를 하위 비트에도 반영한다.
+            const uint32_t flags = frameSurf->baseFeatureSet.flags;
+            const uint32_t skinning = flags >> to_int(ShaderFeature::GpuSkinningWeight1);
+            const uint32_t slot = (frameSurf->material->GetPipelineKeyIndex() ^ flags ^ skinning) % COUNT_OF(cachedPSOs);
+            OpaquePSOs &cached = cachedPSOs[slot];
+            AddOpaqueDrawSurfs(frameSurf, passes, cached, directLighting, indirectLighting, allowAsyncPSOBuild);
         }
     }
 }
 
-void RenderPassBuilder::AddOpaqueDrawSurfs(const FrameSurf *frameSurf, const ScenePasses &passes, bool directLighting, bool indirectLighting, bool allowAsyncPSOBuild) {
+void RenderPassBuilder::AddSkyboxDrawSurfs(const FrameSurf *frameSurf, const ScenePasses &passes, bool allowAsyncPSOBuild) {
+    RenderPass *skyboxPass = passes.skyboxPass;
+    assert(skyboxPass);
+
+    const ShaderFeatureSet featureSet = frameSurf->baseFeatureSet | skyboxPass->featureSet;
+    const RenderPassPSOResolver::ResolveResult rr = skyboxPSOResolver.Resolve(frameSurf, featureSet, allowAsyncPSOBuild);
+    skyboxPass->AddDrawSurf(frameSurf, 0, rr.inputLayoutId, rr.pso);
+}
+
+void RenderPassBuilder::AddTransparentDrawSurfs(const FrameSurf *frameSurf, const ScenePasses &passes, bool directLighting, bool indirectLighting, bool allowAsyncPSOBuild) {
+    RenderPass *transparentSSRPrepass = passes.transparentSSRPrepass;
+
+    if (transparentSSRPrepass && IsTransparentSSRReceiver(frameSurf)) {
+        const ShaderFeatureSet featureSet = frameSurf->baseFeatureSet | transparentSSRPrepass->featureSet;
+        const RenderPassPSOResolver::ResolveResult rr = transparentSSRPrepassPSOResolver.Resolve(frameSurf, featureSet, allowAsyncPSOBuild);
+        transparentSSRPrepass->AddDrawSurf(frameSurf, DrawSurfSortKey::BuildDepth(frameSurf, rr.pso), rr.inputLayoutId, rr.pso);
+    }
+
+    RenderPass *blendPass = passes.blendPass;
+    assert(blendPass);
+    const ShaderFeatureSet featureSet = BuildSurfaceFeatureSet(frameSurf, blendPass, directLighting, indirectLighting);
+    const RenderPassPSOResolver::ResolveResult rr = blendPSOResolver.Resolve(frameSurf, featureSet, allowAsyncPSOBuild);
+    blendPass->AddDrawSurf(frameSurf, DrawSurfSortKey::BuildTransparent(frameSurf), rr.inputLayoutId, rr.pso);
+}
+
+void RenderPassBuilder::AddOpaqueDrawSurfs(const FrameSurf *frameSurf, const ScenePasses &passes, OpaquePSOs &cached, bool directLighting, bool indirectLighting, bool allowAsyncPSOBuild) {
     RenderPass *prepass = passes.prepass;
     RenderPass *opaquePass = passes.opaquePass;
     assert(opaquePass);
 
-    RHI::PipelineState *prepassPSO = nullptr;
-    VertexInputLayoutId prepassInputLayoutId = VertexInputLayoutId::XyzStColorNormalTangent;
-    if (prepass) {
-        const ShaderFeatureSet featureSet = frameSurf->baseFeatureSet | prepass->featureSet;
-        const RenderPassPSOResolver::ResolveResult rr = prepassPSOResolver.Resolve(frameSurf, featureSet, allowAsyncPSOBuild);
-        prepassPSO = rr.pso;
-        prepassInputLayoutId = rr.inputLayoutId;
-    }
+    const int materialPipelineKeyIndex = frameSurf->material->GetPipelineKeyIndex();
+    const int maxVertexWeights = frameSurf->subMesh->MaxVertexWeights();
 
-    ShaderFeatureSet featureSet = BuildSurfaceFeatureSet(frameSurf, opaquePass, directLighting, indirectLighting);
-    if (prepass) {
-        // Alpha cutoff/dither coverage 는 prepass 에서만 수행하고 color 는 일반 opaque permutation 을 재사용한다.
-        featureSet.flags &= ~ShaderFeatureSet::AlphaTestMask;
+    if (cached.materialPipelineKeyIndex != materialPipelineKeyIndex || cached.baseFeatureSet != frameSurf->baseFeatureSet || cached.maxVertexWeights != maxVertexWeights) {
+        cached.materialPipelineKeyIndex = materialPipelineKeyIndex;
+        cached.baseFeatureSet = frameSurf->baseFeatureSet;
+        cached.maxVertexWeights = maxVertexWeights;
+
+        if (prepass) {
+            const ShaderFeatureSet featureSet = frameSurf->baseFeatureSet | prepass->featureSet;
+            cached.prepass = prepassPSOResolver.Resolve(frameSurf, featureSet, allowAsyncPSOBuild);
+        }
+
+        ShaderFeatureSet featureSet = BuildSurfaceFeatureSet(frameSurf, opaquePass, directLighting, indirectLighting);
+        if (prepass) {
+            // Alpha cutoff/dither coverage 는 prepass 에서만 수행하고 color 는 일반 opaque permutation 을 재사용한다.
+            featureSet.flags &= ~ShaderFeatureSet::AlphaTestMask;
+        }
+        cached.opaque = opaquePSOResolver.Resolve(frameSurf, featureSet, allowAsyncPSOBuild);
     }
-    const RenderPassPSOResolver::ResolveResult rr = opaquePSOResolver.Resolve(frameSurf, featureSet, allowAsyncPSOBuild);
 
     if (prepass) {
         // 두 PSO 를 모두 요청한 뒤 함께 등록하여 비동기 컴파일 중 Prepass 또는 Main 만 그려지는 것을 막는다.
-        if (!prepassPSO || !rr.pso) {
+        if (!cached.prepass.pso || !cached.opaque.pso) {
             return;
         }
-        AddDrawSurf(prepass, frameSurf, BuildDepthSortKey(frameSurf, prepassPSO), prepassInputLayoutId, prepassPSO);
+        prepass->AddDrawSurf(frameSurf, DrawSurfSortKey::BuildDepth(frameSurf, cached.prepass.pso), cached.prepass.inputLayoutId, cached.prepass.pso);
     }
-    AddDrawSurf(opaquePass, frameSurf, BuildOpaqueSortKey(frameSurf, rr.pso), rr.inputLayoutId, rr.pso);
+    opaquePass->AddDrawSurf(frameSurf, DrawSurfSortKey::BuildOpaque(frameSurf, cached.opaque.pso), cached.opaque.inputLayoutId, cached.opaque.pso);
 }
 
 void RenderPassBuilder::BuildGuiPass(RenderFrame *frame, FrameCamera *frameCamera) {
@@ -556,19 +529,19 @@ void RenderPassBuilder::BuildGuiPass(RenderFrame *frame, FrameCamera *frameCamer
         const ShaderFeatureSet featureSet = frameSurf->baseFeatureSet | guiPass->featureSet;
         const RenderPassPSOResolver::ResolveResult rr = guiPSOResolver.Resolve(frameSurf, featureSet);
 
-        AddDrawSurf(guiPass, frameSurf, i, rr.inputLayoutId, rr.pso);
+        guiPass->AddDrawSurf(frameSurf, i, rr.inputLayoutId, rr.pso);
     }
 }
 
-void RenderPassBuilder::AddDrawSurf(RenderPass *renderPass, const FrameSurf *frameSurf, uint64_t sortKey, VertexInputLayoutId inputLayoutId, RHI::PipelineState *pso) {
-    assert(renderPass->numDrawSurfs < renderPass->maxDrawSurfs);
+void RenderPass::AddDrawSurf(const FrameSurf *frameSurf, uint64_t sortKey, VertexInputLayoutId inputLayoutId, RHI::PipelineState *pso) {
+    assert(numDrawSurfs < maxDrawSurfs);
 
-    const uint32_t drawSurfIndex = renderPass->numDrawSurfs++;
-    DrawSurf2 *passDrawSurf = &renderPass->drawSurfStorage[drawSurfIndex];
-    passDrawSurf->frameSurf = frameSurf;
-    passDrawSurf->sortKey = sortKey;
-    passDrawSurf->inputLayoutId = inputLayoutId;
-    passDrawSurf->pso = pso;
+    const uint32_t index = numDrawSurfs++;
+    DrawSurf2 *drawSurf = &drawSurfStorage[index];
+    drawSurf->frameSurf = frameSurf;
+    drawSurf->sortKey = sortKey;
+    drawSurf->inputLayoutId = inputLayoutId;
+    drawSurf->pso = pso;
 
-    renderPass->drawSurfs[drawSurfIndex] = passDrawSurf;
+    drawSurfs[index] = drawSurf;
 }

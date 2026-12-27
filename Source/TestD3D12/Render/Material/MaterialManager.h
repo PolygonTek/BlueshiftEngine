@@ -24,6 +24,8 @@
 
     Material Manager
 
+    파이프라인 설정이 같은 머티리얼은 MaterialPipelineKey 를 공유한다.
+
 ---------------------------------------------------------------------------------------------------
 */
 
@@ -53,6 +55,19 @@ public:
     SharedPtr<Material>             defaultSkyboxMaterial;
 
 private:
+    struct MaterialPipelineKey {
+        const ShaderTemplate *      shaderTemplate;
+        BE1::Array<int>             shaderDefineValues;
+        Material::RenderingMode     renderingMode;
+        RHI::CullMode               cullMode;
+        RHI::BlendStateType         blendType;
+
+        int                         hashKey;
+        int                         refCount;
+    };
+
+    void                            UpdatePipelineKey(Material *material);
+    void                            ReleasePipelineKey(Material *material);
     void                            OnShaderTemplateReloaded(const ShaderTemplate *shaderTemplate, const BE1::Array<ShaderPropertyDesc> &oldProperties);
     void                            CleanExpiredMaterials();
     void                            CreateDefaultMaterials();
@@ -65,6 +80,12 @@ private:
     int                             expiredMaterialHashMapCursor = 0;
     uint32_t                        nextMaterialIndex = 0;
     BE1::Array<WeakPtr<Material>>   streamingMaterials;
+
+    BE1::Array<MaterialPipelineKey> pipelineKeys;
+    BE1::HashIndex                  pipelineKeyHash;
+    BE1::Array<int>                 freePipelineKeyIndices;
+    BE1::Array<int>                 pendingDefines;
+
     BE1::DelegateHandle             shaderTemplateReloadedHandle;
 };
 

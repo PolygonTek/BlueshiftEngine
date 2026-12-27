@@ -76,6 +76,8 @@ public:
 
     uint32_t                        GetIndex() const { return index; }
 
+    int                             GetPipelineKeyIndex() const { return pipelineKeyIndex; }
+
     const SharedPtr<ShaderTemplate> &GetShaderTemplate() const { return internalData.shaderTemplate; }
     bool                            SetShaderTemplate(const SharedPtr<ShaderTemplate> &shaderTemplate);
     bool                            IsSkySurface() const { return internalData.shaderTemplate && internalData.shaderTemplate->IsSkySurface(); }
@@ -179,6 +181,7 @@ private:
     BE1::Str                        hashName;
     BE1::Str                        name;
     uint32_t                        index = 0;
+    int                             pipelineKeyIndex = -1;
     uint64_t                        retainedFrameSerial = 0;
     InternalData                    internalData;
     Sampler *                       sampler = nullptr;

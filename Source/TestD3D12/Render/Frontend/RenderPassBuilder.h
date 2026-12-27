@@ -14,7 +14,6 @@
 
 #pragma once
 
-#include "RHI/RHI.h"
 #include "RenderPassPSOResolver.h"
 #include "Render/ShaderPipeline/VertexInputLayoutFactory.h"
 
@@ -36,19 +35,21 @@ public:
     void                            BuildGuiPass(RenderFrame *frame, FrameCamera *frameCamera);
 
 private:
-    struct ScenePassCounts;
+    struct ScenePassDrawSurfCounts;
     struct ScenePasses;
+    struct OpaquePSOs;
 
     bool                            ResolveShadowPSO(const RenderPass *shadowPass, const FrameSurf *frameSurf, bool allowAsyncPSOBuild, RenderPassPSOResolver::ResolveResult &result);
 
-    static ScenePassCounts          CountSceneDrawSurfs(const FrameCamera *frameCamera);
-    ScenePasses                     CreateScenePasses(FrameCamera *frameCamera, const ScenePassCounts &counts);
+    static ScenePassDrawSurfCounts  CountSceneDrawSurfs(const FrameCamera *frameCamera);
+    ScenePasses                     CreateScenePasses(FrameCamera *frameCamera, const ScenePassDrawSurfCounts &counts);
     void                            AddSceneDrawSurfs(const FrameCamera *frameCamera, const ScenePasses &passes);
-    void                            AddOpaqueDrawSurfs(const FrameSurf *frameSurf, const ScenePasses &passes, bool directLighting, bool indirectLighting, bool allowAsyncPSOBuild);
+    void                            AddSkyboxDrawSurfs(const FrameSurf *frameSurf, const ScenePasses &passes, bool allowAsyncPSOBuild);
+    void                            AddTransparentDrawSurfs(const FrameSurf *frameSurf, const ScenePasses &passes, bool directLighting, bool indirectLighting, bool allowAsyncPSOBuild);
+    void                            AddOpaqueDrawSurfs(const FrameSurf *frameSurf, const ScenePasses &passes, OpaquePSOs &cached, bool directLighting, bool indirectLighting, bool allowAsyncPSOBuild);
 
     void                            AllocDrawSurfs(RenderFrame *frame, FrameCamera *frameCamera, uint32_t maxDrawSurfs);
     RenderPass *                    AllocRenderPass(FrameCamera *frameCamera, RenderPassType type, ShaderFeatureSet passFeatureSet, VertexInputLayoutId passBaseInputLayoutId, uint32_t maxDrawSurfs);
-    void                            AddDrawSurf(RenderPass *renderPass, const FrameSurf *frameSurf, uint64_t sortKey, VertexInputLayoutId inputLayoutId, RHI::PipelineState *pso);
 
     RenderPassPSOResolver           shadowPSOResolver;
     RenderPassPSOResolver           prepassPSOResolver;

@@ -47,16 +47,15 @@ const GraphicsPipelineDesc &RenderPassPSOResolver::GetGraphicsPipelineDesc(Verte
     return pipelineDescs[inputLayoutIndex];
 }
 
-RenderPassPSOResolver::PSOEntry *RenderPassPSOResolver::FindPSOEntry(const Material *material, const ShaderFeatureSet &featureSet, VertexInputLayoutId inputLayoutId, int &hashKey) {
-    // material pointer, featureSet, input layout id 로 hash 키를 만든다.
-    uint64_t hash = reinterpret_cast<uintptr_t>(material);
-    hash = hash_combine(hash, featureSet.flags);
+RenderPassPSOResolver::PSOEntry *RenderPassPSOResolver::FindPSOEntry(int materialPipelineKeyIndex, const ShaderFeatureSet &featureSet, VertexInputLayoutId inputLayoutId, int &hashKey) {
+    // 같은 패스에서는 머티리얼의 파이프라인 키와 featureSet, 입력 레이아웃이 같으면 PSO 를 공유한다.
+    uint64_t hash = hash_combine(uint64_t(materialPipelineKeyIndex), featureSet.flags);
     hash = hash_combine(hash, static_cast<int>(inputLayoutId));
 
     hashKey = psoEntriesHash.GenerateHash(hash);
     for (int index = psoEntriesHash.First(hashKey); index != -1; index = psoEntriesHash.Next(index)) {
         PSOEntry &entry = psoEntries[index];
-        if (entry.material == material && entry.featureFlags == featureSet.flags && entry.inputLayoutId == inputLayoutId) {
+        if (entry.materialPipelineKeyIndex == materialPipelineKeyIndex && entry.featureFlags == featureSet.flags && entry.inputLayoutId == inputLayoutId) {
             return &entry;
         }
     }
@@ -78,8 +77,9 @@ RenderPassPSOResolver::ResolveResult RenderPassPSOResolver::Resolve(const FrameS
     }
 
     const Material *material = frameSurf->material;
+    const int materialPipelineKeyIndex = material->GetPipelineKeyIndex();
     int hashKey;
-    if (PSOEntry *entry = FindPSOEntry(material, featureSet, result.inputLayoutId, hashKey)) {
+    if (PSOEntry *entry = FindPSOEntry(materialPipelineKeyIndex, featureSet, result.inputLayoutId, hashKey)) {
         result.pso = entry->pso;
         return result;
     }
@@ -90,9 +90,9 @@ RenderPassPSOResolver::ResolveResult RenderPassPSOResolver::Resolve(const FrameS
     // material->GetGraphicsPipeline 호출로 새 ShaderPipeline 을 얻고, 준비된 PSO 까지 얻는다.
     result.pso = ShaderPipeline::GetReadyPSO(material->GetGraphicsPipeline(program, featureSet, graphicsPipelineDesc, async));
 
-    // material pointer, featureSet, input layout id 로 새 PSO entry 를 추가한다.
+    // 다음 surface 에서 같은 조합을 재사용할 수 있도록 저장한다.
     RenderPassPSOResolver::PSOEntry &entry = psoEntries.Alloc();
-    entry.material = material;
+    entry.materialPipelineKeyIndex = materialPipelineKeyIndex;
     entry.featureFlags = featureSet.flags;
     entry.inputLayoutId = result.inputLayoutId;
     entry.pso = result.pso;

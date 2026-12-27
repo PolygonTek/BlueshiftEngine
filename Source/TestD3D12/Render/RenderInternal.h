@@ -117,6 +117,8 @@ struct RenderPass {
     uint32_t                        numDrawSurfs;
     const DrawSurf2 **              drawSurfs;
     DrawSurf2 *                     drawSurfStorage;
+
+    void                            AddDrawSurf(const FrameSurf *frameSurf, uint64_t sortKey, VertexInputLayoutId inputLayoutId, RHI::PipelineState *pso);
 };
 
 // XY 범위는 border 를 포함하고, XY 중심은 texel grid 에 snap 된다.
