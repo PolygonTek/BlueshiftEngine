@@ -37,9 +37,13 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
     float2 centerOffset = uv - 0.5;
     float2 centerOffsetPixels = centerOffset * float2(finalPostProcessParams.outputSize);
     float2 inputUv = uv;
+
+    bool hdrOutput = (finalPostProcessParams.flags & FinalPostProcessFlag::HDROutput) != 0;
+    float maxOutputLinearValue = hdrOutput ? max(finalPostProcessParams.maxDisplayLinearValue, 1.0) : 1.0;
+
     float4 hdrColor;
 
-    // 렌즈 왜곡 적용
+    // Apply lens distortion
     if (finalPostProcessParams.lensDistortion != 0.0) {
         float normalizedRadiusSq = dot(centerOffsetPixels, centerOffsetPixels) * finalPostProcessParams.lensDistortionRadiusSqScale;
         float radialScale = finalPostProcessParams.lensDistortionFitScale / (1.0 - finalPostProcessParams.lensDistortion * normalizedRadiusSq);
@@ -49,7 +53,7 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
         hdrColor = inputTexture.Load(int3(pixelCoord, 0));
     }
 
-    // 크로마틱 수차 적용
+    // Apply chromatic aberration
     if (finalPostProcessParams.chromaticAberration > 0.0) {
         float centerDistance = length(centerOffsetPixels);
         float normalizedRadius = saturate(length(centerOffset) * 2.0);
@@ -60,31 +64,25 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
         hdrColor.b = inputTexture.SampleLevel(linearClampSampler, inputUv + sampleOffset, 0).b;
     }
 
-    // 블룸 효과 적용
-    if (finalPostProcessParams.bloomIntensity > 0.0) {
-        float3 bloomColor = bloomTexture.SampleLevel(linearClampSampler, inputUv, 0).rgb * finalPostProcessParams.bloomIntensity;
-        if ((finalPostProcessParams.flags & FinalPostProcessFlag::PyramidBloom) != 0) {
-            // 원본에서 bloom color 성분을 뺀다.
-            float3 extractedColor = ExtractBloomColor(max(hdrColor.rgb, float3(0.0, 0.0, 0.0)), finalPostProcessParams.bloomThreshold, finalPostProcessParams.bloomSoftThreshold);
-            hdrColor.rgb -= extractedColor * finalPostProcessParams.bloomIntensity;
-        }
-        hdrColor.rgb += bloomColor;
+    // Apply bloom
+    if (finalPostProcessParams.bloomSourceFraction > 0.0) {
+        float3 rawBloom = bloomTexture.SampleLevel(linearClampSampler, inputUv, 0).rgb;
+        float3 extractedColor = ExtractBloomColor(max(hdrColor.rgb, 0.0), finalPostProcessParams.bloomThreshold, finalPostProcessParams.bloomSoftThreshold);
+        hdrColor.rgb -= extractedColor * finalPostProcessParams.bloomSourceFraction;
+        hdrColor.rgb += rawBloom * finalPostProcessParams.bloomIntensity;
 
-        // Dirt 는 별개의 가산 효과로 유지한다.
+        // Dirt 는 원본 bloom 에 독립적인 강도를 적용해 가산한다.
         if (finalPostProcessParams.bloomDirtIntensity > 0.0) {
             float2 dirtUv = centerOffset * finalPostProcessParams.bloomDirtUvScale + 0.5;
             float3 dirtMask = bloomDirtMaskTexture.SampleLevel(linearClampSampler, dirtUv, 0).rgb;
-            hdrColor.rgb += bloomColor * dirtMask * finalPostProcessParams.bloomDirtIntensity;
+            hdrColor.rgb += rawBloom * dirtMask * finalPostProcessParams.bloomDirtIntensity;
         }
     }
 
-    // 화이트 밸런스 적용
+    // Apply white balance
     float3 color = max(hdrColor.rgb * finalPostProcessParams.whiteBalance, float3(0.0, 0.0, 0.0));
 
-    bool hdrOutput = (finalPostProcessParams.flags & FinalPostProcessFlag::HDROutput) != 0;
-    float maxOutputLinearValue = hdrOutput ? max(finalPostProcessParams.maxDisplayLinearValue, 1.0) : 1.0;
-
-    // 톤 매핑 적용
+    // Apply tonemapping
     if ((finalPostProcessParams.flags & FinalPostProcessFlag::ToneMapping) != 0) {
         float exposure = luminanceBuffer.Load<float>(LuminanceBufferOffset::Exposure);
         float3 exposedColor = color * exposure;
@@ -96,7 +94,7 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
         }
     }
 
-    // 컬러 그레이딩 적용
+    // Apply color grading
     if ((finalPostProcessParams.flags & FinalPostProcessFlag::ColorGrading) != 0) {
         float colorScale = hdrOutput ? max(max(color.r, color.g), max(color.b, 1.0)) : 1.0;
         float lutSize = (float)ColorGradingLUTSize;
@@ -104,14 +102,14 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
         color = colorGradingLUTTexture.SampleLevel(linearClampSampler, lutCoord, 0).rgb * colorScale;
     }
 
-    // 비네팅 효과 적용
+    // Apply vignetting
     if (finalPostProcessParams.vignetteIntensity > 0.0) {
         float2 vignetteOffset = centerOffset * 2.0;
         float vignette = smoothstep(0.8, 1.5, dot(vignetteOffset, vignetteOffset));
         color *= 1.0 - vignette * finalPostProcessParams.vignetteIntensity;
     }
 
-    // 디더링 적용
+    // Apply dithering
     if ((finalPostProcessParams.flags & FinalPostProcessFlag::Dithering) != 0) {
         float dither = (InterleavedGradientNoise(pixelCoord) - 0.5) / 255.0;
         color += dither;

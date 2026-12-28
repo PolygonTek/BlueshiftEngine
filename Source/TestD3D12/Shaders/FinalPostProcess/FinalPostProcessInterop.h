@@ -26,7 +26,6 @@ namespace FinalPostProcessFlag {
     static const uint Dithering = 1u << 1;
     static const uint ColorGrading = 1u << 2;
     static const uint HDROutput = 1u << 3;
-    static const uint PyramidBloom = 1u << 4;
 }
 
 struct FinalPostProcessParams {
@@ -48,7 +47,8 @@ struct FinalPostProcessParams {
     GT7ToneMappingParams gt7;
     float bloomThreshold;
     float bloomSoftThreshold;
-    float2 padding;
+    float bloomSourceFraction;
+    float padding;
 };
 
 #ifdef __cplusplus

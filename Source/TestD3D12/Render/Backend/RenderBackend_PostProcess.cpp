@@ -305,10 +305,11 @@ bool RenderBackend::DispatchFinalPostProcess(bool useToneMapping, bool useBloom)
     const bool useColorGrading = frameSettings.colorGrading;
 
     RHI::Texture *bloomDirtMaskTexture = currentFrameCamera->bloom.bloomDirtMaskTexture;
-    const bool usePyramidBloom = useBloom && frameSettings.bloomMode == RenderBloomMode::Pyramid;
     const float bloomIntensity = useBloom ? BE1::Math::Pow(2.0f, frameSettings.bloomIntensity) - 1.0f : 0.0f;
+    const float kernelGain = frameSettings.bloomMode == RenderBloomMode::Convolution ? frameSettings.convolutionBloomKernelGain : 1.0f;
+    const float bloomScatter = bloomIntensity * kernelGain;
     const float bloomDirtIntensity = frameSettings.bloomDirtIntensity;
-    const bool useBloomDirtMask = bloomIntensity > 0.0f && bloomDirtMaskTexture && bloomDirtIntensity > 0.0f;
+    const bool useBloomDirtMask = bloomScatter > 0.0f && bloomDirtMaskTexture && bloomDirtIntensity > 0.0f;
     if (useBloomDirtMask) {
         assert(bloomDirtMaskTexture->GetStatus() == RHI::GPUResourceStatus::Ready);
     }
@@ -334,13 +335,11 @@ bool RenderBackend::DispatchFinalPostProcess(bool useToneMapping, bool useBloom)
         finalPostProcessParams.gt7 = displayOutputSettings.gt7;
     }
 
-    finalPostProcessParams.bloomIntensity = bloomIntensity;
-
-    if (usePyramidBloom) {
-        finalPostProcessParams.flags |= FinalPostProcessFlag::PyramidBloom;
-        finalPostProcessParams.bloomThreshold = frameSettings.bloomThreshold;
-        finalPostProcessParams.bloomSoftThreshold = frameSettings.bloomSoftThreshold;
-    }
+    // FFT 결과에는 이미 kernel gain 이 적용되어 있다. 원본에서 뺀 만큼만 더하도록 산란 비율을 100% 로 제한한다.
+    finalPostProcessParams.bloomSourceFraction = BE1::Clamp01(bloomScatter);
+    finalPostProcessParams.bloomIntensity = bloomScatter > 1.0f ? 1.0f / kernelGain : bloomIntensity;
+    finalPostProcessParams.bloomThreshold = frameSettings.bloomThreshold;
+    finalPostProcessParams.bloomSoftThreshold = frameSettings.bloomSoftThreshold;
 
     finalPostProcessParams.bloomDirtIntensity = useBloomDirtMask ? bloomDirtIntensity : 0.0f;
     finalPostProcessParams.bloomDirtUvScale = float2(1.0f, 1.0f);
