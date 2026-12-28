@@ -36,6 +36,7 @@ struct FFTDispatchEntry {
 };
 
 static FFTDispatchEntry     fftDispatchTable[static_cast<uint32_t>(GpuFFT::FFTSize::Count)];
+static constexpr uint32_t   MaxDispatchGroupsPerDimension = 65535; // D3D12_CS_DISPATCH_MAX_THREAD_GROUPS_PER_DIMENSION
 
 void GpuFFT::Init() {
     const char *baseDir = "Source/TestD3D12/Shaders";
@@ -349,7 +350,7 @@ static void DispatchFFT1D(RHI::CommandList *commandList, RHI::PipelineState *pso
 }
 
 // 전치 전의 각 행과 전치 후의 각 행에 대해 각각 1D FFT 를 수행한다.
-// Complex 와 Dual-real 은 두 축 모두 plane 당 fftSize 개의 1D FFT 를 수행한다.
+// plane 당 첫 번째 축은 transposeHeight 개, 두 번째 축은 transposeWidth 개의 1D FFT 를 수행한다.
 static void DispatchFFT2D(RHI::CommandList *commandList, RHI::PipelineState *firstPso, RHI::PipelineState *transposePso, RHI::PipelineState *secondPso,
     RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, uint32_t transposeWidth, uint32_t transposeHeight, uint32_t planeCount,
     RHI::Buffer *firstTwiddleBuffer = nullptr, RHI::Buffer *secondTwiddleBuffer = nullptr) {
@@ -448,43 +449,63 @@ bool GpuFFT::DispatchIFFTComplex1D(RHI::CommandList *commandList, RHI::Buffer *i
     return true;
 }
 
-bool GpuFFT::DispatchFFTComplex2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t planeCount) {
+static bool IsValidFFT2D(uint32_t sizeIndexX, uint32_t sizeIndexY, uint32_t planeCount, bool packedReal = false) {
+    if (sizeIndexX >= COUNT_OF(fftDispatchTable) || sizeIndexY >= COUNT_OF(fftDispatchTable) || planeCount == 0) {
+        return false;
+    }
+
+    // 각 축의 1D FFT 는 모든 plane 의 행을 하나의 dispatch 에서 처리한다.
+    // Real FFT 는 가로축을 절반으로 패킹하므로 세로축 FFT 횟수도 W/2 가 된다.
+    const uint32_t width = fftDispatchTable[sizeIndexX].fftSize;
+    const uint32_t height = fftDispatchTable[sizeIndexY].fftSize;
+    const uint32_t maxSize = BE1::Max(packedReal ? width / 2 : width, height);
+    return static_cast<uint64_t>(maxSize) * planeCount <= MaxDispatchGroupsPerDimension;
+}
+
+bool GpuFFT::DispatchFFTComplex2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSizeX, FFTSize fftSizeY, uint32_t planeCount) {
     PROFILER_CPU_SCOPED_EVENT("GpuFFT::DispatchFFTComplex2D");
 
-    const uint32_t fftSizeIndex = static_cast<uint32_t>(fftSize);
-    if (fftSizeIndex >= static_cast<uint32_t>(FFTSize::Count)) {
+    const uint32_t sizeIndexX = static_cast<uint32_t>(fftSizeX);
+    const uint32_t sizeIndexY = static_cast<uint32_t>(fftSizeY);
+    if (!IsValidFFT2D(sizeIndexX, sizeIndexY, planeCount)) {
         assert(false);
         return false;
     }
 
-    const FFTDispatchEntry &entry = fftDispatchTable[fftSizeIndex];
-    RHI::PipelineState *fftPso = ShaderPipeline::GetReadyPSO(entry.fftComplexPipeline);
+    const FFTDispatchEntry &entryX = fftDispatchTable[sizeIndexX];
+    const FFTDispatchEntry &entryY = fftDispatchTable[sizeIndexY];
+    RHI::PipelineState *psoX = ShaderPipeline::GetReadyPSO(entryX.fftComplexPipeline);
+    RHI::PipelineState *psoY = fftSizeX == fftSizeY ? psoX : ShaderPipeline::GetReadyPSO(entryY.fftComplexPipeline);
     RHI::PipelineState *transposePso = ShaderPipeline::GetReadyPSO(transposeComplexPipeline);
-    if (!fftPso || !transposePso) {
+    if (!psoX || !psoY || !transposePso) {
         return false;
     }
 
-    DispatchFFT2D(commandList, fftPso, transposePso, fftPso, inputBuffer, outputBuffer, entry.fftSize, entry.fftSize, planeCount);
+    DispatchFFT2D(commandList, psoX, transposePso, psoY, inputBuffer, outputBuffer, entryX.fftSize, entryY.fftSize, planeCount);
     return true;
 }
 
-bool GpuFFT::DispatchIFFTComplex2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t planeCount) {
+bool GpuFFT::DispatchIFFTComplex2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSizeX, FFTSize fftSizeY, uint32_t planeCount) {
     PROFILER_CPU_SCOPED_EVENT("GpuFFT::DispatchIFFTComplex2D");
 
-    const uint32_t fftSizeIndex = static_cast<uint32_t>(fftSize);
-    if (fftSizeIndex >= static_cast<uint32_t>(FFTSize::Count)) {
+    const uint32_t sizeIndexX = static_cast<uint32_t>(fftSizeX);
+    const uint32_t sizeIndexY = static_cast<uint32_t>(fftSizeY);
+    if (!IsValidFFT2D(sizeIndexX, sizeIndexY, planeCount)) {
         assert(false);
         return false;
     }
 
-    const FFTDispatchEntry &entry = fftDispatchTable[fftSizeIndex];
-    RHI::PipelineState *ifftPso = ShaderPipeline::GetReadyPSO(entry.ifftComplexPipeline);
+    const FFTDispatchEntry &entryX = fftDispatchTable[sizeIndexX];
+    const FFTDispatchEntry &entryY = fftDispatchTable[sizeIndexY];
+    RHI::PipelineState *psoX = ShaderPipeline::GetReadyPSO(entryX.ifftComplexPipeline);
+    RHI::PipelineState *psoY = fftSizeX == fftSizeY ? psoX : ShaderPipeline::GetReadyPSO(entryY.ifftComplexPipeline);
     RHI::PipelineState *transposePso = ShaderPipeline::GetReadyPSO(transposeComplexPipeline);
-    if (!ifftPso || !transposePso) {
+    if (!psoX || !psoY || !transposePso) {
         return false;
     }
 
-    DispatchFFT2D(commandList, ifftPso, transposePso, ifftPso, inputBuffer, outputBuffer, entry.fftSize, entry.fftSize, planeCount);
+    // 입력이 H x W 로 전치된 spectrum 이므로 세로 Complex IFFT 부터 수행한다.
+    DispatchFFT2D(commandList, psoY, transposePso, psoX, inputBuffer, outputBuffer, entryY.fftSize, entryX.fftSize, planeCount);
     return true;
 }
 
@@ -528,53 +549,57 @@ bool GpuFFT::DispatchIFFTReal1D(RHI::CommandList *commandList, RHI::Buffer *inpu
     return true;
 }
 
-bool GpuFFT::DispatchFFTReal2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t planeCount) {
+bool GpuFFT::DispatchFFTReal2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSizeX, FFTSize fftSizeY, uint32_t planeCount) {
     PROFILER_CPU_SCOPED_EVENT("GpuFFT::DispatchFFTReal2D");
 
-    const uint32_t fftSizeIndex = static_cast<uint32_t>(fftSize);
-    if (fftSizeIndex >= static_cast<uint32_t>(FFTSize::Count)) {
+    const uint32_t sizeIndexX = static_cast<uint32_t>(fftSizeX);
+    const uint32_t sizeIndexY = static_cast<uint32_t>(fftSizeY);
+    if (!IsValidFFT2D(sizeIndexX, sizeIndexY, planeCount, true)) {
         assert(false);
         return false;
     }
 
-    const FFTDispatchEntry &entry = fftDispatchTable[fftSizeIndex];
-    RHI::PipelineState *realPso = ShaderPipeline::GetReadyPSO(entry.fftRealPipeline);
-    RHI::PipelineState *complexPso = ShaderPipeline::GetReadyPSO(entry.fftComplexPipeline);
+    const FFTDispatchEntry &entryX = fftDispatchTable[sizeIndexX];
+    const FFTDispatchEntry &entryY = fftDispatchTable[sizeIndexY];
+    RHI::PipelineState *realPso = ShaderPipeline::GetReadyPSO(entryX.fftRealPipeline);
+    RHI::PipelineState *complexPso = ShaderPipeline::GetReadyPSO(entryY.fftComplexPipeline);
     RHI::PipelineState *transposePso = ShaderPipeline::GetReadyPSO(transposeComplexPipeline);
-    RHI::Buffer *twiddleBuffer = entry.fftRealTwiddleBuffer;
+    RHI::Buffer *twiddleBuffer = entryX.fftRealTwiddleBuffer;
     if (!realPso || !complexPso || !transposePso || !twiddleBuffer) {
         return false;
     }
 
-    const uint32_t packedSize = entry.fftSize / 2;
+    const uint32_t packedSize = entryX.fftSize / 2;
 
-    // 가로 Real FFT 의 packedSize x fftSize 결과를 전치한 뒤 세로 Complex FFT 를 수행한다.
-    DispatchFFT2D(commandList, realPso, transposePso, complexPso, inputBuffer, outputBuffer, packedSize, entry.fftSize, planeCount, twiddleBuffer);
+    // 가로 Real FFT 의 W/2 x H 결과를 전치한 뒤 세로 Complex FFT 를 수행한다.
+    DispatchFFT2D(commandList, realPso, transposePso, complexPso, inputBuffer, outputBuffer, packedSize, entryY.fftSize, planeCount, twiddleBuffer);
     return true;
 }
 
-bool GpuFFT::DispatchIFFTReal2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t planeCount) {
+bool GpuFFT::DispatchIFFTReal2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSizeX, FFTSize fftSizeY, uint32_t planeCount) {
     PROFILER_CPU_SCOPED_EVENT("GpuFFT::DispatchIFFTReal2D");
 
-    const uint32_t fftSizeIndex = static_cast<uint32_t>(fftSize);
-    if (fftSizeIndex >= static_cast<uint32_t>(FFTSize::Count)) {
+    const uint32_t sizeIndexX = static_cast<uint32_t>(fftSizeX);
+    const uint32_t sizeIndexY = static_cast<uint32_t>(fftSizeY);
+    if (!IsValidFFT2D(sizeIndexX, sizeIndexY, planeCount, true)) {
         assert(false);
         return false;
     }
 
-    const FFTDispatchEntry &entry = fftDispatchTable[fftSizeIndex];
-    RHI::PipelineState *realPso = ShaderPipeline::GetReadyPSO(entry.ifftRealPipeline);
-    RHI::PipelineState *complexPso = ShaderPipeline::GetReadyPSO(entry.ifftComplexPipeline);
+    const FFTDispatchEntry &entryX = fftDispatchTable[sizeIndexX];
+    const FFTDispatchEntry &entryY = fftDispatchTable[sizeIndexY];
+    RHI::PipelineState *realPso = ShaderPipeline::GetReadyPSO(entryX.ifftRealPipeline);
+    RHI::PipelineState *complexPso = ShaderPipeline::GetReadyPSO(entryY.ifftComplexPipeline);
     RHI::PipelineState *transposePso = ShaderPipeline::GetReadyPSO(transposeComplexPipeline);
-    RHI::Buffer *twiddleBuffer = entry.fftRealTwiddleBuffer;
+    RHI::Buffer *twiddleBuffer = entryX.fftRealTwiddleBuffer;
     if (!realPso || !complexPso || !transposePso || !twiddleBuffer) {
         return false;
     }
 
-    const uint32_t packedSize = entry.fftSize / 2;
+    const uint32_t packedSize = entryX.fftSize / 2;
 
-    // 세로 Complex IFFT 결과를 packedSize x fftSize 로 전치한 뒤 가로 Real IFFT 를 수행한다.
-    DispatchFFT2D(commandList, complexPso, transposePso, realPso, inputBuffer, outputBuffer, entry.fftSize, packedSize, planeCount, nullptr, twiddleBuffer);
+    // 세로 Complex IFFT 결과를 W/2 x H 로 전치한 뒤 가로 Real IFFT 를 수행한다.
+    DispatchFFT2D(commandList, complexPso, transposePso, realPso, inputBuffer, outputBuffer, entryY.fftSize, packedSize, planeCount, nullptr, twiddleBuffer);
     return true;
 }
 
@@ -616,211 +641,134 @@ bool GpuFFT::DispatchIFFTDualReal1D(RHI::CommandList *commandList, RHI::Buffer *
     return true;
 }
 
-bool GpuFFT::DispatchFFTDualReal2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t planeCount) {
+bool GpuFFT::DispatchFFTDualReal2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSizeX, FFTSize fftSizeY, uint32_t planeCount) {
     PROFILER_CPU_SCOPED_EVENT("GpuFFT::DispatchFFTDualReal2D");
 
-    const uint32_t fftSizeIndex = static_cast<uint32_t>(fftSize);
-    if (fftSizeIndex >= static_cast<uint32_t>(FFTSize::Count)) {
+    const uint32_t sizeIndexX = static_cast<uint32_t>(fftSizeX);
+    const uint32_t sizeIndexY = static_cast<uint32_t>(fftSizeY);
+    if (!IsValidFFT2D(sizeIndexX, sizeIndexY, planeCount)) {
         assert(false);
         return false;
     }
 
-    const FFTDispatchEntry &entry = fftDispatchTable[fftSizeIndex];
-    RHI::PipelineState *dualRealPso = ShaderPipeline::GetReadyPSO(entry.fftDualRealPipeline);
-    RHI::PipelineState *complexPso = ShaderPipeline::GetReadyPSO(entry.fftComplexPipeline);
+    const FFTDispatchEntry &entryX = fftDispatchTable[sizeIndexX];
+    const FFTDispatchEntry &entryY = fftDispatchTable[sizeIndexY];
+    RHI::PipelineState *dualRealPso = ShaderPipeline::GetReadyPSO(entryX.fftDualRealPipeline);
+    RHI::PipelineState *complexPso = ShaderPipeline::GetReadyPSO(entryY.fftComplexPipeline);
     RHI::PipelineState *transposePso = ShaderPipeline::GetReadyPSO(transposeComplexPipeline);
     if (!dualRealPso || !complexPso || !transposePso) {
         return false;
     }
 
     // 가로 Dual-real FFT 결과를 전치한 뒤 세로 Complex FFT 를 수행한다.
-    DispatchFFT2D(commandList, dualRealPso, transposePso, complexPso, inputBuffer, outputBuffer, entry.fftSize, entry.fftSize, planeCount);
+    DispatchFFT2D(commandList, dualRealPso, transposePso, complexPso, inputBuffer, outputBuffer, entryX.fftSize, entryY.fftSize, planeCount);
     return true;
 }
 
-bool GpuFFT::DispatchIFFTDualReal2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t planeCount) {
+bool GpuFFT::DispatchIFFTDualReal2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSizeX, FFTSize fftSizeY, uint32_t planeCount) {
     PROFILER_CPU_SCOPED_EVENT("GpuFFT::DispatchIFFTDualReal2D");
 
-    const uint32_t fftSizeIndex = static_cast<uint32_t>(fftSize);
-    if (fftSizeIndex >= static_cast<uint32_t>(FFTSize::Count)) {
+    const uint32_t sizeIndexX = static_cast<uint32_t>(fftSizeX);
+    const uint32_t sizeIndexY = static_cast<uint32_t>(fftSizeY);
+    if (!IsValidFFT2D(sizeIndexX, sizeIndexY, planeCount)) {
         assert(false);
         return false;
     }
 
-    const FFTDispatchEntry &entry = fftDispatchTable[fftSizeIndex];
-    RHI::PipelineState *complexPso = ShaderPipeline::GetReadyPSO(entry.ifftComplexPipeline);
-    RHI::PipelineState *dualRealPso = ShaderPipeline::GetReadyPSO(entry.ifftDualRealPipeline);
+    const FFTDispatchEntry &entryX = fftDispatchTable[sizeIndexX];
+    const FFTDispatchEntry &entryY = fftDispatchTable[sizeIndexY];
+    RHI::PipelineState *complexPso = ShaderPipeline::GetReadyPSO(entryY.ifftComplexPipeline);
+    RHI::PipelineState *dualRealPso = ShaderPipeline::GetReadyPSO(entryX.ifftDualRealPipeline);
     RHI::PipelineState *transposePso = ShaderPipeline::GetReadyPSO(transposeComplexPipeline);
     if (!complexPso || !dualRealPso || !transposePso) {
         return false;
     }
 
-    // 입력이 전치된 spectrum 이므로 세로 Complex IFFT 부터 수행한다.
-    DispatchFFT2D(commandList, complexPso, transposePso, dualRealPso, inputBuffer, outputBuffer, entry.fftSize, entry.fftSize, planeCount);
+    // 입력이 H x W 로 전치된 spectrum 이므로 세로 Complex IFFT 부터 수행한다.
+    DispatchFFT2D(commandList, complexPso, transposePso, dualRealPso, inputBuffer, outputBuffer, entryY.fftSize, entryX.fftSize, planeCount);
     return true;
 }
 
-bool GpuFFT::DispatchMultiplyComplexSpectrum2D(RHI::CommandList *commandList, RHI::Buffer *lhsSpectrumBuffer, RHI::Buffer *rhsSpectrumBuffer, RHI::Buffer *outputSpectrumBuffer, uint32_t fftSize, uint32_t planeCount, float scale) {
+// 전치된 spectrum 을 행 단위로 처리한다. 행 길이는 H, plane 당 행 수는 Real 이면 W/2, 그 외에는 W 이다.
+static bool DispatchMultiplySpectrum2D(RHI::CommandList *commandList, const ShaderPipeline *pipeline,
+    RHI::Buffer *lhsSpectrumBuffer, RHI::Buffer *rhsSpectrumBuffer, RHI::Buffer *outputSpectrumBuffer,
+    const MultiplySpectrum2DParams &multiplyParams, uint32_t planeCount) {
+    assert(outputSpectrumBuffer != lhsSpectrumBuffer);
+    assert(outputSpectrumBuffer != rhsSpectrumBuffer);
+
+    if (multiplyParams.rowsPerPlane == 0 || multiplyParams.rowLength == 0 || planeCount == 0) {
+        assert(false);
+        return false;
+    }
+
+    const uint32_t groupsPerRow = BE1::DivCeil(multiplyParams.rowLength, MultiplySpectrum2DBlockSize);
+    if (groupsPerRow > MaxDispatchGroupsPerDimension || multiplyParams.rowsPerPlane > MaxDispatchGroupsPerDimension || planeCount > MaxDispatchGroupsPerDimension) {
+        return false;
+    }
+
+    if (static_cast<uint64_t>(multiplyParams.rowsPerPlane) * multiplyParams.rowLength * planeCount > UINT32_MAX) {
+        return false;
+    }
+
+    RHI::PipelineState *pso = ShaderPipeline::GetReadyPSO(pipeline);
+    if (!pso) {
+        return false;
+    }
+
+    RHI::GPUBarrier startBarriers[] = {
+        RHI::Renderer::MakeBufferBarrier(lhsSpectrumBuffer, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::ShaderResourceCompute),
+        RHI::Renderer::MakeBufferBarrier(rhsSpectrumBuffer, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::ShaderResourceCompute),
+        RHI::Renderer::MakeBufferBarrier(outputSpectrumBuffer, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::UnorderedAccess)
+    };
+    RHI::renderer->Barrier(commandList, startBarriers, COUNT_OF(startBarriers));
+
+    RHI::renderer->SetPSO(commandList, pso);
+    RHI::renderer->SetBuffer(commandList, 0, false, lhsSpectrumBuffer);
+    RHI::renderer->SetBuffer(commandList, 1, false, rhsSpectrumBuffer);
+    RHI::renderer->SetBuffer(commandList, 0, true, outputSpectrumBuffer);
+    RHI::renderer->SetConstants(commandList, 0, &multiplyParams, sizeof(multiplyParams), 0);
+
+    RHI::renderer->Dispatch(commandList, groupsPerRow, multiplyParams.rowsPerPlane, planeCount);
+
+    RHI::GPUBarrier endBarriers[] = {
+        RHI::Renderer::MakeBufferBarrier(lhsSpectrumBuffer, RHI::GPUResourceState::ShaderResourceCompute, RHI::GPUResourceState::Undefined),
+        RHI::Renderer::MakeBufferBarrier(rhsSpectrumBuffer, RHI::GPUResourceState::ShaderResourceCompute, RHI::GPUResourceState::Undefined),
+        RHI::Renderer::MakeBufferBarrier(outputSpectrumBuffer, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::Undefined)
+    };
+    RHI::renderer->Barrier(commandList, endBarriers, COUNT_OF(endBarriers));
+
+    return true;
+}
+
+bool GpuFFT::DispatchMultiplyComplexSpectrum2D(RHI::CommandList *commandList, RHI::Buffer *lhsSpectrumBuffer, RHI::Buffer *rhsSpectrumBuffer, RHI::Buffer *outputSpectrumBuffer, uint32_t fftWidth, uint32_t fftHeight, uint32_t planeCount, float scale) {
     PROFILER_CPU_SCOPED_EVENT("GpuFFT::DispatchMultiplyComplexSpectrum2D");
 
-    assert(outputSpectrumBuffer != lhsSpectrumBuffer);
-    assert(outputSpectrumBuffer != rhsSpectrumBuffer);
-
-    if (fftSize == 0) {
-        assert(false);
-        return false;
-    }
-
-    RHI::PipelineState *pso = ShaderPipeline::GetReadyPSO(multiplyComplexSpectrum2DPipeline);
-    if (!pso) {
-        return false;
-    }
-
-    const uint64_t elementCount64 = static_cast<uint64_t>(fftSize) * static_cast<uint64_t>(fftSize) * static_cast<uint64_t>(planeCount);
-    if (elementCount64 > 0xFFFFFFFFull) {
-        return false;
-    }
-
-    const uint32_t elementCount = static_cast<uint32_t>(elementCount64);
-
-    MultiplySpectrum2DParams multiplyParams = {};
-    multiplyParams.fftSize = fftSize;
-    multiplyParams.planeCount = planeCount;
-    multiplyParams.scale = scale;
-
-    RHI::GPUBarrier startBarriers[] = {
-        RHI::Renderer::MakeBufferBarrier(lhsSpectrumBuffer, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::ShaderResourceCompute),
-        RHI::Renderer::MakeBufferBarrier(rhsSpectrumBuffer, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::ShaderResourceCompute),
-        RHI::Renderer::MakeBufferBarrier(outputSpectrumBuffer, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::UnorderedAccess)
-    };
-    RHI::renderer->Barrier(commandList, startBarriers, COUNT_OF(startBarriers));
-
-    RHI::renderer->SetPSO(commandList, pso);
-    RHI::renderer->SetBuffer(commandList, 0, false, lhsSpectrumBuffer);
-    RHI::renderer->SetBuffer(commandList, 1, false, rhsSpectrumBuffer);
-    RHI::renderer->SetBuffer(commandList, 0, true, outputSpectrumBuffer);
-    RHI::renderer->SetConstants(commandList, 0, &multiplyParams, sizeof(multiplyParams), 0);
-
-    const uint32_t threadGroupCount = BE1::DivCeil(elementCount, MultiplySpectrum2DBlockSize);
-    RHI::renderer->Dispatch(commandList, threadGroupCount, 1, 1);
-
-    RHI::GPUBarrier endBarriers[] = {
-        RHI::Renderer::MakeBufferBarrier(lhsSpectrumBuffer, RHI::GPUResourceState::ShaderResourceCompute, RHI::GPUResourceState::Undefined),
-        RHI::Renderer::MakeBufferBarrier(rhsSpectrumBuffer, RHI::GPUResourceState::ShaderResourceCompute, RHI::GPUResourceState::Undefined),
-        RHI::Renderer::MakeBufferBarrier(outputSpectrumBuffer, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::Undefined)
-    };
-    RHI::renderer->Barrier(commandList, endBarriers, COUNT_OF(endBarriers));
-
-    return true;
+    return DispatchMultiplySpectrum2D(commandList, multiplyComplexSpectrum2DPipeline.get(),
+        lhsSpectrumBuffer, rhsSpectrumBuffer, outputSpectrumBuffer, { fftWidth, fftHeight, scale }, planeCount);
 }
 
-bool GpuFFT::DispatchMultiplyPackedRealSpectrum2D(RHI::CommandList *commandList, RHI::Buffer *lhsSpectrumBuffer, RHI::Buffer *rhsSpectrumBuffer, RHI::Buffer *outputSpectrumBuffer, uint32_t fftSize, uint32_t planeCount, float scale) {
+bool GpuFFT::DispatchMultiplyPackedRealSpectrum2D(RHI::CommandList *commandList, RHI::Buffer *lhsSpectrumBuffer, RHI::Buffer *rhsSpectrumBuffer, RHI::Buffer *outputSpectrumBuffer, uint32_t fftWidth, uint32_t fftHeight, uint32_t planeCount, float scale) {
     PROFILER_CPU_SCOPED_EVENT("GpuFFT::DispatchMultiplyPackedRealSpectrum2D");
 
-    assert(outputSpectrumBuffer != lhsSpectrumBuffer);
-    assert(outputSpectrumBuffer != rhsSpectrumBuffer);
-
-    if (fftSize < 2 || (fftSize & 1) != 0) {
+    if ((fftWidth & 1) != 0 || (fftHeight & 1) != 0) {
         assert(false);
         return false;
     }
 
-    RHI::PipelineState *pso = ShaderPipeline::GetReadyPSO(multiplyPackedRealSpectrum2DPipeline);
-    if (!pso) {
-        return false;
-    }
-
-    const uint32_t halfSize = fftSize >> 1;
-    const uint64_t elementCount64 = static_cast<uint64_t>(fftSize) * static_cast<uint64_t>(halfSize) * static_cast<uint64_t>(planeCount);
-    if (elementCount64 > 0xFFFFFFFFull) {
-        return false;
-    }
-
-    const uint32_t elementCount = static_cast<uint32_t>(elementCount64);
-
-    MultiplySpectrum2DParams multiplyParams = {};
-    multiplyParams.fftSize = fftSize;
-    multiplyParams.planeCount = planeCount;
-    multiplyParams.scale = scale;
-
-    RHI::GPUBarrier startBarriers[] = {
-        RHI::Renderer::MakeBufferBarrier(lhsSpectrumBuffer, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::ShaderResourceCompute),
-        RHI::Renderer::MakeBufferBarrier(rhsSpectrumBuffer, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::ShaderResourceCompute),
-        RHI::Renderer::MakeBufferBarrier(outputSpectrumBuffer, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::UnorderedAccess)
-    };
-    RHI::renderer->Barrier(commandList, startBarriers, COUNT_OF(startBarriers));
-
-    RHI::renderer->SetPSO(commandList, pso);
-    RHI::renderer->SetBuffer(commandList, 0, false, lhsSpectrumBuffer);
-    RHI::renderer->SetBuffer(commandList, 1, false, rhsSpectrumBuffer);
-    RHI::renderer->SetBuffer(commandList, 0, true, outputSpectrumBuffer);
-    RHI::renderer->SetConstants(commandList, 0, &multiplyParams, sizeof(multiplyParams), 0);
-
-    const uint32_t threadGroupCount = BE1::DivCeil(elementCount, MultiplySpectrum2DBlockSize);
-    RHI::renderer->Dispatch(commandList, threadGroupCount, 1, 1);
-
-    RHI::GPUBarrier endBarriers[] = {
-        RHI::Renderer::MakeBufferBarrier(lhsSpectrumBuffer, RHI::GPUResourceState::ShaderResourceCompute, RHI::GPUResourceState::Undefined),
-        RHI::Renderer::MakeBufferBarrier(rhsSpectrumBuffer, RHI::GPUResourceState::ShaderResourceCompute, RHI::GPUResourceState::Undefined),
-        RHI::Renderer::MakeBufferBarrier(outputSpectrumBuffer, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::Undefined)
-    };
-    RHI::renderer->Barrier(commandList, endBarriers, COUNT_OF(endBarriers));
-
-    return true;
+    return DispatchMultiplySpectrum2D(commandList, multiplyPackedRealSpectrum2DPipeline.get(),
+        lhsSpectrumBuffer, rhsSpectrumBuffer, outputSpectrumBuffer, { fftWidth / 2, fftHeight, scale }, planeCount);
 }
 
-bool GpuFFT::DispatchMultiplyPackedDualRealSpectrum2D(RHI::CommandList *commandList, RHI::Buffer *lhsSpectrumBuffer, RHI::Buffer *rhsSpectrumBuffer, RHI::Buffer *outputSpectrumBuffer, uint32_t fftSize, uint32_t planeCount, float scale) {
+bool GpuFFT::DispatchMultiplyPackedDualRealSpectrum2D(RHI::CommandList *commandList, RHI::Buffer *lhsSpectrumBuffer, RHI::Buffer *rhsSpectrumBuffer, RHI::Buffer *outputSpectrumBuffer, uint32_t fftWidth, uint32_t fftHeight, uint32_t planeCount, float scale) {
     PROFILER_CPU_SCOPED_EVENT("GpuFFT::DispatchMultiplyPackedDualRealSpectrum2D");
 
-    assert(outputSpectrumBuffer != lhsSpectrumBuffer);
-    assert(outputSpectrumBuffer != rhsSpectrumBuffer);
-
-    if (fftSize < 2 || (fftSize & 1) != 0) {
+    if ((fftWidth & 1) != 0 || (fftHeight & 1) != 0) {
         assert(false);
         return false;
     }
 
-    RHI::PipelineState *pso = ShaderPipeline::GetReadyPSO(multiplyPackedDualRealSpectrum2DPipeline);
-    if (!pso) {
-        return false;
-    }
-
-    const uint64_t elementCount64 = static_cast<uint64_t>(fftSize) * static_cast<uint64_t>(fftSize) * static_cast<uint64_t>(planeCount);
-    if (elementCount64 > 0xFFFFFFFFull) {
-        return false;
-    }
-
-    const uint32_t elementCount = static_cast<uint32_t>(elementCount64);
-
-    MultiplySpectrum2DParams multiplyParams = {};
-    multiplyParams.fftSize = fftSize;
-    multiplyParams.planeCount = planeCount;
-    multiplyParams.scale = scale;
-
-    RHI::GPUBarrier startBarriers[] = {
-        RHI::Renderer::MakeBufferBarrier(lhsSpectrumBuffer, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::ShaderResourceCompute),
-        RHI::Renderer::MakeBufferBarrier(rhsSpectrumBuffer, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::ShaderResourceCompute),
-        RHI::Renderer::MakeBufferBarrier(outputSpectrumBuffer, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::UnorderedAccess)
-    };
-    RHI::renderer->Barrier(commandList, startBarriers, COUNT_OF(startBarriers));
-
-    RHI::renderer->SetPSO(commandList, pso);
-    RHI::renderer->SetBuffer(commandList, 0, false, lhsSpectrumBuffer);
-    RHI::renderer->SetBuffer(commandList, 1, false, rhsSpectrumBuffer);
-    RHI::renderer->SetBuffer(commandList, 0, true, outputSpectrumBuffer);
-    RHI::renderer->SetConstants(commandList, 0, &multiplyParams, sizeof(multiplyParams), 0);
-
-    const uint32_t threadGroupCount = BE1::DivCeil(elementCount, MultiplySpectrum2DBlockSize);
-    RHI::renderer->Dispatch(commandList, threadGroupCount, 1, 1);
-
-    RHI::GPUBarrier endBarriers[] = {
-        RHI::Renderer::MakeBufferBarrier(lhsSpectrumBuffer, RHI::GPUResourceState::ShaderResourceCompute, RHI::GPUResourceState::Undefined),
-        RHI::Renderer::MakeBufferBarrier(rhsSpectrumBuffer, RHI::GPUResourceState::ShaderResourceCompute, RHI::GPUResourceState::Undefined),
-        RHI::Renderer::MakeBufferBarrier(outputSpectrumBuffer, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::Undefined)
-    };
-    RHI::renderer->Barrier(commandList, endBarriers, COUNT_OF(endBarriers));
-
-    return true;
+    return DispatchMultiplySpectrum2D(commandList, multiplyPackedDualRealSpectrum2DPipeline.get(),
+        lhsSpectrumBuffer, rhsSpectrumBuffer, outputSpectrumBuffer, { fftWidth, fftHeight, scale }, planeCount);
 }
 
 RHI::Buffer *GpuFFT::CreateRealFFTTwiddleBuffer(uint32_t fftSize) {

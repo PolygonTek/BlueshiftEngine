@@ -16,12 +16,15 @@ RWStructuredBuffer<float2> outputSpectrumBuffer : register(u0);
 [RootSignature(COMMON_ROOT_SIGNATURE)]
 [numthreads(MultiplySpectrum2DBlockSize, 1, 1)]
 void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
-    const uint planeElementCount = multiplyParams.fftSize * multiplyParams.fftSize;
-    const uint elementCount = planeElementCount * multiplyParams.planeCount;
-    const uint elementIndex = dispatchThreadId.x;
-    if (elementIndex >= elementCount) {
+    const uint columnIndex = dispatchThreadId.x;
+    const uint rowIndex = dispatchThreadId.y;
+    const uint planeIndex = dispatchThreadId.z;
+    if (columnIndex >= multiplyParams.rowLength) {
         return;
     }
+
+    const uint rowBase = (planeIndex * multiplyParams.rowsPerPlane + rowIndex) * multiplyParams.rowLength;
+    const uint elementIndex = rowBase + columnIndex;
 
     // complex 값끼리 곱한다.
     outputSpectrumBuffer[elementIndex] = ComplexMul(lhsSpectrumBuffer[elementIndex], rhsSpectrumBuffer[elementIndex]) * multiplyParams.scale;

@@ -50,8 +50,9 @@ class ShaderPipelineBootstrap;
     * 2D FFT:
       - inputBuffer 와 outputBuffer 는 크기가 같은 별개의 버퍼여야 하며, 둘 다 float2 SRV/UAV 가 필요하다.
       - 첫 번째 축을 변환한 뒤 transpose 결과로 inputBuffer 를 덮어쓴다. 최종 결과는 outputBuffer 에 남는다.
-      - Complex FFT/IFFT 는 한 번만 transpose 하므로 입력과 출력의 가로, 세로 방향이 서로 바뀐다.
-      - Real/Dual-real FFT 는 전치된 spectrum 을 출력하고, IFFT 는 전치된 spectrum 을 입력으로 받는다.
+      - FFT/IFFT 와 spectrum 곱셈에는 항상 원본의 가로 W, 세로 H 순서로 크기를 전달한다.
+      - FFT 는 한 번 전치해 spectrum 을 출력하고, IFFT 는 전치된 spectrum 을 입력으로 받아 원래 방향으로 복원한다.
+      - 전치된 spectrum 의 한 행은 길이 H 이다. plane 당 Complex/Dual-real 은 W 행, Real 은 W/2 행의 float2 를 사용한다.
       - 2D 함수는 planeCount 개의 독립적인 2D FFT/IFFT 를 수행한다.
       - plane 은 planeCount 개만큼 버퍼에 연속 배치되며, transpose 도 plane 별로 독립적으로 수행한다.
 
@@ -82,10 +83,12 @@ public:
                                 // inverse fftSize-point complex buffers -> fftSize-point complex buffers (256/512/1024/2048)
     bool                        DispatchIFFTComplex1D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t fftBlockCount);
 
-                                // fftSize x fftSize complex planes -> transposed fftSize x fftSize complex planes (256/512/1024/2048)
+                                // W x H complex planes -> transposed H x W complex planes (256/512/1024/2048 per axis)
+    bool                        DispatchFFTComplex2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSizeX, FFTSize fftSizeY, uint32_t planeCount);
     bool                        DispatchFFTComplex2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t planeCount);
 
-                                // inverse fftSize x fftSize complex planes -> transposed fftSize x fftSize complex planes (256/512/1024/2048)
+                                // transposed H x W complex planes -> W x H complex planes (256/512/1024/2048 per axis)
+    bool                        DispatchIFFTComplex2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSizeX, FFTSize fftSizeY, uint32_t planeCount);
     bool                        DispatchIFFTComplex2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t planeCount);
 
                                 // fftSize-point real buffers -> fftSize/2-point packed complex buffers (512/1024/2048)
@@ -94,10 +97,12 @@ public:
                                 // inverse fftSize/2-point packed complex buffers -> fftSize-point real buffers (512/1024/2048)
     bool                        DispatchIFFTReal1D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t fftBlockCount);
 
-                                // fftSize x fftSize real planes -> transposed fftSize x fftSize/2 packed complex planes (512/1024/2048)
+                                // W x H real planes -> transposed H x W/2 packed complex planes (W: 512/1024/2048, H: 256/512/1024/2048)
+    bool                        DispatchFFTReal2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSizeX, FFTSize fftSizeY, uint32_t planeCount);
     bool                        DispatchFFTReal2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t planeCount);
 
-                                // transposed fftSize x fftSize/2 packed complex planes -> fftSize x fftSize real planes (512/1024/2048)
+                                // transposed H x W/2 packed complex planes -> W x H real planes (W: 512/1024/2048, H: 256/512/1024/2048)
+    bool                        DispatchIFFTReal2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSizeX, FFTSize fftSizeY, uint32_t planeCount);
     bool                        DispatchIFFTReal2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t planeCount);
 
                                 // fftSize-point dual-real buffers -> fftSize-point packed complex buffers (256/512/1024/2048)
@@ -106,19 +111,24 @@ public:
                                 // inverse fftSize-point packed complex buffers -> fftSize-point dual-real buffers (256/512/1024/2048)
     bool                        DispatchIFFTDualReal1D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t fftBlockCount);
 
-                                // fftSize x fftSize dual-real planes -> transposed fftSize x fftSize packed complex planes (256/512/1024/2048)
+                                // W x H dual-real planes -> transposed H x W packed complex planes (256/512/1024/2048 per axis)
+    bool                        DispatchFFTDualReal2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSizeX, FFTSize fftSizeY, uint32_t planeCount);
     bool                        DispatchFFTDualReal2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t planeCount);
 
-                                // transposed fftSize x fftSize packed complex planes -> fftSize x fftSize dual-real planes (256/512/1024/2048)
+                                // transposed H x W packed complex planes -> W x H dual-real planes (256/512/1024/2048 per axis)
+    bool                        DispatchIFFTDualReal2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSizeX, FFTSize fftSizeY, uint32_t planeCount);
     bool                        DispatchIFFTDualReal2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t planeCount);
 
-                                // fftSize x fftSize complex spectra -> fftSize x fftSize complex spectra
+                                // transposed H x W complex spectra -> transposed H x W complex spectra
+    bool                        DispatchMultiplyComplexSpectrum2D(RHI::CommandList *commandList, RHI::Buffer *lhsSpectrumBuffer, RHI::Buffer *rhsSpectrumBuffer, RHI::Buffer *outputSpectrumBuffer, uint32_t fftWidth, uint32_t fftHeight, uint32_t planeCount, float scale);
     bool                        DispatchMultiplyComplexSpectrum2D(RHI::CommandList *commandList, RHI::Buffer *lhsSpectrumBuffer, RHI::Buffer *rhsSpectrumBuffer, RHI::Buffer *outputSpectrumBuffer, uint32_t fftSize, uint32_t planeCount, float scale);
 
-                                // transposed fftSize x fftSize/2 packed real spectra -> transposed fftSize x fftSize/2 packed real spectra
+                                // transposed H x W/2 packed real spectra -> transposed H x W/2 packed real spectra
+    bool                        DispatchMultiplyPackedRealSpectrum2D(RHI::CommandList *commandList, RHI::Buffer *lhsSpectrumBuffer, RHI::Buffer *rhsSpectrumBuffer, RHI::Buffer *outputSpectrumBuffer, uint32_t fftWidth, uint32_t fftHeight, uint32_t planeCount, float scale);
     bool                        DispatchMultiplyPackedRealSpectrum2D(RHI::CommandList *commandList, RHI::Buffer *lhsSpectrumBuffer, RHI::Buffer *rhsSpectrumBuffer, RHI::Buffer *outputSpectrumBuffer, uint32_t fftSize, uint32_t planeCount, float scale);
 
-                                // transposed fftSize x fftSize packed dual-real spectra -> transposed fftSize x fftSize packed dual-real spectra
+                                // transposed H x W packed dual-real spectra -> transposed H x W packed dual-real spectra
+    bool                        DispatchMultiplyPackedDualRealSpectrum2D(RHI::CommandList *commandList, RHI::Buffer *lhsSpectrumBuffer, RHI::Buffer *rhsSpectrumBuffer, RHI::Buffer *outputSpectrumBuffer, uint32_t fftWidth, uint32_t fftHeight, uint32_t planeCount, float scale);
     bool                        DispatchMultiplyPackedDualRealSpectrum2D(RHI::CommandList *commandList, RHI::Buffer *lhsSpectrumBuffer, RHI::Buffer *rhsSpectrumBuffer, RHI::Buffer *outputSpectrumBuffer, uint32_t fftSize, uint32_t planeCount, float scale);
 
 private:
@@ -213,3 +223,39 @@ private:
     RHI::Buffer *               fftRealTwiddle1024Buffer = nullptr;
     RHI::Buffer *               fftRealTwiddle2048Buffer = nullptr;
 };
+
+BE_INLINE bool GpuFFT::DispatchFFTComplex2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t planeCount) {
+    return DispatchFFTComplex2D(commandList, inputBuffer, outputBuffer, fftSize, fftSize, planeCount);
+}
+
+BE_INLINE bool GpuFFT::DispatchIFFTComplex2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t planeCount) {
+    return DispatchIFFTComplex2D(commandList, inputBuffer, outputBuffer, fftSize, fftSize, planeCount);
+}
+
+BE_INLINE bool GpuFFT::DispatchFFTReal2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t planeCount) {
+    return DispatchFFTReal2D(commandList, inputBuffer, outputBuffer, fftSize, fftSize, planeCount);
+}
+
+BE_INLINE bool GpuFFT::DispatchIFFTReal2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t planeCount) {
+    return DispatchIFFTReal2D(commandList, inputBuffer, outputBuffer, fftSize, fftSize, planeCount);
+}
+
+BE_INLINE bool GpuFFT::DispatchFFTDualReal2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t planeCount) {
+    return DispatchFFTDualReal2D(commandList, inputBuffer, outputBuffer, fftSize, fftSize, planeCount);
+}
+
+BE_INLINE bool GpuFFT::DispatchIFFTDualReal2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t planeCount) {
+    return DispatchIFFTDualReal2D(commandList, inputBuffer, outputBuffer, fftSize, fftSize, planeCount);
+}
+
+BE_INLINE bool GpuFFT::DispatchMultiplyComplexSpectrum2D(RHI::CommandList *commandList, RHI::Buffer *lhsSpectrumBuffer, RHI::Buffer *rhsSpectrumBuffer, RHI::Buffer *outputSpectrumBuffer, uint32_t fftSize, uint32_t planeCount, float scale) {
+    return DispatchMultiplyComplexSpectrum2D(commandList, lhsSpectrumBuffer, rhsSpectrumBuffer, outputSpectrumBuffer, fftSize, fftSize, planeCount, scale);
+}
+
+BE_INLINE bool GpuFFT::DispatchMultiplyPackedRealSpectrum2D(RHI::CommandList *commandList, RHI::Buffer *lhsSpectrumBuffer, RHI::Buffer *rhsSpectrumBuffer, RHI::Buffer *outputSpectrumBuffer, uint32_t fftSize, uint32_t planeCount, float scale) {
+    return DispatchMultiplyPackedRealSpectrum2D(commandList, lhsSpectrumBuffer, rhsSpectrumBuffer, outputSpectrumBuffer, fftSize, fftSize, planeCount, scale);
+}
+
+BE_INLINE bool GpuFFT::DispatchMultiplyPackedDualRealSpectrum2D(RHI::CommandList *commandList, RHI::Buffer *lhsSpectrumBuffer, RHI::Buffer *rhsSpectrumBuffer, RHI::Buffer *outputSpectrumBuffer, uint32_t fftSize, uint32_t planeCount, float scale) {
+    return DispatchMultiplyPackedDualRealSpectrum2D(commandList, lhsSpectrumBuffer, rhsSpectrumBuffer, outputSpectrumBuffer, fftSize, fftSize, planeCount, scale);
+}

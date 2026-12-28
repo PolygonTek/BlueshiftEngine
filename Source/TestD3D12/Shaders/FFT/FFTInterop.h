@@ -35,8 +35,8 @@ static const uint FFTRadix2_1024ButterflyCount = 1024 / 2;
 static const uint FFTRadix2_1024BlockSize = FFTRadix2_1024ButterflyCount;
 
 struct MultiplySpectrum2DParams {
-    uint fftSize;
-    uint planeCount;
+    uint rowsPerPlane;  // 전치된 spectrum 의 행 수 (Complex/Dual-real: W, Real: W/2)
+    uint rowLength;     // 전치된 spectrum 의 행 길이 (H)
     float scale;
 };
 
