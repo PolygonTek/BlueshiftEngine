@@ -38,12 +38,12 @@ public:
                                 /// 참조 텍스처의 수명을 유지하고, convolution 커널 준비에 성공한 경우에만 dirty 상태를 해제한다.
     void                        PrepareFrame(RenderFrame &frame, FrameBloom &outBloom);
 
-                                /// Calculates the effective normalized extents and inverse average luminance of a convolution bloom kernel image.
-    static void                 CalcConvolutionBloomKernelParams(const BE1::Image &kernelImage, BE1::Vec2 &outNormalizedKernelExtents, float &inverseAverageLuminance);
+                                /// Calculates the effective normalized extents of a convolution bloom kernel image for FFT padding.
+    static BE1::Vec2            CalcConvolutionBloomKernelExtents(const BE1::Image &kernelImage);
 
     bool                        SetConvolutionBloomKernelFromImage(const char *textureName, const BE1::Image &kernelImage);
     bool                        SetConvolutionBloomKernelFromFile(const char *filename);
-    void                        SetConvolutionBloomKernelTexture(SharedPtr<Texture> texture, const BE1::Vec2 &normalizedKernelExtents, float inverseAverageLuminance);
+    void                        SetConvolutionBloomKernelTexture(SharedPtr<Texture> texture, const BE1::Vec2 &normalizedKernelExtents);
     void                        SetBloomDirtMaskTexture(SharedPtr<Texture> texture) { bloomDirtMaskTexture = std::move(texture); }
     void                        SetConvolutionBloomKernelRotation(float rotation);
     void                        SetConvolutionBloomKernelScale(float scale);
@@ -64,7 +64,6 @@ public:
     RHI::Buffer *               GetFFTBloomScreenSpatialBuffer() const { return fftBloomScreenSpatialBuffer; }
     RHI::Buffer *               GetFFTBloomScreenSpectrumBuffer() const { return fftBloomScreenSpectrumBuffer; }
     const SharedPtr<Texture> &  GetFFTBloomKernelTexture() const { return fftBloomKernelSourceTexture; }
-    float                       GetFFTBloomKernelInverseAverageLuminance() const { return fftBloomKernelInverseAverageLuminance; }
     const BE1::Vec2 &           GetFFTBloomKernelNormalizedExtents() const { return fftBloomKernelNormalizedExtents; }
     RHI::Buffer *               GetFFTBloomKernelSpatialBuffer() const { return fftBloomKernelSpatialBuffer; }
     RHI::Buffer *               GetFFTBloomKernelSpectrumBuffer() const { return fftBloomKernelSpectrumBuffer; }
@@ -115,7 +114,6 @@ private:
 
     uint32_t                    fftBloomSize = 0;
     SharedPtr<Texture>          fftBloomKernelSourceTexture;
-    float                       fftBloomKernelInverseAverageLuminance = 1.0f;
     BE1::Vec2                   fftBloomKernelNormalizedExtents = BE1::Vec2(1.0f, 1.0f);
     RHI::Buffer *               fftBloomKernelSpatialBuffer = nullptr;
     RHI::Buffer *               fftBloomKernelSpectrumBuffer = nullptr;

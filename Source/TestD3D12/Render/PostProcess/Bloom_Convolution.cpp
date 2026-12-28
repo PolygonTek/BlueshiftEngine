@@ -33,7 +33,7 @@ bool Bloom::DispatchConvolutionBloom(RenderBackend &backend) const {
 
     // 커널 버퍼 업데이트가 필요한 경우에만 실행
     if (data.fftBloomKernelDirty) {
-        if (!data.fftBloomKernelSourceTexture) {
+        if (!data.fftBloomKernelSourceTexture || !frameConvolutionBloomKernelPreparePSO || !frameConvolutionBloomNormalizeKernelSpectrumPSO) {
             return false;
         }
 
@@ -42,10 +42,13 @@ bool Bloom::DispatchConvolutionBloom(RenderBackend &backend) const {
             return false;
         }
 
-        // 커널 버퍼 FFT
-        if (!DispatchConvolutionBloomFFT(backend, data.fftBloomKernelSpatialBuffer, data.fftBloomKernelSpectrumBuffer)) {
+        // 커널 버퍼 FFT (화면 스펙트럼 버퍼에 커널 FFT 결과를 임시 저장)
+        if (!DispatchConvolutionBloomFFT(backend, data.fftBloomKernelSpatialBuffer, data.fftBloomScreenSpectrumBuffer)) {
             return false;
         }
+
+        // 커널 버퍼 FFT 결과를 정규화한다.
+        DispatchConvolutionBloomNormalizeKernelSpectrum(backend);
     }
 
     // 화면 이미지에 bloom prefilter 를 적용하고, 축소 샘플링에 사용할 밉체인을 만든다.
@@ -149,6 +152,40 @@ bool Bloom::DispatchConvolutionBloomKernelPrepare(RenderBackend &backend) const 
     RHI::renderer->Barrier(commandList, endBarriers, COUNT_OF(endBarriers));
 
     return true;
+}
+
+void Bloom::DispatchConvolutionBloomNormalizeKernelSpectrum(RenderBackend &backend) const {
+    PROFILER_CPU_SCOPED_EVENT("Bloom::DispatchConvolutionBloomNormalizeKernelSpectrum");
+
+    RHI::CommandList *commandList = backend.GetCommandList();
+    const FrameBloom &data = backend.GetFrameCamera()->bloom;
+    RHI::Buffer *inputSpectrum = data.fftBloomScreenSpectrumBuffer;
+    RHI::Buffer *normalizedSpectrum = data.fftBloomKernelSpectrumBuffer;
+
+    ConvolutionBloomNormalizeKernelSpectrumParams bloomParams = {};
+    bloomParams.channelElementCount = data.fftBloomSize * data.fftBloomSize / 2;
+
+    GpuTiming::ScopedTimer gpuScope(backend.GetGpuTiming(), commandList, GpuTiming::Tag::ConvolutionBloomNormalizeKernelSpectrum);
+
+    RHI::GPUBarrier startBarriers[] = {
+        RHI::Renderer::MakeBufferBarrier(inputSpectrum, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::ShaderResourceCompute),
+        RHI::Renderer::MakeBufferBarrier(normalizedSpectrum, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::UnorderedAccess)
+    };
+    RHI::renderer->Barrier(commandList, startBarriers, COUNT_OF(startBarriers));
+
+    RHI::renderer->SetPSO(commandList, frameConvolutionBloomNormalizeKernelSpectrumPSO);
+    RHI::renderer->SetBuffer(commandList, 0, false, inputSpectrum);
+    RHI::renderer->SetBuffer(commandList, 0, true, normalizedSpectrum);
+    RHI::renderer->SetConstants(commandList, 0, &bloomParams, sizeof(bloomParams), 0);
+
+    const uint32_t threadGroupCount = BE1::DivCeil(bloomParams.channelElementCount, ConvolutionBloomNormalizeKernelSpectrumBlockSize);
+    RHI::renderer->Dispatch(commandList, threadGroupCount, 1, 1);
+
+    RHI::GPUBarrier endBarriers[] = {
+        RHI::Renderer::MakeBufferBarrier(inputSpectrum, RHI::GPUResourceState::ShaderResourceCompute, RHI::GPUResourceState::Undefined),
+        RHI::Renderer::MakeBufferBarrier(normalizedSpectrum, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::Undefined)
+    };
+    RHI::renderer->Barrier(commandList, endBarriers, COUNT_OF(endBarriers));
 }
 
 bool Bloom::DispatchConvolutionBloomScreenPrefilter(RenderBackend &backend) const {
@@ -292,13 +329,6 @@ bool Bloom::DispatchConvolutionBloomMultiplySpectrum(RenderBackend &backend) con
     const uint32_t fftSize = data.fftBloomSize;
     constexpr uint32_t ColorPairCount = 2; // RG, B0
 
-    // padding 때문에 줄어든 kernel footprint 의 면적만큼 커널 에너지를 보정한다.
-    const float kernelAreaScale = BE1::Max(data.fftBloomMappedKernelScale.x * data.fftBloomMappedKernelScale.y, 0.000001f);
-    const float kernelSampleCount = static_cast<float>(fftSize * fftSize) * kernelAreaScale;
-    const float kernelNormalizationFactor = data.fftBloomKernelInverseAverageLuminance / kernelSampleCount;
-    const float kernelGain = renderFrameSettings.convolutionBloomKernelGain;
-    const float kernelSpectrumScale = kernelGain * kernelNormalizationFactor;
-
     GpuTiming::ScopedTimer gpuScope(gpuTiming, commandList, GpuTiming::Tag::ConvolutionBloomMultiplySpectrum);
 
     return gpuFFT.DispatchMultiplyPackedDualRealSpectrum2D(commandList,
@@ -307,7 +337,7 @@ bool Bloom::DispatchConvolutionBloomMultiplySpectrum(RenderBackend &backend) con
         data.fftBloomWorkBuffer,
         fftSize,
         ColorPairCount,
-        kernelSpectrumScale);
+        renderFrameSettings.convolutionBloomKernelGain);
 }
 
 bool Bloom::DispatchConvolutionBloomResolve(RenderBackend &backend) const {

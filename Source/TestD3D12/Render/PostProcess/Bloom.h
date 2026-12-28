@@ -40,6 +40,7 @@ private:
 
     bool                            DispatchConvolutionBloom(RenderBackend &backend) const;
     bool                            DispatchConvolutionBloomKernelPrepare(RenderBackend &backend) const;
+    void                            DispatchConvolutionBloomNormalizeKernelSpectrum(RenderBackend &backend) const;
     bool                            DispatchConvolutionBloomScreenPrefilter(RenderBackend &backend) const;
     bool                            DispatchConvolutionBloomScreenPrepare(RenderBackend &backend) const;
     bool                            DispatchConvolutionBloomMultiplySpectrum(RenderBackend &backend) const;
@@ -53,6 +54,7 @@ private:
     SharedPtr<ShaderTemplate>       bloomUpsampleShaderTemplate;
     SharedPtr<ShaderTemplate>       convolutionBloomScreenPrepareShaderTemplate;
     SharedPtr<ShaderTemplate>       convolutionBloomKernelPrepareShaderTemplate;
+    SharedPtr<ShaderTemplate>       convolutionBloomNormalizeKernelSpectrumShaderTemplate;
     SharedPtr<ShaderTemplate>       convolutionBloomResolveShaderTemplate;
 
     SharedPtr<ShaderPipeline>       bloomPrefilterPipeline;
@@ -61,6 +63,7 @@ private:
     SharedPtr<ShaderPipeline>       bloomUpsamplePipeline;
     SharedPtr<ShaderPipeline>       convolutionBloomScreenPreparePipeline;
     SharedPtr<ShaderPipeline>       convolutionBloomKernelPreparePipeline;
+    SharedPtr<ShaderPipeline>       convolutionBloomNormalizeKernelSpectrumPipeline;
     SharedPtr<ShaderPipeline>       convolutionBloomResolvePipeline;
 
     RHI::PipelineState *            frameBloomPrefilterPSO = nullptr;
@@ -69,5 +72,6 @@ private:
     RHI::PipelineState *            frameBloomUpsamplePSO = nullptr;
     RHI::PipelineState *            frameConvolutionBloomScreenPreparePSO = nullptr;
     RHI::PipelineState *            frameConvolutionBloomKernelPreparePSO = nullptr;
+    RHI::PipelineState *            frameConvolutionBloomNormalizeKernelSpectrumPSO = nullptr;
     RHI::PipelineState *            frameConvolutionBloomResolvePSO = nullptr;
 };

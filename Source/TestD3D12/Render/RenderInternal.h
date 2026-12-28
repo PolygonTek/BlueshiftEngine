@@ -337,7 +337,6 @@ struct FrameBloom {
     BE1::Vec2                       fftBloomKernelNormalizedExtents = BE1::Vec2(1.0f, 1.0f);
     BE1::RectF                      fftBloomMappedContentRect = BE1::RectF(0.0f, 0.0f, 0.0f, 0.0f);
     BE1::Vec2                       fftBloomMappedKernelScale = BE1::Vec2(1.0f, 1.0f);
-    float                           fftBloomKernelInverseAverageLuminance = 1.0f;
     bool                            fftBloomKernelDirty = true;
 };
 

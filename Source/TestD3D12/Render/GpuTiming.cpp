@@ -58,6 +58,7 @@ const char *GpuTiming::TagName(Tag tag) {
         "Bloom Downsample",
         "Bloom Upsample",
         "Conv Bloom Kernel Prepare",
+        "Conv Bloom Normalize Kernel Spectrum",
         "Conv Bloom Screen Prefilter",
         "Conv Bloom Screen Prepare",
         "Conv Bloom FFT",

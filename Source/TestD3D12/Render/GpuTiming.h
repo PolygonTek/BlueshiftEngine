@@ -69,6 +69,7 @@ public:
         BloomDownsample,
         BloomUpsample,
         ConvolutionBloomKernelPrepare,
+        ConvolutionBloomNormalizeKernelSpectrum,
         ConvolutionBloomScreenPrefilter,
         ConvolutionBloomScreenPrepare,
         ConvolutionBloomFFT,

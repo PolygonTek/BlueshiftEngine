@@ -145,7 +145,6 @@ void BloomResources::PrepareConvolutionFrame(RenderFrame &frame, FrameBloom &out
     outBloom.fftBloomKernelNormalizedExtents = fftBloomKernelNormalizedExtents;
     outBloom.fftBloomMappedContentRect = fftBloomMappedContentRect;
     outBloom.fftBloomMappedKernelScale = fftBloomMappedKernelScale;
-    outBloom.fftBloomKernelInverseAverageLuminance = fftBloomKernelInverseAverageLuminance;
     outBloom.fftBloomKernelDirty = updateFFTBloomKernelBuffer;
 
     if (updateFFTBloomKernelBuffer) {
@@ -292,34 +291,22 @@ static void WriteConvolutionBloomKernelBoundsDebugImage(const BE1::Image &kernel
     BE_LOG("Convolution bloom kernel bounds debug image saved to \"%s\"\n", path);
 }
 
-// 원본 컨볼루션 커널 이미지에서 normalized extents 와 평균 luminance 의 역수를 계산한다.
-void BloomResources::CalcConvolutionBloomKernelParams(const BE1::Image &kernelImage, BE1::Vec2 &outNormalizedKernelExtents, float &outInverseAverageLuminance) {
-    outInverseAverageLuminance = 1.0f;
-    outNormalizedKernelExtents = BE1::Vec2(1.0f, 1.0f);
-
+// 원본 컨볼루션 커널 이미지에서 FFT 패딩에 필요한 normalized extents 를 계산한다.
+BE1::Vec2 BloomResources::CalcConvolutionBloomKernelExtents(const BE1::Image &kernelImage) {
     const int width = kernelImage.GetWidth();
     const int height = kernelImage.GetHeight();
 
     if (kernelImage.IsEmpty() || width <= 0 || height <= 0) {
-        return;
+        return BE1::Vec2(1.0f, 1.0f);
     }
-
-    // 원본 kernel 이미지의 픽셀 개수
-    const float pixelCount = static_cast<float>(width * height);
 
     // 전체 luminance 에너지의 99.98% 이상을 보존하는 대칭 바운딩 박스를 계산한다.
     static constexpr float retainedKernelEnergyFraction = 0.9998f;
     float luminanceSum;
     BE1::Rect bounds;
-    if (!kernelImage.ComputeLuminanceEnergyBounds(0, 0, retainedKernelEnergyFraction, true, bounds, luminanceSum)) {
-        return;
+    if (!kernelImage.ComputeLuminanceEnergyBounds(0, 0, retainedKernelEnergyFraction, true, bounds, luminanceSum) || luminanceSum <= 0.000001f) {
+        return BE1::Vec2(1.0f, 1.0f);
     }
-
-    if (!std::isfinite(luminanceSum) || luminanceSum <= 0.000001f) {
-        return;
-    }
-
-    const float averageLuminance = luminanceSum / pixelCount;
 
     if (r_convolutionBloomDebug.Get()) {
         // 계산된 kernel bounds 를 원본 HDR 범위를 유지한 채 확인할 수 있도록 디버그 이미지에 표시한다.
@@ -341,10 +328,7 @@ void BloomResources::CalcConvolutionBloomKernelParams(const BE1::Image &kernelIm
     const float kernelExtentY = BE1::AbsMax(minY, maxY) + texelSizeY;
 
     // normalized extents 를 계산한다.
-    outNormalizedKernelExtents = BE1::Vec2(BE1::Min(kernelExtentX, 1.0f), BE1::Min(kernelExtentY, 1.0f));
-
-    // 평균 luminance 의 역수
-    outInverseAverageLuminance = 1.0f / averageLuminance;
+    return BE1::Vec2(BE1::Min(kernelExtentX, 1.0f), BE1::Min(kernelExtentY, 1.0f));
 }
 
 bool BloomResources::SetConvolutionBloomKernelFromImage(const char *textureName, const BE1::Image &kernelImage) {
@@ -356,9 +340,7 @@ bool BloomResources::SetConvolutionBloomKernelFromImage(const char *textureName,
         return false;
     }
 
-    BE1::Vec2 normalizedKernelExtents;
-    float inverseAverageLuminance;
-    CalcConvolutionBloomKernelParams(kernelImage, normalizedKernelExtents, inverseAverageLuminance);
+    const BE1::Vec2 normalizedKernelExtents = CalcConvolutionBloomKernelExtents(kernelImage);
 
     SharedPtr<BE1::Image> textureImage = MakeShared<BE1::Image>(kernelImage);
     SharedPtr<Texture> texture = textureManager.AllocTexture(textureName);
@@ -366,7 +348,7 @@ bool BloomResources::SetConvolutionBloomKernelFromImage(const char *textureName,
         return false;
     }
 
-    SetConvolutionBloomKernelTexture(std::move(texture), normalizedKernelExtents, inverseAverageLuminance);
+    SetConvolutionBloomKernelTexture(std::move(texture), normalizedKernelExtents);
     return true;
 }
 
@@ -380,20 +362,18 @@ bool BloomResources::SetConvolutionBloomKernelFromFile(const char *filename) {
         return false;
     }
 
-    BE1::Vec2 normalizedKernelExtents;
-    float inverseAverageLuminance;
-    CalcConvolutionBloomKernelParams(kernelImage, normalizedKernelExtents, inverseAverageLuminance);
+    const BE1::Vec2 normalizedKernelExtents = CalcConvolutionBloomKernelExtents(kernelImage);
 
     SharedPtr<Texture> texture = textureManager.GetTexture(filename, Texture::Flag::HighQuality);
     if (!texture) {
         return false;
     }
 
-    SetConvolutionBloomKernelTexture(std::move(texture), normalizedKernelExtents, inverseAverageLuminance);
+    SetConvolutionBloomKernelTexture(std::move(texture), normalizedKernelExtents);
     return true;
 }
 
-void BloomResources::SetConvolutionBloomKernelTexture(SharedPtr<Texture> texture, const BE1::Vec2 &normalizedKernelExtents, float inverseAverageLuminance) {
+void BloomResources::SetConvolutionBloomKernelTexture(SharedPtr<Texture> texture, const BE1::Vec2 &normalizedKernelExtents) {
     if (fftBloomKernelSourceTexture != texture) {
         fftBloomKernelSourceTexture = std::move(texture);
         fftBloomKernelDirty = true;
@@ -403,8 +383,6 @@ void BloomResources::SetConvolutionBloomKernelTexture(SharedPtr<Texture> texture
         fftBloomKernelNormalizedExtents = normalizedKernelExtents;
         fftBloomKernelDirty = true;
     }
-
-    fftBloomKernelInverseAverageLuminance = inverseAverageLuminance;
 }
 
 void BloomResources::SetConvolutionBloomKernelRotation(float rotation) {
