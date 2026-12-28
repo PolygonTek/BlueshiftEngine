@@ -127,8 +127,8 @@ bool ConvolutionBloomKernelGenerator::GenerateKernel(RHI::CommandList *commandLi
         return false;
     }
 
-    // aperture 버퍼에 FFT 를 적용하여 회절 (diffraction) 패턴을 만든다. (apertureSpectrumBuffer 에 출력)
-    if (!renderSystem->GetGpuFFT().DispatchFFTComplex2D(commandList, apertureSpatialBuffer, apertureSpectrumBuffer, workBuffer, fftSizeEnum, 1, GpuFFT::Complex2DDataLayout::Normal, GpuFFT::Complex2DDataLayout::Transposed)) {
+    // aperture 버퍼에 FFT 를 적용하여 회절 (diffraction) 패턴을 만든다. (apertureSpectrumBuffer 에 전치된 상태로 출력)
+    if (!renderSystem->GetGpuFFT().DispatchFFTComplex2D(commandList, apertureSpatialBuffer, apertureSpectrumBuffer, fftSizeEnum, 1)) {
         return false;
     }
 
@@ -240,12 +240,6 @@ bool ConvolutionBloomKernelGenerator::EnsureResources() {
         return false;
     }
 
-    workBuffer = CreateGeneratorStructuredBuffer("ConvolutionBloomKernelGenerator::workBuffer", pixelCount);
-    if (!workBuffer) {
-        DestroyResources();
-        return false;
-    }
-
     const uint64_t apertureEnergyElementCount = BE1::DivCeil(pixelCount, ConvolutionBloomApertureEnergyReduceBlockSize);
     apertureEnergyBuffer0 = CreateGeneratorStructuredBuffer("ConvolutionBloomKernelGenerator::apertureEnergyBuffer0", apertureEnergyElementCount);
     if (!apertureEnergyBuffer0) {
@@ -286,10 +280,6 @@ void ConvolutionBloomKernelGenerator::DestroyResources() {
         RHI::renderer->DestroyBuffer(apertureSpectrumBuffer);
         apertureSpectrumBuffer = nullptr;
     }
-    if (workBuffer) {
-        RHI::renderer->DestroyBuffer(workBuffer);
-        workBuffer = nullptr;
-    }
     if (apertureEnergyBuffer0) {
         RHI::renderer->DestroyBuffer(apertureEnergyBuffer0);
         apertureEnergyBuffer0 = nullptr;
@@ -311,7 +301,7 @@ void ConvolutionBloomKernelGenerator::DestroyResources() {
 }
 
 bool ConvolutionBloomKernelGenerator::HasResources() const {
-    return apertureSpatialBuffer && apertureSpectrumBuffer && workBuffer &&
+    return apertureSpatialBuffer && apertureSpectrumBuffer &&
         apertureEnergyBuffer0 && apertureEnergyBuffer1 &&
         diffractionPSFTexture && kernelTexture;
 }

@@ -29,6 +29,7 @@ class ShaderPipelineBootstrap;
       - N-point complex spectrum 은 N 개의 float2 로 저장한다.
 
     * Real FFT spectrum as packed complex:
+      - 1D/2D 모두 실수 신호 한 행을 N/2 개의 float2 로 읽고 쓴다. 각 원소는 (x[2n], x[2n+1]) 이다.
       - N-point real FFT 결과 X[0..N-1] 는 켤레 대칭이므로 N/2 개의 float2 만 저장한다.
       - packedX[0].x = X[0]   (DC)
       - packedX[0].y = X[N/2] (Nyquist)
@@ -47,10 +48,10 @@ class ShaderPipelineBootstrap;
       - 1D 함수는 fftBlockCount 개의 독립적인 FFT/IFFT 를 수행한다.
 
     * 2D FFT:
-      - Complex FFT/IFFT 는 Complex2DDataLayout 으로 입력과 출력의 layout 을 각각 지정한다.
-      - Complex FFT/IFFT 는 입출력 layout 이 다르면 한 번, 같으면 두 번 transpose 한다.
-      - Real/Dual-real Forward 2D FFT 는 한 번만 transpose 하여 transposed 상태로 리턴한다.
-      - Real/Dual-real Inverse 2D FFT 는 입력이 transposed 상태라고 가정한다.
+      - inputBuffer 와 outputBuffer 는 크기가 같은 별개의 버퍼여야 하며, 둘 다 float2 SRV/UAV 가 필요하다.
+      - 첫 번째 축을 변환한 뒤 transpose 결과로 inputBuffer 를 덮어쓴다. 최종 결과는 outputBuffer 에 남는다.
+      - Complex FFT/IFFT 는 한 번만 transpose 하므로 입력과 출력의 가로, 세로 방향이 서로 바뀐다.
+      - Real/Dual-real FFT 는 전치된 spectrum 을 출력하고, IFFT 는 전치된 spectrum 을 입력으로 받는다.
       - 2D 함수는 planeCount 개의 독립적인 2D FFT/IFFT 를 수행한다.
       - plane 은 planeCount 개만큼 버퍼에 연속 배치되며, transpose 도 plane 별로 독립적으로 수행한다.
 
@@ -67,11 +68,6 @@ public:
         Count
     };
 
-    enum class Complex2DDataLayout : uint8_t {
-        Normal,
-        Transposed
-    };
-
     void                        Init();
     void                        Shutdown();
 
@@ -86,11 +82,11 @@ public:
                                 // inverse fftSize-point complex buffers -> fftSize-point complex buffers (256/512/1024/2048)
     bool                        DispatchIFFTComplex1D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t fftBlockCount);
 
-                                // fftSize x fftSize complex planes 변환 (256/512/1024/2048), 입력과 출력의 layout 을 각각 지정한다.
-    bool                        DispatchFFTComplex2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, RHI::Buffer *workBuffer, FFTSize fftSize, uint32_t planeCount, Complex2DDataLayout inputLayout, Complex2DDataLayout outputLayout);
+                                // fftSize x fftSize complex planes -> transposed fftSize x fftSize complex planes (256/512/1024/2048)
+    bool                        DispatchFFTComplex2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t planeCount);
 
-                                // inverse fftSize x fftSize complex planes 변환 (256/512/1024/2048), 입력과 출력의 layout 을 각각 지정한다.
-    bool                        DispatchIFFTComplex2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, RHI::Buffer *workBuffer, FFTSize fftSize, uint32_t planeCount, Complex2DDataLayout inputLayout, Complex2DDataLayout outputLayout);
+                                // inverse fftSize x fftSize complex planes -> transposed fftSize x fftSize complex planes (256/512/1024/2048)
+    bool                        DispatchIFFTComplex2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t planeCount);
 
                                 // fftSize-point real buffers -> fftSize/2-point packed complex buffers (512/1024/2048)
     bool                        DispatchFFTReal1D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t fftBlockCount);
@@ -99,10 +95,10 @@ public:
     bool                        DispatchIFFTReal1D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t fftBlockCount);
 
                                 // fftSize x fftSize real planes -> transposed fftSize x fftSize/2 packed complex planes (512/1024/2048)
-    bool                        DispatchFFTReal2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, RHI::Buffer *workBuffer, FFTSize fftSize, uint32_t planeCount);
+    bool                        DispatchFFTReal2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t planeCount);
 
                                 // transposed fftSize x fftSize/2 packed complex planes -> fftSize x fftSize real planes (512/1024/2048)
-    bool                        DispatchIFFTReal2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, RHI::Buffer *workBuffer, FFTSize fftSize, uint32_t planeCount);
+    bool                        DispatchIFFTReal2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t planeCount);
 
                                 // fftSize-point dual-real buffers -> fftSize-point packed complex buffers (256/512/1024/2048)
     bool                        DispatchFFTDualReal1D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t fftBlockCount);
@@ -111,10 +107,10 @@ public:
     bool                        DispatchIFFTDualReal1D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t fftBlockCount);
 
                                 // fftSize x fftSize dual-real planes -> transposed fftSize x fftSize packed complex planes (256/512/1024/2048)
-    bool                        DispatchFFTDualReal2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, RHI::Buffer *workBuffer, FFTSize fftSize, uint32_t planeCount);
+    bool                        DispatchFFTDualReal2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t planeCount);
 
                                 // transposed fftSize x fftSize packed complex planes -> fftSize x fftSize dual-real planes (256/512/1024/2048)
-    bool                        DispatchIFFTDualReal2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, RHI::Buffer *workBuffer, FFTSize fftSize, uint32_t planeCount);
+    bool                        DispatchIFFTDualReal2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t planeCount);
 
                                 // fftSize x fftSize complex spectra -> fftSize x fftSize complex spectra
     bool                        DispatchMultiplyComplexSpectrum2D(RHI::CommandList *commandList, RHI::Buffer *lhsSpectrumBuffer, RHI::Buffer *rhsSpectrumBuffer, RHI::Buffer *outputSpectrumBuffer, uint32_t fftSize, uint32_t planeCount, float scale);
@@ -127,13 +123,6 @@ public:
 
 private:
     RHI::Buffer *               CreateRealFFTTwiddleBuffer(uint32_t fftSize);
-
-    bool                        DispatchFFTComplexFused(RHI::CommandList *commandList, RHI::PipelineState *pso, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, uint32_t fftBlockCount, RHI::GPUResourceState inputBufferState, RHI::GPUResourceState outputBufferState);
-    bool                        DispatchComplexFFT2D(RHI::CommandList *commandList, RHI::PipelineState *fftPso, RHI::PipelineState *transposePso, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, RHI::Buffer *workBuffer, uint32_t fftSize, uint32_t planeCount, Complex2DDataLayout inputLayout, Complex2DDataLayout outputLayout);
-    bool                        DispatchFFTRealFused(RHI::CommandList *commandList, RHI::PipelineState *pso, RHI::Buffer *twiddleBuffer, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, uint32_t fftBlockCount, RHI::Buffer **resultBuffer);
-    bool                        DispatchIFFTRealFused(RHI::CommandList *commandList, RHI::PipelineState *pso, RHI::Buffer *twiddleBuffer, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, RHI::Buffer *workBuffer, uint32_t fftBlockCount, RHI::GPUResourceState inputBufferState, RHI::GPUResourceState workBufferState);
-    bool                        DispatchFFTDualRealFused(RHI::CommandList *commandList, RHI::PipelineState *pso, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, uint32_t fftBlockCount, RHI::Buffer **resultBuffer);
-    bool                        DispatchIFFTDualRealFused(RHI::CommandList *commandList, RHI::PipelineState *pso, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, RHI::Buffer *workBuffer, uint32_t fftBlockCount, RHI::GPUResourceState inputBufferState, RHI::GPUResourceState workBufferState);
 
                                 // complex to complex shader templates
     SharedPtr<ShaderTemplate>   fftComplex256ShaderTemplate;

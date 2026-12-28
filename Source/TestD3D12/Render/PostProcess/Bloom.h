@@ -45,8 +45,8 @@ private:
     bool                            DispatchConvolutionBloomScreenPrepare(RenderBackend &backend) const;
     bool                            DispatchConvolutionBloomMultiplySpectrum(RenderBackend &backend) const;
     bool                            DispatchConvolutionBloomResolve(RenderBackend &backend) const;
-    bool                            DispatchConvolutionBloomFFT(RenderBackend &backend, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer) const;
-    bool                            DispatchConvolutionBloomIFFT(RenderBackend &backend, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer) const;
+    bool                            DispatchConvolutionBloomFFT(RenderBackend &backend) const;
+    bool                            DispatchConvolutionBloomIFFT(RenderBackend &backend) const;
 
     SharedPtr<ShaderTemplate>       bloomPrefilterShaderTemplate;
     SharedPtr<ShaderTemplate>       bloomDownsampleHorizontalShaderTemplate;

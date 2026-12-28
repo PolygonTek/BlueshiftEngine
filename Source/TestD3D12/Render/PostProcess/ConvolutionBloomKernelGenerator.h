@@ -59,9 +59,9 @@ public:
     void                            MarkKernelClean() { kernelDirty = false; }
 
     uint32_t                        GetKernelSize() const { return KernelSize; }
+                                    // FFT 의 transpose 단계에서 원본 aperture 데이터를 덮어쓴다.
     RHI::Buffer *                   GetApertureSpatialBuffer() const { return apertureSpatialBuffer; }
     RHI::Buffer *                   GetApertureSpectrumBuffer() const { return apertureSpectrumBuffer; }
-    RHI::Buffer *                   GetWorkBuffer() const { return workBuffer; }
     RHI::Buffer *                   GetApertureEnergyBuffer0() const { return apertureEnergyBuffer0; }
     RHI::Buffer *                   GetApertureEnergyBuffer1() const { return apertureEnergyBuffer1; }
     RHI::Texture *                  GetDiffractionPSFTexture() const { return diffractionPSFTexture; }
@@ -82,7 +82,6 @@ private:
 
     RHI::Buffer *                   apertureSpatialBuffer = nullptr;
     RHI::Buffer *                   apertureSpectrumBuffer = nullptr;
-    RHI::Buffer *                   workBuffer = nullptr;
     RHI::Buffer *                   apertureEnergyBuffer0 = nullptr;
     RHI::Buffer *                   apertureEnergyBuffer1 = nullptr;
     RHI::Texture *                  diffractionPSFTexture = nullptr;

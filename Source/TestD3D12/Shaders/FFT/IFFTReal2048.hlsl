@@ -10,8 +10,8 @@ StructuredBuffer<float2> inputBuffer : register(t0);
 // W_2048^k = exp(i * 2PI * k / 2048) 를 저장한 twiddle factor 테이블
 StructuredBuffer<float2> twiddleBuffer : register(t1);
 
-// 2048 개의 real 데이터가 연속으로 배치된 출력 버퍼
-RWStructuredBuffer<float> outputBuffer : register(u0);
+// 2048 개의 실수 출력 데이터가 연속으로 배치된 출력 버퍼 (float2 단위로 접근)
+RWStructuredBuffer<float2> outputBuffer : register(u0);
 
 groupshared float2 fftStageBuffer0[1024];
 groupshared float2 fftStageBuffer1[1024];
@@ -169,13 +169,6 @@ void GetFinalRadix2Twiddles(uint k, out float2 wk, out float2 wk128, out float2 
     wk384 = ComplexMul(wk, float2(-halfSqrt2, halfSqrt2));
 }
 
-void StoreRealOutput(uint outputBase, uint outputIndex, float2 value) {
-    uint realIndex = outputBase + (outputIndex << 1u);
-
-    outputBuffer[realIndex] = value.x;
-    outputBuffer[realIndex + 1u] = value.y;
-}
-
 void RunFinalRadix2ButterflyToOutput(uint butterflyIndex, uint outputBase, float2 twiddle) {
     uint inputIndex0 = butterflyIndex << 1u;
 
@@ -183,8 +176,8 @@ void RunFinalRadix2ButterflyToOutput(uint butterflyIndex, uint outputBase, float
     float2 b = ComplexMul(twiddle, fftStageBuffer1[inputIndex0 + 1u]);
 
     // 역변환의 마지막 스테이지에서 정규화를 한다.
-    StoreRealOutput(outputBase, butterflyIndex, (a + b) * (1.0f / 1024.0f));
-    StoreRealOutput(outputBase, butterflyIndex + 512u, (a - b) * (1.0f / 1024.0f));
+    outputBuffer[outputBase + butterflyIndex] = (a + b) * (1.0f / 1024.0f);
+    outputBuffer[outputBase + butterflyIndex + 512u] = (a - b) * (1.0f / 1024.0f);
 }
 
 void RunRadix2Stage3_Buffer1ToOutput(uint butterflyIndex, uint outputBase) {
@@ -206,7 +199,6 @@ void RunRadix2Stage3_Buffer1ToOutput(uint butterflyIndex, uint outputBase) {
 void CSMain(uint3 groupThreadId : SV_GroupThreadID, uint3 groupId : SV_GroupID) {
     uint butterflyIndex = groupThreadId.x;
     uint bufferBase = groupId.x << 10;
-    uint outputBase = groupId.x * 2048u;
 
     RunRealIFFT2048Stage0_Buffer1(butterflyIndex, bufferBase);
     GroupMemoryBarrierWithGroupSync();
@@ -217,5 +209,5 @@ void CSMain(uint3 groupThreadId : SV_GroupThreadID, uint3 groupId : SV_GroupID) 
     RunRadix8Stage2_Buffer0To1(butterflyIndex);
     GroupMemoryBarrierWithGroupSync();
 
-    RunRadix2Stage3_Buffer1ToOutput(butterflyIndex, outputBase);
+    RunRadix2Stage3_Buffer1ToOutput(butterflyIndex, bufferBase);
 }

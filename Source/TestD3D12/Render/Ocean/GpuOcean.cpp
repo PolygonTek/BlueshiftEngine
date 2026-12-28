@@ -198,7 +198,7 @@ bool GpuOcean::Update(RHI::CommandList *commandList, RHI::FrameThreadData *frame
 }
 
 bool GpuOcean::HasResources() const {
-    return timeSpectrumBuffer && ifftWorkBuffer && spatialFieldsBuffer && initialSpectrumTextureArray && fieldTextureArray && foamHistoryTextureArray;
+    return timeSpectrumBuffer && spatialFieldsBuffer && initialSpectrumTextureArray && fieldTextureArray && foamHistoryTextureArray;
 }
 
 static RHI::Buffer *CreateOceanStructuredBuffer(const char *debugName, uint64_t elementCount) {
@@ -278,10 +278,9 @@ bool GpuOcean::EnsureResources() {
     if (!timeSpectrumBuffer) {
         const uint64_t complexElementCount = uint64_t(spectrumSize) * uint64_t(spectrumSize) * OceanSpectrumComplexPlaneCount;
         timeSpectrumBuffer = CreateOceanStructuredBuffer("GpuOcean::timeSpectrumBuffer", complexElementCount);
-        ifftWorkBuffer = CreateOceanStructuredBuffer("GpuOcean::ifftWorkBuffer", complexElementCount);
         spatialFieldsBuffer = CreateOceanStructuredBuffer("GpuOcean::spatialFieldsBuffer", complexElementCount);
     }
-    if (!timeSpectrumBuffer || !ifftWorkBuffer || !spatialFieldsBuffer) {
+    if (!timeSpectrumBuffer || !spatialFieldsBuffer) {
         DestroyResources();
         return false;
     }
@@ -329,10 +328,6 @@ void GpuOcean::DestroyResources() {
     if (timeSpectrumBuffer) {
         RHI::renderer->DestroyBuffer(timeSpectrumBuffer);
         timeSpectrumBuffer = nullptr;
-    }
-    if (ifftWorkBuffer) {
-        RHI::renderer->DestroyBuffer(ifftWorkBuffer);
-        ifftWorkBuffer = nullptr;
     }
     if (spatialFieldsBuffer) {
         RHI::renderer->DestroyBuffer(spatialFieldsBuffer);
@@ -686,8 +681,8 @@ bool GpuOcean::UpdateCascades(RHI::CommandList *commandList, const OceanTimeSpec
             return false;
         }
 
-        // complex IFFT 로 주파수 영역 spectrum 을 공간 영역 field 로 변환한다.
-        if (!renderSystem->GetGpuFFT().DispatchIFFTComplex2D(commandList, timeSpectrumBuffer, spatialFieldsBuffer, ifftWorkBuffer, simulationSettings.fftSize, OceanSpectrumComplexPlaneCount, GpuFFT::Complex2DDataLayout::Normal, GpuFFT::Complex2DDataLayout::Transposed)) {
+        // complex IFFT 로 주파수 영역 spectrum 을 전치된 공간 영역 field 로 변환한다.
+        if (!renderSystem->GetGpuFFT().DispatchIFFTComplex2D(commandList, timeSpectrumBuffer, spatialFieldsBuffer, simulationSettings.fftSize, OceanSpectrumComplexPlaneCount)) {
             return false;
         }
 

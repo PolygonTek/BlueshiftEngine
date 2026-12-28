@@ -61,13 +61,11 @@ public:
     const SharedPtr<Texture> &  GetBloomDirtMaskTexture() const { return bloomDirtMaskTexture; }
 
     uint32_t                    GetFFTBloomSize() const { return fftBloomSize; }
-    RHI::Buffer *               GetFFTBloomScreenSpatialBuffer() const { return fftBloomScreenSpatialBuffer; }
-    RHI::Buffer *               GetFFTBloomScreenSpectrumBuffer() const { return fftBloomScreenSpectrumBuffer; }
+    RHI::Buffer *               GetFFTBloomScratchBufferA() const { return fftBloomScratchBufferA; }
+    RHI::Buffer *               GetFFTBloomScratchBufferB() const { return fftBloomScratchBufferB; }
     const SharedPtr<Texture> &  GetFFTBloomKernelTexture() const { return fftBloomKernelSourceTexture; }
     const BE1::Vec2 &           GetFFTBloomKernelNormalizedExtents() const { return fftBloomKernelNormalizedExtents; }
-    RHI::Buffer *               GetFFTBloomKernelSpatialBuffer() const { return fftBloomKernelSpatialBuffer; }
     RHI::Buffer *               GetFFTBloomKernelSpectrumBuffer() const { return fftBloomKernelSpectrumBuffer; }
-    RHI::Buffer *               GetFFTBloomWorkBuffer() const { return fftBloomWorkBuffer; }
     RHI::Texture *              GetFFTBloomConvolutionOutputTexture() const { return fftBloomConvolutionOutputTexture; }
     uint32_t                    GetFFTBloomConvolutionOutputWidth() const { return fftBloomConvolutionOutputWidth; }
     uint32_t                    GetFFTBloomConvolutionOutputHeight() const { return fftBloomConvolutionOutputHeight; }
@@ -115,7 +113,6 @@ private:
     uint32_t                    fftBloomSize = 0;
     SharedPtr<Texture>          fftBloomKernelSourceTexture;
     BE1::Vec2                   fftBloomKernelNormalizedExtents = BE1::Vec2(1.0f, 1.0f);
-    RHI::Buffer *               fftBloomKernelSpatialBuffer = nullptr;
     RHI::Buffer *               fftBloomKernelSpectrumBuffer = nullptr;
     BE1::RectF                  fftBloomMappedContentRect = BE1::RectF(0.0f, 0.0f, 0.0f, 0.0f); // fftBloomSize x fftBloomSize 공간에서 convolution padding 을 확보한 뒤 content 가 배치되는 픽셀 단위 영역
     BE1::Vec2                   fftBloomMappedKernelScale = BE1::Vec2(1.0f, 1.0f); // content padding 에 따른 축소율과 fftBloomKernelScale 을 반영해 FFT 공간의 kernel 에 적용할 최종 X/Y scale
@@ -123,9 +120,8 @@ private:
     float                       fftBloomKernelScale = 1.0f;
     float                       fftBloomPaddingTrim = 0.0f;
     bool                        fftBloomKernelDirty = true;
-    RHI::Buffer *               fftBloomScreenSpatialBuffer = nullptr;
-    RHI::Buffer *               fftBloomScreenSpectrumBuffer = nullptr;
-    RHI::Buffer *               fftBloomWorkBuffer = nullptr;
+    RHI::Buffer *               fftBloomScratchBufferA = nullptr;
+    RHI::Buffer *               fftBloomScratchBufferB = nullptr;
     RHI::Texture *              fftBloomConvolutionOutputTexture = nullptr;
     uint32_t                    fftBloomConvolutionOutputWidth = 0;
     uint32_t                    fftBloomConvolutionOutputHeight = 0;

@@ -123,12 +123,10 @@ void BloomResources::PrepareConvolutionFrame(RenderFrame &frame, FrameBloom &out
     }
 
     outBloom.fftBloomSize = fftBloomSize;
-    outBloom.fftBloomScreenSpatialBuffer = fftBloomScreenSpatialBuffer;
-    outBloom.fftBloomScreenSpectrumBuffer = fftBloomScreenSpectrumBuffer;
+    outBloom.fftBloomScratchBufferA = fftBloomScratchBufferA;
+    outBloom.fftBloomScratchBufferB = fftBloomScratchBufferB;
     outBloom.fftBloomKernelSourceTexture = kernelSourceRHITexture;
-    outBloom.fftBloomKernelSpatialBuffer = fftBloomKernelSpatialBuffer;
     outBloom.fftBloomKernelSpectrumBuffer = fftBloomKernelSpectrumBuffer;
-    outBloom.fftBloomWorkBuffer = fftBloomWorkBuffer;
     outBloom.fftBloomConvolutionOutputTexture = fftBloomConvolutionOutputTexture;
     outBloom.fftBloomConvolutionOutputWidth = fftBloomConvolutionOutputWidth;
     outBloom.fftBloomConvolutionOutputHeight = fftBloomConvolutionOutputHeight;
@@ -171,33 +169,19 @@ void BloomResources::EnsureConvolutionResources(uint32_t maxFFTSize) {
     DestroyPyramidBloomTextures();
 
     const uint32_t requestedFFTBloomSize = SelectBloomFFTSize(renderWidth, renderHeight, maxFFTSize);
-    const bool hasReusableFFTBloomResources =
-        fftBloomScreenSpatialBuffer &&
-        fftBloomScreenSpectrumBuffer &&
-        fftBloomKernelSpatialBuffer &&
-        fftBloomKernelSpectrumBuffer &&
-        fftBloomWorkBuffer &&
-        fftBloomSize == requestedFFTBloomSize;
-
     if (requestedFFTBloomSize == 0) {
         DestroyConvolutionBloomResources();
         DestroyConvolutionBloomOutputTexture();
-    } else if (!hasReusableFFTBloomResources) {
-        if (!CreateConvolutionBloomResources(requestedFFTBloomSize)) {
-            DestroyConvolutionBloomResources();
-            DestroyConvolutionBloomOutputTexture();
-        }
+        return;
     }
 
-    const bool hasFFTBloomResources =
-        fftBloomScreenSpatialBuffer &&
-        fftBloomScreenSpectrumBuffer &&
-        fftBloomKernelSpatialBuffer &&
+    const bool hasReusableFFTBloomResources =
+        fftBloomScratchBufferA &&
+        fftBloomScratchBufferB &&
         fftBloomKernelSpectrumBuffer &&
-        fftBloomWorkBuffer &&
         fftBloomSize == requestedFFTBloomSize;
 
-    if (hasFFTBloomResources) {
+    if (hasReusableFFTBloomResources || CreateConvolutionBloomResources(requestedFFTBloomSize)) {
         const uint32_t requestedConvolutionBloomWidth = renderWidth > 1 ? renderWidth >> 1 : 1;
         const uint32_t requestedConvolutionBloomHeight = renderHeight > 1 ? renderHeight >> 1 : 1;
         const bool hasReusableConvolutionBloomTexture =
@@ -630,31 +614,20 @@ bool BloomResources::CreateConvolutionBloomResources(uint32_t size) {
     constexpr uint64_t ColorPairCount = 2; // RG, B0
     const uint64_t colorPairElementCount = uint64_t(size) * uint64_t(size) * ColorPairCount;
 
-    fftBloomScreenSpatialBuffer = CreateFFTBloomStructuredBuffer("BloomResources::fftBloomScreenSpatialBuffer", colorPairElementCount);
-    if (!fftBloomScreenSpatialBuffer) {
+    // 커널 준비가 끝나면 같은 두 버퍼를 화면 FFT, 스펙트럼 곱과 IFFT 에 재사용한다.
+    fftBloomScratchBufferA = CreateFFTBloomStructuredBuffer("BloomResources::fftBloomScratchBufferA", colorPairElementCount);
+    if (!fftBloomScratchBufferA) {
         return false;
     }
 
-    fftBloomScreenSpectrumBuffer = CreateFFTBloomStructuredBuffer("BloomResources::fftBloomScreenSpectrumBuffer", colorPairElementCount);
-    if (!fftBloomScreenSpectrumBuffer) {
-        DestroyConvolutionBloomResources();
-        return false;
-    }
-
-    fftBloomKernelSpatialBuffer = CreateFFTBloomStructuredBuffer("BloomResources::fftBloomKernelSpatialBuffer", colorPairElementCount);
-    if (!fftBloomKernelSpatialBuffer) {
+    fftBloomScratchBufferB = CreateFFTBloomStructuredBuffer("BloomResources::fftBloomScratchBufferB", colorPairElementCount);
+    if (!fftBloomScratchBufferB) {
         DestroyConvolutionBloomResources();
         return false;
     }
 
     fftBloomKernelSpectrumBuffer = CreateFFTBloomStructuredBuffer("BloomResources::fftBloomKernelSpectrumBuffer", colorPairElementCount);
     if (!fftBloomKernelSpectrumBuffer) {
-        DestroyConvolutionBloomResources();
-        return false;
-    }
-
-    fftBloomWorkBuffer = CreateFFTBloomStructuredBuffer("BloomResources::fftBloomWorkBuffer", colorPairElementCount);
-    if (!fftBloomWorkBuffer) {
         DestroyConvolutionBloomResources();
         return false;
     }
@@ -666,25 +639,17 @@ bool BloomResources::CreateConvolutionBloomResources(uint32_t size) {
 }
 
 void BloomResources::DestroyConvolutionBloomResources() {
-    if (fftBloomScreenSpatialBuffer) {
-        RHI::renderer->DestroyBuffer(fftBloomScreenSpatialBuffer);
-        fftBloomScreenSpatialBuffer = nullptr;
+    if (fftBloomScratchBufferA) {
+        RHI::renderer->DestroyBuffer(fftBloomScratchBufferA);
+        fftBloomScratchBufferA = nullptr;
     }
-    if (fftBloomScreenSpectrumBuffer) {
-        RHI::renderer->DestroyBuffer(fftBloomScreenSpectrumBuffer);
-        fftBloomScreenSpectrumBuffer = nullptr;
-    }
-    if (fftBloomKernelSpatialBuffer) {
-        RHI::renderer->DestroyBuffer(fftBloomKernelSpatialBuffer);
-        fftBloomKernelSpatialBuffer = nullptr;
+    if (fftBloomScratchBufferB) {
+        RHI::renderer->DestroyBuffer(fftBloomScratchBufferB);
+        fftBloomScratchBufferB = nullptr;
     }
     if (fftBloomKernelSpectrumBuffer) {
         RHI::renderer->DestroyBuffer(fftBloomKernelSpectrumBuffer);
         fftBloomKernelSpectrumBuffer = nullptr;
-    }
-    if (fftBloomWorkBuffer) {
-        RHI::renderer->DestroyBuffer(fftBloomWorkBuffer);
-        fftBloomWorkBuffer = nullptr;
     }
     fftBloomSize = 0;
     fftBloomMappedContentRect = BE1::RectF(0.0f, 0.0f, 0.0f, 0.0f);

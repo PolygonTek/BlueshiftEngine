@@ -42,8 +42,8 @@ bool Bloom::DispatchConvolutionBloom(RenderBackend &backend) const {
             return false;
         }
 
-        // 커널 버퍼 FFT (화면 스펙트럼 버퍼에 커널 FFT 결과를 임시 저장)
-        if (!DispatchConvolutionBloomFFT(backend, data.fftBloomKernelSpatialBuffer, data.fftBloomScreenSpectrumBuffer)) {
+        // 커널을 A 에서 B 로 변환한 뒤 정규화된 스펙트럼만 별도 버퍼에 보관한다.
+        if (!DispatchConvolutionBloomFFT(backend)) {
             return false;
         }
 
@@ -61,18 +61,18 @@ bool Bloom::DispatchConvolutionBloom(RenderBackend &backend) const {
         return false;
     }
 
-    // 화면 버퍼 FFT
-    if (!DispatchConvolutionBloomFFT(backend, data.fftBloomScreenSpatialBuffer, data.fftBloomScreenSpectrumBuffer)) {
+    // 화면 버퍼 FFT (A -> B)
+    if (!DispatchConvolutionBloomFFT(backend)) {
         return false;
     }
 
-    // 화면 스펙트럼과 커널 스펙트럼의 Hadamard 곱 (fftBloomWorkBuffer 에 출력)
+    // 화면 스펙트럼과 커널 스펙트럼의 Hadamard 곱 (B * Kernel -> A)
     if (!DispatchConvolutionBloomMultiplySpectrum(backend)) {
         return false;
     }
 
-    // 결과를 IFFT
-    if (!DispatchConvolutionBloomIFFT(backend, data.fftBloomWorkBuffer, data.fftBloomScreenSpatialBuffer)) {
+    // 결과를 IFFT (A -> B)
+    if (!DispatchConvolutionBloomIFFT(backend)) {
         return false;
     }
 
@@ -96,7 +96,7 @@ bool Bloom::DispatchConvolutionBloomKernelPrepare(RenderBackend &backend) const 
     }
 
     RHI::Texture *sourceTexture = data.fftBloomKernelSourceTexture;
-    RHI::Buffer *spatialBuffer = data.fftBloomKernelSpatialBuffer;
+    RHI::Buffer *spatialBuffer = data.fftBloomScratchBufferA;
     const uint32_t inputW = sourceTexture->GetWidth();
     const uint32_t inputH = sourceTexture->GetHeight();
     const uint32_t outputW = data.fftBloomSize;
@@ -159,7 +159,7 @@ void Bloom::DispatchConvolutionBloomNormalizeKernelSpectrum(RenderBackend &backe
 
     RHI::CommandList *commandList = backend.GetCommandList();
     const FrameBloom &data = backend.GetFrameCamera()->bloom;
-    RHI::Buffer *inputSpectrum = data.fftBloomScreenSpectrumBuffer;
+    RHI::Buffer *inputSpectrum = data.fftBloomScratchBufferB;
     RHI::Buffer *normalizedSpectrum = data.fftBloomKernelSpectrumBuffer;
 
     ConvolutionBloomNormalizeKernelSpectrumParams bloomParams = {};
@@ -285,7 +285,7 @@ bool Bloom::DispatchConvolutionBloomScreenPrepare(RenderBackend &backend) const 
     bloomParams.screenMipLevel = screenMipLevel;
 
     RHI::Texture *inputTexture = data.fftBloomConvolutionOutputTexture;
-    RHI::Buffer *outputBuffer = data.fftBloomScreenSpatialBuffer;
+    RHI::Buffer *outputBuffer = data.fftBloomScratchBufferA;
 
     GpuTiming::ScopedTimer gpuScope(gpuTiming, commandList, GpuTiming::Tag::ConvolutionBloomScreenPrepare);
 
@@ -333,8 +333,8 @@ bool Bloom::DispatchConvolutionBloomMultiplySpectrum(RenderBackend &backend) con
 
     return gpuFFT.DispatchMultiplyPackedDualRealSpectrum2D(commandList,
         data.fftBloomKernelSpectrumBuffer,
-        data.fftBloomScreenSpectrumBuffer,
-        data.fftBloomWorkBuffer,
+        data.fftBloomScratchBufferB,
+        data.fftBloomScratchBufferA,
         fftSize,
         ColorPairCount,
         renderFrameSettings.convolutionBloomKernelGain);
@@ -367,7 +367,7 @@ bool Bloom::DispatchConvolutionBloomResolve(RenderBackend &backend) const {
     bloomParams.contentOffset = float2(data.fftBloomMappedContentRect.x, data.fftBloomMappedContentRect.y);
     bloomParams.contentSize = float2(data.fftBloomMappedContentRect.w, data.fftBloomMappedContentRect.h);
 
-    RHI::Buffer *spatialBuffer = data.fftBloomScreenSpatialBuffer;
+    RHI::Buffer *spatialBuffer = data.fftBloomScratchBufferB;
     RHI::Texture *outputTexture = data.fftBloomConvolutionOutputTexture;
 
     RHI::GPUBarrier startBarriers[] = {
@@ -396,7 +396,7 @@ bool Bloom::DispatchConvolutionBloomResolve(RenderBackend &backend) const {
     return true;
 }
 
-bool Bloom::DispatchConvolutionBloomFFT(RenderBackend &backend, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer) const {
+bool Bloom::DispatchConvolutionBloomFFT(RenderBackend &backend) const {
     RHI::CommandList *commandList = backend.GetCommandList();
     GpuFFT &gpuFFT = renderSystem->GetGpuFFT();
     GpuTiming &gpuTiming = backend.GetGpuTiming();
@@ -411,10 +411,10 @@ bool Bloom::DispatchConvolutionBloomFFT(RenderBackend &backend, RHI::Buffer *inp
 
     GpuTiming::ScopedTimer gpuScope(gpuTiming, commandList, GpuTiming::Tag::ConvolutionBloomFFT);
 
-    return gpuFFT.DispatchFFTDualReal2D(commandList, inputBuffer, outputBuffer, data.fftBloomWorkBuffer, fftSizeEnum, PlaneCount);
+    return gpuFFT.DispatchFFTDualReal2D(commandList, data.fftBloomScratchBufferA, data.fftBloomScratchBufferB, fftSizeEnum, PlaneCount);
 }
 
-bool Bloom::DispatchConvolutionBloomIFFT(RenderBackend &backend, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer) const {
+bool Bloom::DispatchConvolutionBloomIFFT(RenderBackend &backend) const {
     RHI::CommandList *commandList = backend.GetCommandList();
     GpuFFT &gpuFFT = renderSystem->GetGpuFFT();
     GpuTiming &gpuTiming = backend.GetGpuTiming();
@@ -429,5 +429,5 @@ bool Bloom::DispatchConvolutionBloomIFFT(RenderBackend &backend, RHI::Buffer *in
 
     GpuTiming::ScopedTimer gpuScope(gpuTiming, commandList, GpuTiming::Tag::ConvolutionBloomIFFT);
 
-    return gpuFFT.DispatchIFFTDualReal2D(commandList, inputBuffer, outputBuffer, data.fftBloomScreenSpectrumBuffer, fftSizeEnum, PlaneCount);
+    return gpuFFT.DispatchIFFTDualReal2D(commandList, data.fftBloomScratchBufferA, data.fftBloomScratchBufferB, fftSizeEnum, PlaneCount);
 }

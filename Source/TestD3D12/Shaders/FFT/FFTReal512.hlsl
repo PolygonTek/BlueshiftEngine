@@ -4,8 +4,8 @@
 #define COMMON_ROOT_SIGNATURE "RootFlags(0), " \
     "DescriptorTable(SRV(t0), SRV(t1), UAV(u0))"
 
-// 512 개의 실수 입력 데이터가 연속으로 배치된 입력 버퍼
-StructuredBuffer<float> inputBuffer : register(t0);
+// 512 개의 실수 입력 데이터가 연속으로 배치된 입력 버퍼 (float2 단위로 접근)
+StructuredBuffer<float2> inputBuffer : register(t0);
 
 // W_512^k = exp(i * 2PI * k / 512) 를 저장한 twiddle factor 테이블
 StructuredBuffer<float2> twiddleBuffer : register(t1);
@@ -30,21 +30,12 @@ float2 LoadPackedRealFFTOutput(uint binIndex) {
 }
 
 void RunRealFFT512Stage0_Buffer1(uint butterflyIndex, uint inputBase) {
-    uint packedIndex0 = butterflyIndex;
-    uint packedIndex1 = packedIndex0 + 64u;
-    uint packedIndex2 = packedIndex1 + 64u;
-    uint packedIndex3 = packedIndex2 + 64u;
-
-    uint realIndex0 = inputBase + (packedIndex0 << 1u);
-    uint realIndex1 = inputBase + (packedIndex1 << 1u);
-    uint realIndex2 = inputBase + (packedIndex2 << 1u);
-    uint realIndex3 = inputBase + (packedIndex3 << 1u);
-
-    // z[n] = x[2n] + i * x[2n + 1] 로 pack 한다.
-    float2 z0 = float2(inputBuffer[realIndex0], inputBuffer[realIndex0 + 1u]);
-    float2 z1 = float2(inputBuffer[realIndex1], inputBuffer[realIndex1 + 1u]);
-    float2 z2 = float2(inputBuffer[realIndex2], inputBuffer[realIndex2 + 1u]);
-    float2 z3 = float2(inputBuffer[realIndex3], inputBuffer[realIndex3 + 1u]);
+    // 연속된 실수 두 개를 z[n] = x[2n] + i * x[2n + 1] 로 읽는다.
+    uint inputIndex = inputBase + butterflyIndex;
+    float2 z0 = inputBuffer[inputIndex];
+    float2 z1 = inputBuffer[inputIndex + 64u];
+    float2 z2 = inputBuffer[inputIndex + 128u];
+    float2 z3 = inputBuffer[inputIndex + 192u];
 
     float2 stageOutput0;
     float2 stageOutput1;
@@ -143,10 +134,9 @@ void RunRadix4Stage3_Buffer1To0(uint butterflyIndex) {
 [numthreads(FFTRadix4_256BlockSize, 1, 1)]
 void CSMain(uint3 groupThreadId : SV_GroupThreadID, uint3 groupId : SV_GroupID) {
     uint butterflyIndex = groupThreadId.x;
-    uint inputBase = groupId.x * 512u;
-    uint outputBase = groupId.x << 8;
+    uint bufferBase = groupId.x << 8;
 
-    RunRealFFT512Stage0_Buffer1(butterflyIndex, inputBase);
+    RunRealFFT512Stage0_Buffer1(butterflyIndex, bufferBase);
     GroupMemoryBarrierWithGroupSync();
 
     RunRadix4Stage1_Buffer1To0(butterflyIndex);
@@ -161,8 +151,8 @@ void CSMain(uint3 groupThreadId : SV_GroupThreadID, uint3 groupId : SV_GroupID) 
     // 최종 FFT 결과는 X[0..511] 이지만 켤레 대칭이므로, 최종 출력은 256 개의 packed complex 데이터로 저장한다.
     // 출력 데이터의 첫번째 원소는 실수부에 DC 항 (X[0]), 허수부에 Nyquist 항 (X[256]) 이 들어가고, 나머지 복소수 X[1..255] 는 순차적으로 들어간다.
     // packed X[0] = (X[0], X[256]), packed X[1..255] = X[1..255]
-    outputBuffer[outputBase + butterflyIndex] = LoadPackedRealFFTOutput(butterflyIndex);
-    outputBuffer[outputBase + butterflyIndex + 64u] = LoadPackedRealFFTOutput(butterflyIndex + 64u);
-    outputBuffer[outputBase + butterflyIndex + 128u] = LoadPackedRealFFTOutput(butterflyIndex + 128u);
-    outputBuffer[outputBase + butterflyIndex + 192u] = LoadPackedRealFFTOutput(butterflyIndex + 192u);
+    outputBuffer[bufferBase + butterflyIndex] = LoadPackedRealFFTOutput(butterflyIndex);
+    outputBuffer[bufferBase + butterflyIndex + 64u] = LoadPackedRealFFTOutput(butterflyIndex + 64u);
+    outputBuffer[bufferBase + butterflyIndex + 128u] = LoadPackedRealFFTOutput(butterflyIndex + 128u);
+    outputBuffer[bufferBase + butterflyIndex + 192u] = LoadPackedRealFFTOutput(butterflyIndex + 192u);
 }

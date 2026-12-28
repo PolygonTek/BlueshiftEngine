@@ -10,8 +10,8 @@ StructuredBuffer<float2> inputBuffer : register(t0);
 // W_1024^k = exp(i * 2PI * k / 1024) 를 저장한 twiddle factor 테이블
 StructuredBuffer<float2> twiddleBuffer : register(t1);
 
-// 1024 개의 real 데이터가 연속으로 배치된 출력 버퍼
-RWStructuredBuffer<float> outputBuffer : register(u0);
+// 1024 개의 실수 출력 데이터가 연속으로 배치된 출력 버퍼 (float2 단위로 접근)
+RWStructuredBuffer<float2> outputBuffer : register(u0);
 
 groupshared float2 fftStageBuffer0[512];
 groupshared float2 fftStageBuffer1[512];
@@ -154,41 +154,16 @@ void RunRadix8Stage2_Buffer0ToOutput(uint butterflyIndex, uint outputBase) {
     stageOutput6 *= 1.0f / 512.0f;
     stageOutput7 *= 1.0f / 512.0f;
 
-    uint outputIndex0 = butterflyIndex;
-    uint outputIndex1 = outputIndex0 + 64u;
-    uint outputIndex2 = outputIndex1 + 64u;
-    uint outputIndex3 = outputIndex2 + 64u;
-    uint outputIndex4 = outputIndex3 + 64u;
-    uint outputIndex5 = outputIndex4 + 64u;
-    uint outputIndex6 = outputIndex5 + 64u;
-    uint outputIndex7 = outputIndex6 + 64u;
-
-    uint realIndex0 = outputBase + (outputIndex0 << 1u);
-    uint realIndex1 = outputBase + (outputIndex1 << 1u);
-    uint realIndex2 = outputBase + (outputIndex2 << 1u);
-    uint realIndex3 = outputBase + (outputIndex3 << 1u);
-    uint realIndex4 = outputBase + (outputIndex4 << 1u);
-    uint realIndex5 = outputBase + (outputIndex5 << 1u);
-    uint realIndex6 = outputBase + (outputIndex6 << 1u);
-    uint realIndex7 = outputBase + (outputIndex7 << 1u);
-
-    // z[n] 을 x[2n], x[2n + 1] 로 unpack 한다.
-    outputBuffer[realIndex0] = stageOutput0.x;      // Re(z[outputIndex0])
-    outputBuffer[realIndex0 + 1u] = stageOutput0.y; // Im(z[outputIndex0])
-    outputBuffer[realIndex1] = stageOutput1.x;      // Re(z[outputIndex1])
-    outputBuffer[realIndex1 + 1u] = stageOutput1.y; // Im(z[outputIndex1])
-    outputBuffer[realIndex2] = stageOutput2.x;      // Re(z[outputIndex2])
-    outputBuffer[realIndex2 + 1u] = stageOutput2.y; // Im(z[outputIndex2])
-    outputBuffer[realIndex3] = stageOutput3.x;      // Re(z[outputIndex3])
-    outputBuffer[realIndex3 + 1u] = stageOutput3.y; // Im(z[outputIndex3])
-    outputBuffer[realIndex4] = stageOutput4.x;      // Re(z[outputIndex4])
-    outputBuffer[realIndex4 + 1u] = stageOutput4.y; // Im(z[outputIndex4])
-    outputBuffer[realIndex5] = stageOutput5.x;      // Re(z[outputIndex5])
-    outputBuffer[realIndex5 + 1u] = stageOutput5.y; // Im(z[outputIndex5])
-    outputBuffer[realIndex6] = stageOutput6.x;      // Re(z[outputIndex6])
-    outputBuffer[realIndex6 + 1u] = stageOutput6.y; // Im(z[outputIndex6])
-    outputBuffer[realIndex7] = stageOutput7.x;      // Re(z[outputIndex7])
-    outputBuffer[realIndex7 + 1u] = stageOutput7.y; // Im(z[outputIndex7])
+    // z[n] 의 실수부와 허수부를 (x[2n], x[2n + 1]) 로 함께 저장한다.
+    uint outputIndex = outputBase + butterflyIndex;
+    outputBuffer[outputIndex] = stageOutput0;
+    outputBuffer[outputIndex + 64u] = stageOutput1;
+    outputBuffer[outputIndex + 128u] = stageOutput2;
+    outputBuffer[outputIndex + 192u] = stageOutput3;
+    outputBuffer[outputIndex + 256u] = stageOutput4;
+    outputBuffer[outputIndex + 320u] = stageOutput5;
+    outputBuffer[outputIndex + 384u] = stageOutput6;
+    outputBuffer[outputIndex + 448u] = stageOutput7;
 }
 
 // Inverse Real FFT1024. All stages run in one dispatch.
@@ -197,7 +172,6 @@ void RunRadix8Stage2_Buffer0ToOutput(uint butterflyIndex, uint outputBase) {
 void CSMain(uint3 groupThreadId : SV_GroupThreadID, uint3 groupId : SV_GroupID) {
     uint butterflyIndex = groupThreadId.x;
     uint bufferBase = groupId.x << 9;
-    uint outputBase = groupId.x * 1024u;
 
     RunRealIFFT1024Stage0_Buffer1(butterflyIndex, bufferBase);
     GroupMemoryBarrierWithGroupSync();
@@ -205,5 +179,5 @@ void CSMain(uint3 groupThreadId : SV_GroupThreadID, uint3 groupId : SV_GroupID) 
     RunRadix8Stage1_Buffer1To0(butterflyIndex);
     GroupMemoryBarrierWithGroupSync();
 
-    RunRadix8Stage2_Buffer0ToOutput(butterflyIndex, outputBase);
+    RunRadix8Stage2_Buffer0ToOutput(butterflyIndex, bufferBase);
 }

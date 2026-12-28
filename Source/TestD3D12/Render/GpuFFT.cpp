@@ -385,6 +385,89 @@ uint32_t GpuFFT::GetGpuFFTSizeValue(GpuFFT::FFTSize fftSizeEnum) {
     return 0u;
 }
 
+static void DispatchFFT1D(RHI::CommandList *commandList, RHI::PipelineState *pso, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, uint32_t fftBlockCount, RHI::Buffer *twiddleBuffer = nullptr) {
+    assert(inputBuffer != outputBuffer);
+
+    RHI::GPUBarrier startBarriers[] = {
+        RHI::Renderer::MakeBufferBarrier(inputBuffer, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::ShaderResourceCompute),
+        RHI::Renderer::MakeBufferBarrier(outputBuffer, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::UnorderedAccess)
+    };
+    RHI::renderer->Barrier(commandList, startBarriers, COUNT_OF(startBarriers));
+
+    RHI::renderer->SetPSO(commandList, pso);
+    RHI::renderer->SetBuffer(commandList, 0, false, inputBuffer);
+    if (twiddleBuffer) {
+        RHI::renderer->SetBuffer(commandList, 1, false, twiddleBuffer);
+    }
+    RHI::renderer->SetBuffer(commandList, 0, true, outputBuffer);
+    RHI::renderer->Dispatch(commandList, fftBlockCount, 1, 1);
+
+    RHI::GPUBarrier endBarriers[] = {
+        RHI::Renderer::MakeBufferBarrier(inputBuffer, RHI::GPUResourceState::ShaderResourceCompute, RHI::GPUResourceState::Undefined),
+        RHI::Renderer::MakeBufferBarrier(outputBuffer, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::Undefined)
+    };
+    RHI::renderer->Barrier(commandList, endBarriers, COUNT_OF(endBarriers));
+}
+
+// 전치 전의 각 행과 전치 후의 각 행에 대해 각각 1D FFT 를 수행한다.
+// Complex 와 Dual-real 은 두 축 모두 plane 당 fftSize 개의 1D FFT 를 수행한다.
+static void DispatchFFT2D(RHI::CommandList *commandList, RHI::PipelineState *firstPso, RHI::PipelineState *transposePso, RHI::PipelineState *secondPso,
+    RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, uint32_t transposeWidth, uint32_t transposeHeight, uint32_t planeCount,
+    RHI::Buffer *firstTwiddleBuffer = nullptr, RHI::Buffer *secondTwiddleBuffer = nullptr) {
+    assert(inputBuffer != outputBuffer);
+
+    // 첫 번째 축 FFT (inputBuffer -> outputBuffer)
+    RHI::GPUBarrier startBarriers[] = {
+        RHI::Renderer::MakeBufferBarrier(inputBuffer, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::ShaderResourceCompute),
+        RHI::Renderer::MakeBufferBarrier(outputBuffer, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::UnorderedAccess)
+    };
+    RHI::renderer->Barrier(commandList, startBarriers, COUNT_OF(startBarriers));
+
+    const uint32_t firstBlockCount = transposeHeight * planeCount;
+    RHI::renderer->SetPSO(commandList, firstPso);
+    RHI::renderer->SetBuffer(commandList, 0, false, inputBuffer);
+    if (firstTwiddleBuffer) {
+        RHI::renderer->SetBuffer(commandList, 1, false, firstTwiddleBuffer);
+    }
+    RHI::renderer->SetBuffer(commandList, 0, true, outputBuffer);
+    RHI::renderer->Dispatch(commandList, firstBlockCount, 1, 1);
+
+    // 첫 번째 축의 FFT 가 원본을 모두 읽었으므로 transpose 결과로 원본을 덮어쓴다.
+    RHI::GPUBarrier transposeBarriers[] = {
+        RHI::Renderer::MakeBufferBarrier(outputBuffer, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::ShaderResourceCompute),
+        RHI::Renderer::MakeBufferBarrier(inputBuffer, RHI::GPUResourceState::ShaderResourceCompute, RHI::GPUResourceState::UnorderedAccess)
+    };
+    RHI::renderer->Barrier(commandList, transposeBarriers, COUNT_OF(transposeBarriers));
+
+    RHI::renderer->SetPSO(commandList, transposePso);
+    RHI::renderer->SetBuffer(commandList, 0, false, outputBuffer);
+    RHI::renderer->SetBuffer(commandList, 0, true, inputBuffer);
+    RHI::renderer->Dispatch(commandList, transposeWidth / TransposeComplexTileSize, transposeHeight / TransposeComplexTileSize, planeCount);
+
+    // transpose 가 끝나면 두 번째 축의 FFT 가 다시 처음과 같은 방향으로 읽고 쓴다.
+    RHI::GPUBarrier secondStageBarriers[] = {
+        RHI::Renderer::MakeBufferBarrier(inputBuffer, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::ShaderResourceCompute),
+        RHI::Renderer::MakeBufferBarrier(outputBuffer, RHI::GPUResourceState::ShaderResourceCompute, RHI::GPUResourceState::UnorderedAccess)
+    };
+    RHI::renderer->Barrier(commandList, secondStageBarriers, COUNT_OF(secondStageBarriers));
+
+    const uint32_t secondBlockCount = transposeWidth * planeCount;
+    RHI::renderer->SetPSO(commandList, secondPso);
+    RHI::renderer->SetBuffer(commandList, 0, false, inputBuffer);
+    if (secondTwiddleBuffer) {
+        RHI::renderer->SetBuffer(commandList, 1, false, secondTwiddleBuffer);
+    }
+    RHI::renderer->SetBuffer(commandList, 0, true, outputBuffer);
+    RHI::renderer->Dispatch(commandList, secondBlockCount, 1, 1);
+
+    // 리소스 상태 복원
+    RHI::GPUBarrier endBarriers[] = {
+        RHI::Renderer::MakeBufferBarrier(inputBuffer, RHI::GPUResourceState::ShaderResourceCompute, RHI::GPUResourceState::Undefined),
+        RHI::Renderer::MakeBufferBarrier(outputBuffer, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::Undefined)
+    };
+    RHI::renderer->Barrier(commandList, endBarriers, COUNT_OF(endBarriers));
+}
+
 bool GpuFFT::DispatchFFTComplex1D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t fftBlockCount) {
     PROFILER_CPU_SCOPED_EVENT("GpuFFT::DispatchFFTComplex1D");
 
@@ -400,16 +483,7 @@ bool GpuFFT::DispatchFFTComplex1D(RHI::CommandList *commandList, RHI::Buffer *in
         return false;
     }
 
-    if (!DispatchFFTComplexFused(commandList, pso, inputBuffer, outputBuffer, fftBlockCount, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::Undefined)) {
-        return false;
-    }
-
-    RHI::GPUBarrier barriers[] = {
-        RHI::Renderer::MakeBufferBarrier(inputBuffer, RHI::GPUResourceState::ShaderResourceCompute, RHI::GPUResourceState::Undefined),
-        RHI::Renderer::MakeBufferBarrier(outputBuffer, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::Undefined)
-    };
-    RHI::renderer->Barrier(commandList, barriers, COUNT_OF(barriers));
-
+    DispatchFFT1D(commandList, pso, inputBuffer, outputBuffer, fftBlockCount);
     return true;
 }
 
@@ -428,128 +502,11 @@ bool GpuFFT::DispatchIFFTComplex1D(RHI::CommandList *commandList, RHI::Buffer *i
         return false;
     }
 
-    if (!DispatchFFTComplexFused(commandList, pso, inputBuffer, outputBuffer, fftBlockCount, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::Undefined)) {
-        return false;
-    }
-
-    RHI::GPUBarrier barriers[] = {
-        RHI::Renderer::MakeBufferBarrier(inputBuffer, RHI::GPUResourceState::ShaderResourceCompute, RHI::GPUResourceState::Undefined),
-        RHI::Renderer::MakeBufferBarrier(outputBuffer, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::Undefined)
-    };
-    RHI::renderer->Barrier(commandList, barriers, COUNT_OF(barriers));
-
+    DispatchFFT1D(commandList, pso, inputBuffer, outputBuffer, fftBlockCount);
     return true;
 }
 
-bool GpuFFT::DispatchComplexFFT2D(RHI::CommandList *commandList, RHI::PipelineState *fftPso, RHI::PipelineState *transposePso, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, RHI::Buffer *workBuffer, uint32_t fftSize, uint32_t planeCount, Complex2DDataLayout inputLayout, Complex2DDataLayout outputLayout) {
-    const uint32_t FFTBlockCount = fftSize * planeCount;
-    const uint32_t TransposeTileCount = fftSize / TransposeComplexTileSize;
-    auto dispatchBufferPSO = [&](RHI::PipelineState *pso, RHI::Buffer *input, RHI::Buffer *output, uint32_t groupCountX, uint32_t groupCountY = 1, uint32_t groupCountZ = 1) {
-        RHI::renderer->SetPSO(commandList, pso);
-        RHI::renderer->SetBuffer(commandList, 0, false, input);
-        RHI::renderer->SetBuffer(commandList, 0, true, output);
-        RHI::renderer->Dispatch(commandList, groupCountX, groupCountY, groupCountZ);
-    };
-
-    // Normal -> Normal or Transposed -> Transposed
-    // 입출력 레이아웃이 같으면 transpose 를 두번 수행하여 원래 레이아웃으로 되돌린다.
-    if (inputLayout == outputLayout) {
-        RHI::Buffer *firstStageOutput = workBuffer;
-        if (!DispatchFFTComplexFused(commandList, fftPso, inputBuffer, firstStageOutput, FFTBlockCount, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::Undefined)) {
-            return false;
-        }
-
-        RHI::Buffer *firstTransposeOutput = outputBuffer;
-        RHI::GPUBarrier firstTransposeBarriers[] = {
-            RHI::Renderer::MakeBufferBarrier(inputBuffer, RHI::GPUResourceState::ShaderResourceCompute, RHI::GPUResourceState::Undefined),
-            RHI::Renderer::MakeBufferBarrier(firstStageOutput, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::ShaderResourceCompute),
-            RHI::Renderer::MakeBufferBarrier(firstTransposeOutput, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::UnorderedAccess)
-        };
-        RHI::renderer->Barrier(commandList, firstTransposeBarriers, COUNT_OF(firstTransposeBarriers));
-        dispatchBufferPSO(transposePso, firstStageOutput, firstTransposeOutput, TransposeTileCount, TransposeTileCount, planeCount);
-
-        RHI::Buffer *secondStageOutput = workBuffer;
-        if (!DispatchFFTComplexFused(commandList, fftPso, firstTransposeOutput, secondStageOutput, FFTBlockCount, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::ShaderResourceCompute)) {
-            return false;
-        }
-
-        RHI::Buffer *secondTransposeOutput = outputBuffer;
-        RHI::GPUBarrier secondTransposeBarriers[] = {
-            RHI::Renderer::MakeBufferBarrier(secondStageOutput, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::ShaderResourceCompute),
-            RHI::Renderer::MakeBufferBarrier(secondTransposeOutput, RHI::GPUResourceState::ShaderResourceCompute, RHI::GPUResourceState::UnorderedAccess)
-        };
-        RHI::renderer->Barrier(commandList, secondTransposeBarriers, COUNT_OF(secondTransposeBarriers));
-        dispatchBufferPSO(transposePso, secondStageOutput, secondTransposeOutput, TransposeTileCount, TransposeTileCount, planeCount);
-
-        RHI::GPUBarrier endBarriers[] = {
-            RHI::Renderer::MakeBufferBarrier(secondStageOutput, RHI::GPUResourceState::ShaderResourceCompute, RHI::GPUResourceState::Undefined),
-            RHI::Renderer::MakeBufferBarrier(secondTransposeOutput, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::Undefined)
-        };
-        RHI::renderer->Barrier(commandList, endBarriers, COUNT_OF(endBarriers));
-        return true;
-    }
-
-    // Normal -> Transposed
-    if (inputLayout == Complex2DDataLayout::Normal) {
-        // 가로 FFT/IFFT 스테이지
-        RHI::Buffer *firstStageOutput = outputBuffer;
-        if (!DispatchFFTComplexFused(commandList, fftPso, inputBuffer, firstStageOutput, FFTBlockCount, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::Undefined)) {
-            return false;
-        }
-
-        // transpose
-        RHI::Buffer *transposeOutput = workBuffer;
-        RHI::GPUBarrier transposeBarriers[] = {
-            RHI::Renderer::MakeBufferBarrier(inputBuffer, RHI::GPUResourceState::ShaderResourceCompute, RHI::GPUResourceState::Undefined),
-            RHI::Renderer::MakeBufferBarrier(firstStageOutput, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::ShaderResourceCompute),
-            RHI::Renderer::MakeBufferBarrier(transposeOutput, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::UnorderedAccess)
-        };
-        RHI::renderer->Barrier(commandList, transposeBarriers, COUNT_OF(transposeBarriers));
-        dispatchBufferPSO(transposePso, firstStageOutput, transposeOutput, TransposeTileCount, TransposeTileCount, planeCount);
-
-        // 세로 FFT/IFFT 스테이지. 결과는 transposed 레이아웃이다.
-        if (!DispatchFFTComplexFused(commandList, fftPso, transposeOutput, outputBuffer, FFTBlockCount, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::ShaderResourceCompute)) {
-            return false;
-        }
-
-        RHI::GPUBarrier endBarriers[] = {
-            RHI::Renderer::MakeBufferBarrier(transposeOutput, RHI::GPUResourceState::ShaderResourceCompute, RHI::GPUResourceState::Undefined),
-            RHI::Renderer::MakeBufferBarrier(outputBuffer, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::Undefined)
-        };
-        RHI::renderer->Barrier(commandList, endBarriers, COUNT_OF(endBarriers));
-        return true;
-    }
-
-    // Transposed -> Normal
-    // 세로 FFT/IFFT 스테이지
-    RHI::Buffer *firstStageOutput = workBuffer;
-    if (!DispatchFFTComplexFused(commandList, fftPso, inputBuffer, firstStageOutput, FFTBlockCount, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::Undefined)) {
-        return false;
-    }
-
-    RHI::Buffer *transposeOutput = inputBuffer;
-    RHI::GPUBarrier transposeBarriers[] = {
-        RHI::Renderer::MakeBufferBarrier(firstStageOutput, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::ShaderResourceCompute),
-        RHI::Renderer::MakeBufferBarrier(transposeOutput, RHI::GPUResourceState::ShaderResourceCompute, RHI::GPUResourceState::UnorderedAccess)
-    };
-    RHI::renderer->Barrier(commandList, transposeBarriers, COUNT_OF(transposeBarriers));
-    dispatchBufferPSO(transposePso, firstStageOutput, transposeOutput, TransposeTileCount, TransposeTileCount, planeCount);
-
-    // 가로 FFT/IFFT 스테이지. 결과는 일반 레이아웃이다.
-    if (!DispatchFFTComplexFused(commandList, fftPso, transposeOutput, outputBuffer, FFTBlockCount, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::Undefined)) {
-        return false;
-    }
-
-    RHI::GPUBarrier endBarriers[] = {
-        RHI::Renderer::MakeBufferBarrier(firstStageOutput, RHI::GPUResourceState::ShaderResourceCompute, RHI::GPUResourceState::Undefined),
-        RHI::Renderer::MakeBufferBarrier(transposeOutput, RHI::GPUResourceState::ShaderResourceCompute, RHI::GPUResourceState::Undefined),
-        RHI::Renderer::MakeBufferBarrier(outputBuffer, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::Undefined)
-    };
-    RHI::renderer->Barrier(commandList, endBarriers, COUNT_OF(endBarriers));
-    return true;
-}
-
-bool GpuFFT::DispatchFFTComplex2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, RHI::Buffer *workBuffer, FFTSize fftSize, uint32_t planeCount, Complex2DDataLayout inputLayout, Complex2DDataLayout outputLayout) {
+bool GpuFFT::DispatchFFTComplex2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t planeCount) {
     PROFILER_CPU_SCOPED_EVENT("GpuFFT::DispatchFFTComplex2D");
 
     const uint32_t fftSizeIndex = static_cast<uint32_t>(fftSize);
@@ -565,10 +522,11 @@ bool GpuFFT::DispatchFFTComplex2D(RHI::CommandList *commandList, RHI::Buffer *in
         return false;
     }
 
-    return DispatchComplexFFT2D(commandList, fftPso, transposePso, inputBuffer, outputBuffer, workBuffer, entry.fftSize, planeCount, inputLayout, outputLayout);
+    DispatchFFT2D(commandList, fftPso, transposePso, fftPso, inputBuffer, outputBuffer, entry.fftSize, entry.fftSize, planeCount);
+    return true;
 }
 
-bool GpuFFT::DispatchIFFTComplex2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, RHI::Buffer *workBuffer, FFTSize fftSize, uint32_t planeCount, Complex2DDataLayout inputLayout, Complex2DDataLayout outputLayout) {
+bool GpuFFT::DispatchIFFTComplex2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t planeCount) {
     PROFILER_CPU_SCOPED_EVENT("GpuFFT::DispatchIFFTComplex2D");
 
     const uint32_t fftSizeIndex = static_cast<uint32_t>(fftSize);
@@ -584,7 +542,8 @@ bool GpuFFT::DispatchIFFTComplex2D(RHI::CommandList *commandList, RHI::Buffer *i
         return false;
     }
 
-    return DispatchComplexFFT2D(commandList, ifftPso, transposePso, inputBuffer, outputBuffer, workBuffer, entry.fftSize, planeCount, inputLayout, outputLayout);
+    DispatchFFT2D(commandList, ifftPso, transposePso, ifftPso, inputBuffer, outputBuffer, entry.fftSize, entry.fftSize, planeCount);
+    return true;
 }
 
 bool GpuFFT::DispatchFFTReal1D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t fftBlockCount) {
@@ -603,17 +562,7 @@ bool GpuFFT::DispatchFFTReal1D(RHI::CommandList *commandList, RHI::Buffer *input
         return false;
     }
 
-    RHI::Buffer *resultBuffer = nullptr;
-    if (!DispatchFFTRealFused(commandList, pso, twiddleBuffer, inputBuffer, outputBuffer, fftBlockCount, &resultBuffer)) {
-        return false;
-    }
-
-    RHI::GPUBarrier barriers[] = {
-        RHI::Renderer::MakeBufferBarrier(inputBuffer, RHI::GPUResourceState::ShaderResourceCompute, RHI::GPUResourceState::Undefined),
-        RHI::Renderer::MakeBufferBarrier(outputBuffer, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::Undefined)
-    };
-    RHI::renderer->Barrier(commandList, barriers, COUNT_OF(barriers));
-
+    DispatchFFT1D(commandList, pso, inputBuffer, outputBuffer, fftBlockCount, twiddleBuffer);
     return true;
 }
 
@@ -633,10 +582,11 @@ bool GpuFFT::DispatchIFFTReal1D(RHI::CommandList *commandList, RHI::Buffer *inpu
         return false;
     }
 
-    return DispatchIFFTRealFused(commandList, pso, twiddleBuffer, inputBuffer, outputBuffer, nullptr, fftBlockCount, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::Undefined);
+    DispatchFFT1D(commandList, pso, inputBuffer, outputBuffer, fftBlockCount, twiddleBuffer);
+    return true;
 }
 
-bool GpuFFT::DispatchFFTReal2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, RHI::Buffer *workBuffer, FFTSize fftSize, uint32_t planeCount) {
+bool GpuFFT::DispatchFFTReal2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t planeCount) {
     PROFILER_CPU_SCOPED_EVENT("GpuFFT::DispatchFFTReal2D");
 
     const uint32_t fftSizeIndex = static_cast<uint32_t>(fftSize);
@@ -655,49 +605,13 @@ bool GpuFFT::DispatchFFTReal2D(RHI::CommandList *commandList, RHI::Buffer *input
     }
 
     const uint32_t packedSize = entry.fftSize / 2;
-    const uint32_t RealFFTBlockCount = entry.fftSize * planeCount;
-    const uint32_t VerticalComplexFFTBlockCount = packedSize * planeCount;
-    const uint32_t TransposeTileCountX = packedSize / TransposeComplexTileSize;
-    const uint32_t TransposeTileCountY = entry.fftSize / TransposeComplexTileSize;
 
-    auto dispatchBufferPSO = [&](RHI::PipelineState *pipelineState, RHI::Buffer *input, RHI::Buffer *output, uint32_t groupCountX, uint32_t groupCountY = 1, uint32_t groupCountZ = 1) {
-        RHI::renderer->SetPSO(commandList, pipelineState);
-        RHI::renderer->SetBuffer(commandList, 0, false, input);
-        RHI::renderer->SetBuffer(commandList, 0, true, output);
-        RHI::renderer->Dispatch(commandList, groupCountX, groupCountY, groupCountZ);
-    };
-
-    // 가로 FFT 스테이지
-    RHI::Buffer *stageInput = nullptr;
-    if (!DispatchFFTRealFused(commandList, realPso, twiddleBuffer, inputBuffer, outputBuffer, RealFFTBlockCount, &stageInput)) {
-        return false;
-    }
-
-    // packedSize x fftSize packed spectrum 을 fftSize x packedSize 으로 transpose 해서 세로 Complex FFT 를 수행한다.
-    RHI::Buffer *transposeOutput = workBuffer;
-    RHI::GPUBarrier transposeBarriers[] = {
-        RHI::Renderer::MakeBufferBarrier(inputBuffer, RHI::GPUResourceState::ShaderResourceCompute, RHI::GPUResourceState::Undefined),
-        RHI::Renderer::MakeBufferBarrier(stageInput, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::ShaderResourceCompute),
-        RHI::Renderer::MakeBufferBarrier(transposeOutput, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::UnorderedAccess)
-    };
-    RHI::renderer->Barrier(commandList, transposeBarriers, COUNT_OF(transposeBarriers));
-    dispatchBufferPSO(transposePso, stageInput, transposeOutput, TransposeTileCountX, TransposeTileCountY, planeCount);
-
-    // 세로 FFT 스테이지
-    if (!DispatchFFTComplexFused(commandList, complexPso, transposeOutput, outputBuffer, VerticalComplexFFTBlockCount, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::ShaderResourceCompute)) {
-        return false;
-    }
-
-    RHI::GPUBarrier endBarriers[] = {
-        RHI::Renderer::MakeBufferBarrier(transposeOutput, RHI::GPUResourceState::ShaderResourceCompute, RHI::GPUResourceState::Undefined),
-        RHI::Renderer::MakeBufferBarrier(outputBuffer, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::Undefined)
-    };
-    RHI::renderer->Barrier(commandList, endBarriers, COUNT_OF(endBarriers));
-
+    // 가로 Real FFT 의 packedSize x fftSize 결과를 전치한 뒤 세로 Complex FFT 를 수행한다.
+    DispatchFFT2D(commandList, realPso, transposePso, complexPso, inputBuffer, outputBuffer, packedSize, entry.fftSize, planeCount, twiddleBuffer);
     return true;
 }
 
-bool GpuFFT::DispatchIFFTReal2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, RHI::Buffer *workBuffer, FFTSize fftSize, uint32_t planeCount) {
+bool GpuFFT::DispatchIFFTReal2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t planeCount) {
     PROFILER_CPU_SCOPED_EVENT("GpuFFT::DispatchIFFTReal2D");
 
     const uint32_t fftSizeIndex = static_cast<uint32_t>(fftSize);
@@ -716,35 +630,10 @@ bool GpuFFT::DispatchIFFTReal2D(RHI::CommandList *commandList, RHI::Buffer *inpu
     }
 
     const uint32_t packedSize = entry.fftSize / 2;
-    const uint32_t RealFFTBlockCount = entry.fftSize * planeCount;
-    const uint32_t VerticalComplexFFTBlockCount = packedSize * planeCount;
-    const uint32_t TransposeTileCountX = entry.fftSize / TransposeComplexTileSize;
-    const uint32_t TransposeTileCountY = packedSize / TransposeComplexTileSize;
 
-    auto dispatchBufferPSO = [&](RHI::PipelineState *pipelineState, RHI::Buffer *input, RHI::Buffer *output, uint32_t groupCountX, uint32_t groupCountY = 1, uint32_t groupCountZ = 1) {
-        RHI::renderer->SetPSO(commandList, pipelineState);
-        RHI::renderer->SetBuffer(commandList, 0, false, input);
-        RHI::renderer->SetBuffer(commandList, 0, true, output);
-        RHI::renderer->Dispatch(commandList, groupCountX, groupCountY, groupCountZ);
-    };
-
-    // 세로 IFFT 스테이지
-    RHI::Buffer *stageInput = workBuffer;
-    if (!DispatchFFTComplexFused(commandList, complexPso, inputBuffer, stageInput, VerticalComplexFFTBlockCount, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::Undefined)) {
-        return false;
-    }
-
-    // fftSize x packedSize spectrum 을 packedSize x fftSize 로 transpose 해서 가로 Real IFFT 를 수행한다.
-    RHI::Buffer *transposeOutput = inputBuffer;
-    RHI::GPUBarrier transposeBarriers[] = {
-        RHI::Renderer::MakeBufferBarrier(stageInput, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::ShaderResourceCompute),
-        RHI::Renderer::MakeBufferBarrier(transposeOutput, RHI::GPUResourceState::ShaderResourceCompute, RHI::GPUResourceState::UnorderedAccess)
-    };
-    RHI::renderer->Barrier(commandList, transposeBarriers, COUNT_OF(transposeBarriers));
-    dispatchBufferPSO(transposePso, stageInput, transposeOutput, TransposeTileCountX, TransposeTileCountY, planeCount);
-
-    // 가로 IFFT 스테이지
-    return DispatchIFFTRealFused(commandList, realPso, twiddleBuffer, transposeOutput, outputBuffer, stageInput, RealFFTBlockCount, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::ShaderResourceCompute);
+    // 세로 Complex IFFT 결과를 packedSize x fftSize 로 전치한 뒤 가로 Real IFFT 를 수행한다.
+    DispatchFFT2D(commandList, complexPso, transposePso, realPso, inputBuffer, outputBuffer, entry.fftSize, packedSize, planeCount, nullptr, twiddleBuffer);
+    return true;
 }
 
 bool GpuFFT::DispatchFFTDualReal1D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t fftBlockCount) {
@@ -762,17 +651,7 @@ bool GpuFFT::DispatchFFTDualReal1D(RHI::CommandList *commandList, RHI::Buffer *i
         return false;
     }
 
-    RHI::Buffer *resultBuffer = nullptr;
-    if (!DispatchFFTDualRealFused(commandList, pso, inputBuffer, outputBuffer, fftBlockCount, &resultBuffer)) {
-        return false;
-    }
-
-    RHI::GPUBarrier barriers[] = {
-        RHI::Renderer::MakeBufferBarrier(inputBuffer, RHI::GPUResourceState::ShaderResourceCompute, RHI::GPUResourceState::Undefined),
-        RHI::Renderer::MakeBufferBarrier(outputBuffer, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::Undefined)
-    };
-    RHI::renderer->Barrier(commandList, barriers, COUNT_OF(barriers));
-
+    DispatchFFT1D(commandList, pso, inputBuffer, outputBuffer, fftBlockCount);
     return true;
 }
 
@@ -791,10 +670,11 @@ bool GpuFFT::DispatchIFFTDualReal1D(RHI::CommandList *commandList, RHI::Buffer *
         return false;
     }
 
-    return DispatchIFFTDualRealFused(commandList, pso, inputBuffer, outputBuffer, nullptr, fftBlockCount, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::Undefined);
+    DispatchFFT1D(commandList, pso, inputBuffer, outputBuffer, fftBlockCount);
+    return true;
 }
 
-bool GpuFFT::DispatchFFTDualReal2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, RHI::Buffer *workBuffer, FFTSize fftSize, uint32_t planeCount) {
+bool GpuFFT::DispatchFFTDualReal2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t planeCount) {
     PROFILER_CPU_SCOPED_EVENT("GpuFFT::DispatchFFTDualReal2D");
 
     const uint32_t fftSizeIndex = static_cast<uint32_t>(fftSize);
@@ -811,48 +691,12 @@ bool GpuFFT::DispatchFFTDualReal2D(RHI::CommandList *commandList, RHI::Buffer *i
         return false;
     }
 
-    const uint32_t FFTBlockCount = entry.fftSize * planeCount;
-    const uint32_t TransposeTileCount = entry.fftSize / TransposeComplexTileSize;
-
-    auto dispatchBufferPSO = [&](RHI::PipelineState *pso, RHI::Buffer *input, RHI::Buffer *output, uint32_t groupCountX, uint32_t groupCountY = 1, uint32_t groupCountZ = 1) {
-        RHI::renderer->SetPSO(commandList, pso);
-        RHI::renderer->SetBuffer(commandList, 0, false, input);
-        RHI::renderer->SetBuffer(commandList, 0, true, output);
-        RHI::renderer->Dispatch(commandList, groupCountX, groupCountY, groupCountZ);
-    };
-
-    // 가로 FFT 스테이지
-    RHI::Buffer *horizontalOutput = outputBuffer;
-    RHI::Buffer *stageInput = nullptr;
-    if (!DispatchFFTDualRealFused(commandList, dualRealPso, inputBuffer, horizontalOutput, FFTBlockCount, &stageInput)) {
-        return false;
-    }
-
-    // fftSize x fftSize transpose 해서 다음 FFT 스테이지는 세로로 하게 된다.
-    RHI::Buffer *transposeOutput = workBuffer;
-    RHI::GPUBarrier transposeBarriers[] = {
-        RHI::Renderer::MakeBufferBarrier(inputBuffer, RHI::GPUResourceState::ShaderResourceCompute, RHI::GPUResourceState::Undefined),
-        RHI::Renderer::MakeBufferBarrier(stageInput, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::ShaderResourceCompute),
-        RHI::Renderer::MakeBufferBarrier(transposeOutput, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::UnorderedAccess)
-    };
-    RHI::renderer->Barrier(commandList, transposeBarriers, COUNT_OF(transposeBarriers));
-    dispatchBufferPSO(transposePso, stageInput, transposeOutput, TransposeTileCount, TransposeTileCount, planeCount);
-
-    // 세로 FFT 스테이지
-    if (!DispatchFFTComplexFused(commandList, complexPso, transposeOutput, outputBuffer, FFTBlockCount, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::ShaderResourceCompute)) {
-        return false;
-    }
-
-    RHI::GPUBarrier endBarriers[] = {
-        RHI::Renderer::MakeBufferBarrier(transposeOutput, RHI::GPUResourceState::ShaderResourceCompute, RHI::GPUResourceState::Undefined),
-        RHI::Renderer::MakeBufferBarrier(outputBuffer, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::Undefined)
-    };
-    RHI::renderer->Barrier(commandList, endBarriers, COUNT_OF(endBarriers));
-
+    // 가로 Dual-real FFT 결과를 전치한 뒤 세로 Complex FFT 를 수행한다.
+    DispatchFFT2D(commandList, dualRealPso, transposePso, complexPso, inputBuffer, outputBuffer, entry.fftSize, entry.fftSize, planeCount);
     return true;
 }
 
-bool GpuFFT::DispatchIFFTDualReal2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, RHI::Buffer *workBuffer, FFTSize fftSize, uint32_t planeCount) {
+bool GpuFFT::DispatchIFFTDualReal2D(RHI::CommandList *commandList, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, FFTSize fftSize, uint32_t planeCount) {
     PROFILER_CPU_SCOPED_EVENT("GpuFFT::DispatchIFFTDualReal2D");
 
     const uint32_t fftSizeIndex = static_cast<uint32_t>(fftSize);
@@ -869,33 +713,9 @@ bool GpuFFT::DispatchIFFTDualReal2D(RHI::CommandList *commandList, RHI::Buffer *
         return false;
     }
 
-    const uint32_t FFTBlockCount = entry.fftSize * planeCount;
-    const uint32_t TransposeTileCount = entry.fftSize / TransposeComplexTileSize;
-
-    auto dispatchBufferPSO = [&](RHI::PipelineState *pso, RHI::Buffer *input, RHI::Buffer *output, uint32_t groupCountX, uint32_t groupCountY = 1, uint32_t groupCountZ = 1) {
-        RHI::renderer->SetPSO(commandList, pso);
-        RHI::renderer->SetBuffer(commandList, 0, false, input);
-        RHI::renderer->SetBuffer(commandList, 0, true, output);
-        RHI::renderer->Dispatch(commandList, groupCountX, groupCountY, groupCountZ);
-    };
-
-    // 세로 IFFT 스테이지 (이미 DispatchFFTDualReal2D 에서 마지막에 세로로 끝났으므로, 세로 데이터라고 가정하고 시작)
-    RHI::Buffer *verticalOutput = workBuffer;
-    if (!DispatchFFTComplexFused(commandList, complexPso, inputBuffer, verticalOutput, FFTBlockCount, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::Undefined)) {
-        return false;
-    }
-
-    // fftSize x fftSize transpose 해서 다음 IFFT 스테이지는 가로로 하게 된다.
-    RHI::Buffer *transposeOutput = inputBuffer;
-    RHI::GPUBarrier transposeBarriers[] = {
-        RHI::Renderer::MakeBufferBarrier(verticalOutput, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::ShaderResourceCompute),
-        RHI::Renderer::MakeBufferBarrier(transposeOutput, RHI::GPUResourceState::ShaderResourceCompute, RHI::GPUResourceState::UnorderedAccess)
-    };
-    RHI::renderer->Barrier(commandList, transposeBarriers, COUNT_OF(transposeBarriers));
-    dispatchBufferPSO(transposePso, verticalOutput, transposeOutput, TransposeTileCount, TransposeTileCount, planeCount);
-
-    // 가로 IFFT 스테이지
-    return DispatchIFFTDualRealFused(commandList, dualRealPso, transposeOutput, outputBuffer, verticalOutput, FFTBlockCount, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::ShaderResourceCompute);
+    // 입력이 전치된 spectrum 이므로 세로 Complex IFFT 부터 수행한다.
+    DispatchFFT2D(commandList, complexPso, transposePso, dualRealPso, inputBuffer, outputBuffer, entry.fftSize, entry.fftSize, planeCount);
+    return true;
 }
 
 bool GpuFFT::DispatchMultiplyComplexSpectrum2D(RHI::CommandList *commandList, RHI::Buffer *lhsSpectrumBuffer, RHI::Buffer *rhsSpectrumBuffer, RHI::Buffer *outputSpectrumBuffer, uint32_t fftSize, uint32_t planeCount, float scale) {
@@ -1091,112 +911,4 @@ RHI::Buffer *GpuFFT::CreateRealFFTTwiddleBuffer(uint32_t fftSize) {
     }
 
     return buffer;
-}
-
-bool GpuFFT::DispatchFFTComplexFused(RHI::CommandList *commandList, RHI::PipelineState *pso, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, uint32_t fftBlockCount, RHI::GPUResourceState inputBufferState, RHI::GPUResourceState outputBufferState) {
-    RHI::GPUBarrier barriers[] = {
-        RHI::Renderer::MakeBufferBarrier(inputBuffer, inputBufferState, RHI::GPUResourceState::ShaderResourceCompute),
-        RHI::Renderer::MakeBufferBarrier(outputBuffer, outputBufferState, RHI::GPUResourceState::UnorderedAccess)
-    };
-    RHI::renderer->Barrier(commandList, barriers, COUNT_OF(barriers));
-
-    RHI::renderer->SetPSO(commandList, pso);
-    RHI::renderer->SetBuffer(commandList, 0, false, inputBuffer);
-    RHI::renderer->SetBuffer(commandList, 0, true, outputBuffer);
-    RHI::renderer->Dispatch(commandList, fftBlockCount, 1, 1);
-    return true;
-}
-
-bool GpuFFT::DispatchFFTRealFused(RHI::CommandList *commandList, RHI::PipelineState *pso, RHI::Buffer *twiddleBuffer, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, uint32_t fftBlockCount, RHI::Buffer **resultBuffer) {
-    RHI::GPUBarrier startBarriers[] = {
-        RHI::Renderer::MakeBufferBarrier(inputBuffer, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::ShaderResourceCompute),
-        RHI::Renderer::MakeBufferBarrier(outputBuffer, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::UnorderedAccess)
-    };
-    RHI::renderer->Barrier(commandList, startBarriers, COUNT_OF(startBarriers));
-
-    RHI::renderer->SetPSO(commandList, pso);
-    RHI::renderer->SetBuffer(commandList, 0, false, inputBuffer);
-    RHI::renderer->SetBuffer(commandList, 1, false, twiddleBuffer);
-    RHI::renderer->SetBuffer(commandList, 0, true, outputBuffer);
-    RHI::renderer->Dispatch(commandList, fftBlockCount, 1, 1);
-
-    *resultBuffer = outputBuffer;
-    return true;
-}
-
-bool GpuFFT::DispatchIFFTRealFused(RHI::CommandList *commandList, RHI::PipelineState *pso, RHI::Buffer *twiddleBuffer, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, RHI::Buffer *workBuffer, uint32_t fftBlockCount, RHI::GPUResourceState inputBufferState, RHI::GPUResourceState workBufferState) {
-    RHI::GPUBarrier startBarriers[] = {
-        RHI::Renderer::MakeBufferBarrier(inputBuffer, inputBufferState, RHI::GPUResourceState::ShaderResourceCompute),
-        RHI::Renderer::MakeBufferBarrier(outputBuffer, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::UnorderedAccess)
-    };
-    RHI::renderer->Barrier(commandList, startBarriers, COUNT_OF(startBarriers));
-
-    RHI::renderer->SetPSO(commandList, pso);
-    RHI::renderer->SetBuffer(commandList, 0, false, inputBuffer);
-    RHI::renderer->SetBuffer(commandList, 1, false, twiddleBuffer);
-    RHI::renderer->SetBuffer(commandList, 0, true, outputBuffer);
-    RHI::renderer->Dispatch(commandList, fftBlockCount, 1, 1);
-
-    if (workBufferState != RHI::GPUResourceState::Undefined) {
-        RHI::GPUBarrier endBarriers[] = {
-            RHI::Renderer::MakeBufferBarrier(inputBuffer, RHI::GPUResourceState::ShaderResourceCompute, RHI::GPUResourceState::Undefined),
-            RHI::Renderer::MakeBufferBarrier(outputBuffer, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::Undefined),
-            RHI::Renderer::MakeBufferBarrier(workBuffer, workBufferState, RHI::GPUResourceState::Undefined)
-        };
-        RHI::renderer->Barrier(commandList, endBarriers, COUNT_OF(endBarriers));
-    } else {
-        RHI::GPUBarrier endBarriers[] = {
-            RHI::Renderer::MakeBufferBarrier(inputBuffer, RHI::GPUResourceState::ShaderResourceCompute, RHI::GPUResourceState::Undefined),
-            RHI::Renderer::MakeBufferBarrier(outputBuffer, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::Undefined)
-        };
-        RHI::renderer->Barrier(commandList, endBarriers, COUNT_OF(endBarriers));
-    }
-
-    return true;
-}
-
-bool GpuFFT::DispatchFFTDualRealFused(RHI::CommandList *commandList, RHI::PipelineState *pso, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, uint32_t fftBlockCount, RHI::Buffer **resultBuffer) {
-    RHI::GPUBarrier startBarriers[] = {
-        RHI::Renderer::MakeBufferBarrier(inputBuffer, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::ShaderResourceCompute),
-        RHI::Renderer::MakeBufferBarrier(outputBuffer, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::UnorderedAccess)
-    };
-    RHI::renderer->Barrier(commandList, startBarriers, COUNT_OF(startBarriers));
-
-    RHI::renderer->SetPSO(commandList, pso);
-    RHI::renderer->SetBuffer(commandList, 0, false, inputBuffer);
-    RHI::renderer->SetBuffer(commandList, 0, true, outputBuffer);
-    RHI::renderer->Dispatch(commandList, fftBlockCount, 1, 1);
-
-    *resultBuffer = outputBuffer;
-    return true;
-}
-
-bool GpuFFT::DispatchIFFTDualRealFused(RHI::CommandList *commandList, RHI::PipelineState *pso, RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, RHI::Buffer *workBuffer, uint32_t fftBlockCount, RHI::GPUResourceState inputBufferState, RHI::GPUResourceState workBufferState) {
-    RHI::GPUBarrier startBarriers[] = {
-        RHI::Renderer::MakeBufferBarrier(inputBuffer, inputBufferState, RHI::GPUResourceState::ShaderResourceCompute),
-        RHI::Renderer::MakeBufferBarrier(outputBuffer, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::UnorderedAccess)
-    };
-    RHI::renderer->Barrier(commandList, startBarriers, COUNT_OF(startBarriers));
-
-    RHI::renderer->SetPSO(commandList, pso);
-    RHI::renderer->SetBuffer(commandList, 0, false, inputBuffer);
-    RHI::renderer->SetBuffer(commandList, 0, true, outputBuffer);
-    RHI::renderer->Dispatch(commandList, fftBlockCount, 1, 1);
-
-    if (workBufferState != RHI::GPUResourceState::Undefined) {
-        RHI::GPUBarrier endBarriers[] = {
-            RHI::Renderer::MakeBufferBarrier(inputBuffer, RHI::GPUResourceState::ShaderResourceCompute, RHI::GPUResourceState::Undefined),
-            RHI::Renderer::MakeBufferBarrier(outputBuffer, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::Undefined),
-            RHI::Renderer::MakeBufferBarrier(workBuffer, workBufferState, RHI::GPUResourceState::Undefined)
-        };
-        RHI::renderer->Barrier(commandList, endBarriers, COUNT_OF(endBarriers));
-    } else {
-        RHI::GPUBarrier endBarriers[] = {
-            RHI::Renderer::MakeBufferBarrier(inputBuffer, RHI::GPUResourceState::ShaderResourceCompute, RHI::GPUResourceState::Undefined),
-            RHI::Renderer::MakeBufferBarrier(outputBuffer, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::Undefined)
-        };
-        RHI::renderer->Barrier(commandList, endBarriers, COUNT_OF(endBarriers));
-    }
-
-    return true;
 }

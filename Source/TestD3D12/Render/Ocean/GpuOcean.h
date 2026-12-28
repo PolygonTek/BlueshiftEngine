@@ -209,7 +209,6 @@ private:
     uint64_t                        appliedSimulationSettingsRevision = 0;
 
     RHI::Buffer *                   timeSpectrumBuffer = nullptr;           // (개별 캐스케이드 계산에 임시로 사용됨) 시간에 따라 진화된 complex spectrum 을 저장하는 structured buffer
-    RHI::Buffer *                   ifftWorkBuffer = nullptr;               // (개별 캐스케이드 계산에 임시로 사용됨) IFFT 를 위한 work buffer
     RHI::Buffer *                   spatialFieldsBuffer = nullptr;          // (개별 캐스케이드 계산에 임시로 사용됨) IFFT 결과를 저장하는 structured buffer
 
     RHI::Texture *                  initialSpectrumTextureArray = nullptr;  // slice per cascade, RG: h0(k), BA: conj(h0(-k))

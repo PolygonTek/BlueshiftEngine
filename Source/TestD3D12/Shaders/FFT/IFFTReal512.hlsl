@@ -10,8 +10,8 @@ StructuredBuffer<float2> inputBuffer : register(t0);
 // W_512^k = exp(i * 2PI * k / 512) 를 저장한 twiddle factor 테이블
 StructuredBuffer<float2> twiddleBuffer : register(t1);
 
-// 512 개의 real 데이터가 연속으로 배치된 출력 버퍼
-RWStructuredBuffer<float> outputBuffer : register(u0);
+// 512 개의 실수 출력 데이터가 연속으로 배치된 출력 버퍼 (float2 단위로 접근)
+RWStructuredBuffer<float2> outputBuffer : register(u0);
 
 groupshared float2 fftStageBuffer0[256];
 groupshared float2 fftStageBuffer1[256];
@@ -133,25 +133,12 @@ void RunRadix4Stage3_Buffer1ToOutput(uint butterflyIndex, uint outputBase) {
     stageOutput2 *= 1.0f / 256.0f;
     stageOutput3 *= 1.0f / 256.0f;
 
-    uint outputIndex0 = butterflyIndex;
-    uint outputIndex1 = outputIndex0 + 64u;
-    uint outputIndex2 = outputIndex1 + 64u;
-    uint outputIndex3 = outputIndex2 + 64u;
-
-    uint realIndex0 = outputBase + (outputIndex0 << 1u);
-    uint realIndex1 = outputBase + (outputIndex1 << 1u);
-    uint realIndex2 = outputBase + (outputIndex2 << 1u);
-    uint realIndex3 = outputBase + (outputIndex3 << 1u);
-
-    // z[n] 을 x[2n], x[2n + 1] 로 unpack 한다.
-    outputBuffer[realIndex0] = stageOutput0.x;      // Re(z[outputIndex0])
-    outputBuffer[realIndex0 + 1u] = stageOutput0.y; // Im(z[outputIndex0])
-    outputBuffer[realIndex1] = stageOutput1.x;      // Re(z[outputIndex1])
-    outputBuffer[realIndex1 + 1u] = stageOutput1.y; // Im(z[outputIndex1])
-    outputBuffer[realIndex2] = stageOutput2.x;      // Re(z[outputIndex2])
-    outputBuffer[realIndex2 + 1u] = stageOutput2.y; // Im(z[outputIndex2])
-    outputBuffer[realIndex3] = stageOutput3.x;      // Re(z[outputIndex3])
-    outputBuffer[realIndex3 + 1u] = stageOutput3.y; // Im(z[outputIndex3])
+    // z[n] 의 실수부와 허수부를 (x[2n], x[2n + 1]) 로 함께 저장한다.
+    uint outputIndex = outputBase + butterflyIndex;
+    outputBuffer[outputIndex] = stageOutput0;
+    outputBuffer[outputIndex + 64u] = stageOutput1;
+    outputBuffer[outputIndex + 128u] = stageOutput2;
+    outputBuffer[outputIndex + 192u] = stageOutput3;
 }
 
 // Inverse Real FFT512. All stages run in one dispatch.
@@ -160,7 +147,6 @@ void RunRadix4Stage3_Buffer1ToOutput(uint butterflyIndex, uint outputBase) {
 void CSMain(uint3 groupThreadId : SV_GroupThreadID, uint3 groupId : SV_GroupID) {
     uint butterflyIndex = groupThreadId.x;
     uint bufferBase = groupId.x << 8;
-    uint outputBase = groupId.x * 512u;
 
     RunRealIFFT512Stage0_Buffer1(butterflyIndex, bufferBase);
     GroupMemoryBarrierWithGroupSync();
@@ -171,5 +157,5 @@ void CSMain(uint3 groupThreadId : SV_GroupThreadID, uint3 groupId : SV_GroupID) 
     RunRadix4Stage2_Buffer0To1(butterflyIndex);
     GroupMemoryBarrierWithGroupSync();
 
-    RunRadix4Stage3_Buffer1ToOutput(butterflyIndex, outputBase);
+    RunRadix4Stage3_Buffer1ToOutput(butterflyIndex, bufferBase);
 }

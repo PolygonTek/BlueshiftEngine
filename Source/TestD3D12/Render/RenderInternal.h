@@ -319,12 +319,10 @@ struct FrameBloom {
     uint32_t                        bloomMipCount = 0;
 
     uint32_t                        fftBloomSize = 0;
-    RHI::Buffer *                   fftBloomScreenSpatialBuffer = nullptr;
-    RHI::Buffer *                   fftBloomScreenSpectrumBuffer = nullptr;
+    RHI::Buffer *                   fftBloomScratchBufferA = nullptr;
+    RHI::Buffer *                   fftBloomScratchBufferB = nullptr;
     RHI::Texture *                  fftBloomKernelSourceTexture = nullptr;
-    RHI::Buffer *                   fftBloomKernelSpatialBuffer = nullptr;
     RHI::Buffer *                   fftBloomKernelSpectrumBuffer = nullptr;
-    RHI::Buffer *                   fftBloomWorkBuffer = nullptr;
     RHI::Texture *                  fftBloomConvolutionOutputTexture = nullptr;
     uint32_t                        fftBloomConvolutionOutputWidth = 0;
     uint32_t                        fftBloomConvolutionOutputHeight = 0;
