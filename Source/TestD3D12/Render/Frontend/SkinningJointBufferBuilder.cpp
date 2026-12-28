@@ -23,8 +23,17 @@
 #include "Render/RenderInternal.h"
 #include "Shaders/ShaderInterop.h"
 
-SkinningJointBufferBuilder::SkinningJointBufferBuilder() :
-    taskGroupId(BE1::Engine::taskManager->CreateGroupId()) {
+SkinningJointBufferBuilder::SkinningJointBufferBuilder() {
+#ifdef USE_RENDER_TASK
+    taskGroupId = BE1::Engine::taskManager->CreateGroup();
+#endif
+}
+
+SkinningJointBufferBuilder::~SkinningJointBufferBuilder() {
+#ifdef USE_RENDER_TASK
+    const bool destroyed = BE1::Engine::taskManager->DestroyGroup(taskGroupId);
+    BE_ASSERT(destroyed);
+#endif
 }
 
 void SkinningJointBufferBuilder::UpdateJointCaches(RenderFrame *frame, SkinningPose *const *poses, uint32_t numPoses, uint32_t numSkinningJoints) {

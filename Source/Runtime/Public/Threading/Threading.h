@@ -15,6 +15,7 @@
 #pragma once
 
 #include "Platform/PlatformThread.h"
+#include "Platform/PlatformTime.h"
 
 BE_NAMESPACE_BEGIN
 
@@ -187,6 +188,9 @@ public:
     void                    Broadcast() { PlatformCondition::Broadcast(platformCondition); }
 
 private:
+    template <typename Lock, typename Predicate>
+    bool                    TimedWaitInternal(Lock &lock, int milliseconds, Predicate &waitFinishCondition);
+
     PlatformCondition *     platformCondition;
 };
 
@@ -197,7 +201,7 @@ BE_INLINE void Condition::Wait(ScopedLock &lock, Predicate &&waitFinishCondition
 
 template <typename Predicate>
 BE_INLINE bool Condition::TimedWait(ScopedLock &lock, int milliseconds, Predicate &&waitFinishCondition) {
-    return PlatformCondition::TimedWait(platformCondition, lock.mutex, milliseconds, waitFinishCondition);
+    return TimedWaitInternal(lock, milliseconds, waitFinishCondition);
 }
 
 template <typename Predicate>
@@ -207,7 +211,7 @@ BE_INLINE void Condition::Wait(ScopedReadLock &lock, Predicate &&waitFinishCondi
 
 template <typename Predicate>
 BE_INLINE bool Condition::TimedWait(ScopedReadLock &lock, int milliseconds, Predicate &&waitFinishCondition) {
-    return PlatformCondition::TimedWait(platformCondition, lock.readLock, false, milliseconds, waitFinishCondition);
+    return TimedWaitInternal(lock, milliseconds, waitFinishCondition);
 }
 
 template <typename Predicate>
@@ -217,7 +221,42 @@ BE_INLINE void Condition::Wait(ScopedWriteLock &lock, Predicate &&waitFinishCond
 
 template <typename Predicate>
 BE_INLINE bool Condition::TimedWait(ScopedWriteLock &lock, int milliseconds, Predicate &&waitFinishCondition) {
-    return PlatformCondition::TimedWait(platformCondition, lock.writeLock, true, milliseconds, waitFinishCondition);
+    return TimedWaitInternal(lock, milliseconds, waitFinishCondition);
+}
+
+template <typename Lock, typename Predicate>
+BE_INLINE bool Condition::TimedWaitInternal(Lock &lock, int milliseconds, Predicate &waitFinishCondition) {
+    if (milliseconds < 0) {
+        Wait(lock, waitFinishCondition);
+        return true;
+    }
+
+    if (waitFinishCondition()) {
+        return true;
+    }
+
+    if (milliseconds == 0) {
+        return false;
+    }
+
+    const uint64_t startUsec = PlatformTime::Microseconds();
+    int remainingMs = milliseconds;
+    while (TimedWait(lock, remainingMs)) {
+        if (waitFinishCondition()) {
+            return true;
+        }
+
+        // A wakeup without completion must not restart the timeout.
+        // Round elapsed time down so a remaining fraction of a millisecond still waits.
+        const uint64_t elapsedMs = (PlatformTime::Microseconds() - startUsec) / 1000;
+        if (elapsedMs >= static_cast<uint64_t>(milliseconds)) {
+            return false;
+        }
+        remainingMs = milliseconds - static_cast<int>(elapsedMs);
+    }
+
+    // The predicate may have changed while reacquiring the lock after a timeout.
+    return waitFinishCondition();
 }
 
 BE_NAMESPACE_END

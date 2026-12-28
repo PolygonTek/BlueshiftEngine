@@ -34,7 +34,7 @@ void TaskManager::Start(int numThreads) {
     ScopedLock lock(taskMutex);
 
     // Return if the threads already started.
-    if (!threads.IsEmpty()) {
+    if (!workerThreads.IsEmpty()) {
         return;
     }
 
@@ -45,14 +45,13 @@ void TaskManager::Start(int numThreads) {
     }
 
     taskRingBuffer.Reset();
-    activeTaskCount = 0;
-    groupActiveTaskCount.Clear();
+    assert(allTasks.activeTaskCount == 0);
     stopping = false;
 
-    threads.Reserve(numThreads);
+    workerThreads.Reserve(numThreads);
 
     for (int i = 0; i < numThreads; i++) {
-        threads.Append(PlatformThread::Start(TaskManager::ThreadProc, (void *)this, 0, ThreadPriority::Normal));
+        workerThreads.Append(PlatformThread::Start(TaskManager::ThreadProc, (void *)this, 0, ThreadPriority::Normal));
     }
 }
 
@@ -62,7 +61,7 @@ void TaskManager::Stop() {
         ScopedLock lock(taskMutex);
 
         // Return if the threads already stopped.
-        if (threads.IsEmpty()) {
+        if (workerThreads.IsEmpty()) {
             return;
         }
 
@@ -71,38 +70,117 @@ void TaskManager::Stop() {
     }
 
     // Wait until finishing all the task threads.
-    PlatformThread::JoinAll(threads.Count(), threads.Ptr());
+    PlatformThread::JoinAll(workerThreads.Count(), workerThreads.Ptr());
 
     {
         ScopedLock lock(taskMutex);
 
         assert(IsTaskEmpty());
-        assert(activeTaskCount == 0);
+        assert(allTasks.activeTaskCount == 0);
 
-        threads.Clear();
-
+        // The last tasks notified their waiters. Keep the groups alive across restarts
+        // since a notified waiter may still be reacquiring taskMutex.
+        workerThreads.Clear();
         taskRingBuffer.Reset();
-        activeTaskCount = 0;
-        groupActiveTaskCount.Clear();
         stopping = false;
-
-        // Wake any waiters after resetting the task lifecycle state.
-        finishCondition.Broadcast();
-        groupFinishCondition.Broadcast();
     }
 }
 
-int32_t TaskManager::CreateGroupId() {
+int32_t TaskManager::CreateGroup() {
     ScopedLock lock(taskMutex);
-    return nextGroupId++;
+
+    if (firstFreeGroupId == -1) {
+        return groups.Append(std::unique_ptr<TaskGroup>(BE_NEW TaskGroup));
+    }
+
+    const int32_t groupId = firstFreeGroupId;
+    TaskGroup &group = *groups[groupId];
+    assert(!group.allocated && group.activeTaskCount == 0 && group.waiterCount == 0);
+
+    firstFreeGroupId = group.nextFreeId;
+    group.nextFreeId = -1;
+    group.allocated = true;
+    return groupId;
+}
+
+bool TaskManager::DestroyGroup(int32_t groupId) {
+    ScopedLock lock(taskMutex);
+
+    if (!IsGroupAllocated(groupId)) {
+        return false;
+    }
+
+    // A notified waiter still owns its reference until it has reacquired taskMutex.
+    TaskGroup &group = *groups[groupId];
+    if (group.activeTaskCount != 0 || group.waiterCount != 0) {
+        return false;
+    }
+
+    group.allocated = false;
+    group.nextFreeId = firstFreeGroupId;
+    firstFreeGroupId = groupId;
+    return true;
+}
+
+void TaskManager::TaskGroup::FinishTask() {
+    assert(activeTaskCount > 0);
+
+    if (--activeTaskCount == 0) {
+        // All waiters on this condition are waiting for the same completion.
+        if (waiterCount == 1) {
+            finishCondition.Signal();
+        } else if (waiterCount > 1) {
+            finishCondition.Broadcast();
+        }
+    }
+}
+
+bool TaskManager::CanSubmit(int32_t groupId) const {
+    if (stopping || workerThreads.IsEmpty()) {
+        BE_ERRLOG("TaskManager: Task manager is not running, submission rejected\n");
+        return false;
+    }
+
+    if (groupId != -1 && !IsGroupAllocated(groupId)) {
+        BE_ERRLOG("TaskManager: Invalid group ID %d, submission rejected\n", groupId);
+        return false;
+    }
+    return true;
+}
+
+void TaskManager::WakeWorkers(int count) {
+    // 실행할 태스크 수가 워커 수보다 적으면 그 수만큼만 신호를 보낸다.
+    if (count < workerThreads.Count()) {
+        for (int i = 0; i < count; ++i) {
+            taskCondition.Signal();
+        }
+    } else {
+        taskCondition.Broadcast();
+    }
+}
+
+void TaskManager::RecordSubmission(int32_t groupId, int count, bool withWake) {
+    // Publish the accepted count before workers can take any task in this batch.
+    allTasks.activeTaskCount += count;
+    if (groupId >= 0) {
+        groups[groupId]->activeTaskCount += count;
+    }
+
+    if (withWake) {
+        WakeWorkers(count);
+    }
 }
 
 bool TaskManager::AddTask(TaskFunc taskFunction, void *data, int32_t groupId, bool withWake) {
+    assert(taskFunction);
+    if (!taskFunction) {
+        return false;
+    }
+
     // Lock to add the task.
     ScopedLock lock(taskMutex);
 
-    if (stopping || threads.IsEmpty()) {
-        BE_ERRLOG("TaskManager::AddTask: Task manager is not running, task rejected\n");
+    if (!CanSubmit(groupId)) {
         return false;
     }
 
@@ -111,17 +189,7 @@ bool TaskManager::AddTask(TaskFunc taskFunction, void *data, int32_t groupId, bo
         return false;
     }
 
-    ++activeTaskCount;
-
-    // If valid groupId, increment groupActiveCount
-    if (groupId >= 0) {
-        groupActiveTaskCount[groupId]++;
-    }
-
-    if (withWake) {
-        taskCondition.Signal();
-    }
-
+    RecordSubmission(groupId, 1, withWake);
     return true;
 }
 
@@ -130,12 +198,15 @@ int TaskManager::AddTasks(TaskFunc taskFunction, void *data, int numTasks, size_
     if (numTasks <= 0) {
         return 0;
     }
+
     assert(taskFunction);
+    if (!taskFunction) {
+        return 0;
+    }
 
     ScopedLock lock(taskMutex);
 
-    if (stopping || threads.IsEmpty()) {
-        BE_ERRLOG("TaskManager::AddTasks: Task manager is not running, tasks rejected\n");
+    if (!CanSubmit(groupId)) {
         return 0;
     }
 
@@ -148,30 +219,22 @@ int TaskManager::AddTasks(TaskFunc taskFunction, void *data, int numTasks, size_
     }
 
     if (submittedCount > 0) {
-        // Publish the accepted count before workers can take any task in this batch.
-        activeTaskCount += submittedCount;
-        if (groupId >= 0) {
-            groupActiveTaskCount[groupId] += submittedCount;
-        }
-
-        if (withWake) {
-            if (submittedCount == 1) {
-                taskCondition.Signal();
-            } else {
-                taskCondition.Broadcast();
-            }
-        }
+        RecordSubmission(groupId, submittedCount, withWake);
     }
 
     return submittedCount;
 }
 
 bool TaskManager::AddTask(TaskWorker *taskWorker, int32_t groupId, bool withWake) {
+    assert(taskWorker);
+    if (!taskWorker) {
+        return false;
+    }
+
     // Lock to add the task.
     ScopedLock lock(taskMutex);
 
-    if (stopping || threads.IsEmpty()) {
-        BE_ERRLOG("TaskManager::AddTask: Task manager is not running, task rejected\n");
+    if (!CanSubmit(groupId)) {
         return false;
     }
 
@@ -180,90 +243,55 @@ bool TaskManager::AddTask(TaskWorker *taskWorker, int32_t groupId, bool withWake
         return false;
     }
 
-    ++activeTaskCount;
-
-    // If valid groupId, increment groupActiveCount
-    if (groupId >= 0) {
-        groupActiveTaskCount[groupId]++;
-    }
-
-    if (withWake) {
-        taskCondition.Signal();
-    }
-
+    RecordSubmission(groupId, 1, withWake);
     return true;
 }
 
 void TaskManager::WaitFinish(int32_t groupId, bool withWake) {
-    ScopedLock lock(taskMutex);
-
-    // Check If group not exist or count <= 0
-    int32_t *groupTaskCountPtr;
-    if (!groupActiveTaskCount.Get(groupId, &groupTaskCountPtr) || *groupTaskCountPtr <= 0) {
-        return; // No tasks to wait for, return immediately
-    }
-
-    if (withWake) {
-        taskCondition.Broadcast();
-    }
-
-    groupFinishCondition.Wait(lock, [this, groupId] {
-        int32_t *groupTaskCountPtr;
-        return !groupActiveTaskCount.Get(groupId, &groupTaskCountPtr) || *groupTaskCountPtr <= 0;
-    });
+    TimedWaitFinish(-1, groupId, withWake);
 }
 
 void TaskManager::WaitFinishAll(bool withWake) {
-    ScopedLock lock(taskMutex);
-
-    // Check if all tasks are already finished
-    if (IsTaskEmpty() && activeTaskCount <= 0) {
-        return; // No tasks to wait for, return immediately
-    }
-
-    if (withWake) {
-        taskCondition.Broadcast();
-    }
-
-    finishCondition.Wait(lock, [this] {
-        return IsTaskEmpty() && activeTaskCount <= 0;
-    });
+    TimedWaitFinishAll(-1, withWake);
 }
 
 bool TaskManager::TimedWaitFinish(int ms, int32_t groupId, bool withWake) {
     ScopedLock lock(taskMutex);
 
-    // Check If group not exist or count <= 0
-    int32_t *groupTaskCountPtr;
-    if (!groupActiveTaskCount.Get(groupId, &groupTaskCountPtr) || *groupTaskCountPtr <= 0) {
-        return true; // No tasks to wait for, return immediately
+    if (!IsGroupAllocated(groupId)) {
+        return true;
     }
-
-    if (withWake) {
-        taskCondition.Broadcast();
-    }
-
-    return groupFinishCondition.TimedWait(lock, ms, [this, groupId] {
-        int32_t *groupTaskCountPtr;
-        return !groupActiveTaskCount.Get(groupId, &groupTaskCountPtr) || *groupTaskCountPtr <= 0;
-    });
+    return WaitForTasks(lock, *groups[groupId], ms, withWake);
 }
 
 bool TaskManager::TimedWaitFinishAll(int ms, bool withWake) {
     ScopedLock lock(taskMutex);
 
-    // Check if all tasks are already finished
-    if (IsTaskEmpty() && activeTaskCount <= 0) {
-        return true; // No tasks to wait for, return immediately
+    return WaitForTasks(lock, allTasks, ms, withWake);
+}
+
+bool TaskManager::WaitForTasks(ScopedLock &lock, TaskGroup &group, int ms, bool withWake) {
+    if (group.activeTaskCount == 0) {
+        return true;
     }
 
-    if (withWake) {
-        taskCondition.Broadcast();
+    if (withWake && !IsTaskEmpty()) {
+        WakeWorkers(taskRingBuffer.Count());
     }
 
-    return finishCondition.TimedWait(lock, ms, [this] {
-        return IsTaskEmpty() && activeTaskCount <= 0;
+    if (ms == 0) {
+        return false;
+    }
+
+    ++group.waiterCount;
+
+    const bool finished = group.finishCondition.TimedWait(lock, ms, [&group] {
+        return group.activeTaskCount == 0;
     });
+
+    --group.waiterCount;
+
+    return finished;
 }
 
 Task TaskManager::GetTaskInternal() {
@@ -305,26 +333,10 @@ void TaskManager::Run() {
         {
             ScopedLock lock(taskMutex);
 
-            // Decrease active task count after finishing a task function.
-            --activeTaskCount;
-
-            // Decrease active task count in the given group.
             if (task.groupId >= 0) {
-                int32_t *groupTaskCountPtr;
-                if (groupActiveTaskCount.Get(task.groupId, &groupTaskCountPtr)) {
-                    --(*groupTaskCountPtr);
-
-                    if (*groupTaskCountPtr <= 0) {
-                        // Wake the group finish condition variable when there are no active tasks left in this group.
-                        groupFinishCondition.Broadcast();
-                    }
-                }
+                groups[task.groupId]->FinishTask();
             }
-
-            // Wake the finish condition variable when there are no active tasks remaining.
-            if (activeTaskCount == 0 && IsTaskEmpty()) {
-                finishCondition.Signal();
-            }
+            allTasks.FinishTask();
         }
     }
 }

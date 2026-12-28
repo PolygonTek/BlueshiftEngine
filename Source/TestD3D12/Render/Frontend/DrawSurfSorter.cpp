@@ -20,6 +20,19 @@
 
 static constexpr uint32_t MinRadixSortDrawSurfs = 128;
 
+DrawSurfSorter::DrawSurfSorter() {
+#ifdef USE_RENDER_TASK
+    sortGroupId = BE1::Engine::taskManager->CreateGroup();
+#endif
+}
+
+DrawSurfSorter::~DrawSurfSorter() {
+#ifdef USE_RENDER_TASK
+    const bool destroyed = BE1::Engine::taskManager->DestroyGroup(sortGroupId);
+    BE_ASSERT(destroyed);
+#endif
+}
+
 template <uint32_t BitsPerPass, typename Counter>
 static void RadixSortDrawSurfs(const DrawSurf2 **drawSurfs, uint32_t numDrawSurfs, const DrawSurf2 **tempDrawSurfs) {
     constexpr uint32_t NumBuckets = 1u << BitsPerPass;
@@ -148,8 +161,6 @@ void DrawSurfSorter::SortPassesWithTask(RenderFrame *frame, SortPassEntry *sortP
             return a.numDrawSurfs > b.numDrawSurfs;
         });
     }
-
-    static const int32_t sortGroupId = BE1::Engine::taskManager->CreateGroupId();
 
     for (uint32_t i = 1; i < numTasks; ++i) {
         if (!BE1::Engine::taskManager->AddTask(SortDrawSurfsTask, &tasks[i], sortGroupId)) {

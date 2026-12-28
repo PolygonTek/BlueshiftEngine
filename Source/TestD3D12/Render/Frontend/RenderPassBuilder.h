@@ -14,6 +14,7 @@
 
 #pragma once
 
+#include "DrawSurfSorter.h"
 #include "RenderPassPSOResolver.h"
 #include "Render/ShaderPipeline/VertexInputLayoutFactory.h"
 
@@ -51,6 +52,7 @@ private:
     void                            AllocDrawSurfs(RenderFrame *frame, FrameCamera *frameCamera, uint32_t maxDrawSurfs);
     RenderPass *                    AllocRenderPass(FrameCamera *frameCamera, RenderPassType type, ShaderFeatureSet passFeatureSet, VertexInputLayoutId passBaseInputLayoutId, uint32_t maxDrawSurfs);
 
+    DrawSurfSorter                  drawSurfSorter;
     RenderPassPSOResolver           shadowPSOResolver;
     RenderPassPSOResolver           prepassPSOResolver;
     RenderPassPSOResolver           transparentSSRPrepassPSOResolver;

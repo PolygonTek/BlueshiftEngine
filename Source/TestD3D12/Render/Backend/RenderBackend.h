@@ -218,7 +218,7 @@ private:
     AerialPerspectiveSamplingParams aerialPerspective = {};
     uint32_t                        apRayMarchingParamsTableOffset = AerialPerspectiveInvalidOffset;
 
-    uint32_t                        drawGroupId = -1;
+    int32_t                         drawGroupId = -1;
     BE1::Array<DrawSurfsTaskDesc>   drawSurfsTaskDescs;
     BE1::Array<SurfaceInstanceBatch> hiZCullDrawBatches;
     BE1::Array<SurfaceInstanceBatch> localShadowDrawBatches;

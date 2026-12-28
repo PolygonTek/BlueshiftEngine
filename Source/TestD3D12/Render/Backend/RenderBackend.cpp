@@ -50,7 +50,7 @@ float RenderBackend::GetFrameTime() const {
 
 void RenderBackend::Init() {
 #ifdef USE_RENDER_TASK
-    drawGroupId = BE1::Engine::taskManager->CreateGroupId();
+    drawGroupId = BE1::Engine::taskManager->CreateGroup();
 #endif
 
     InitDebugDraw();
@@ -60,6 +60,14 @@ void RenderBackend::Init() {
 
 void RenderBackend::Shutdown() {
     gpuTiming.Shutdown();
+
+#ifdef USE_RENDER_TASK
+    if (drawGroupId >= 0) {
+        const bool destroyed = BE1::Engine::taskManager->DestroyGroup(drawGroupId);
+        BE_ASSERT(destroyed);
+        drawGroupId = -1;
+    }
+#endif
 }
 
 void RenderBackend::Execute(RenderFrame *frame) {

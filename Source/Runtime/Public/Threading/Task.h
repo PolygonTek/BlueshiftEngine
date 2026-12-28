@@ -16,9 +16,9 @@
 
 #include "Containers/Array.h"
 #include "Containers/RingBuffer.h"
-#include "Containers/HashTable.h"
 #include "Threading/Threading.h"
 #include "Platform/PlatformThread.h"
+#include <memory>
 
 BE_NAMESPACE_BEGIN
 
@@ -44,17 +44,21 @@ public:
     TaskManager &operator=(const TaskManager &) = delete;
     ~TaskManager();
 
-                                /// Returns number of threads.
-    uint32_t                    NumThreads() const { return threads.Count(); }
+                                /// Returns number of worker threads.
+    uint32_t                    NumThreads() const { return workerThreads.Count(); }
 
-                                /// Starts task threads.
+                                /// Starts task worker threads.
     void                        Start(int numThreads = 0);
 
-                                /// Finishes all queued tasks and stops the task threads.
+                                /// Finishes all queued tasks and stops the task worker threads.
     void                        Stop();
 
-                                /// Creates a new group ID.
-    int32_t                     CreateGroupId();
+                                /// Returns a reusable group ID. Use -1 to submit ungrouped tasks.
+    [[nodiscard]] int32_t       CreateGroup();
+
+                                /// Releases an idle group. Fails for invalid IDs or groups with unfinished tasks or waiters.
+                                /// After success, discard the ID immediately. A later CreateGroup may return it again.
+    bool                        DestroyGroup(int32_t groupId);
 
                                 /// Adds a task with the given task worker object.
                                 /// Ownership transfers to the task manager only on successful submission.
@@ -75,23 +79,41 @@ public:
     template <typename Lambda>
     [[nodiscard]] bool          AddTask(Lambda &&lambda, int32_t groupId = -1, bool withWake = true);
 
-                                /// Waits until finishing all tasks in the given group.
+                                /// Waits for this group's tasks only. withWake also wakes workers for the shared queue.
     void                        WaitFinish(int32_t groupId, bool withWake = false);
     
                                 /// Waits until finishing all tasks.
     void                        WaitFinishAll(bool withWake = false);
 
                                 /// Waits given time (milliseconds) for finishing all tasks in the given group.
+                                /// Zero polls for completion. A negative timeout waits indefinitely.
                                 /// Returns true if it finished in given time.
                                 /// Returns false if a timeout occurs.
     bool                        TimedWaitFinish(int msec, int32_t groupId, bool withWake = false);
 
                                 /// Waits given time (milliseconds) for finishing all tasks.
+                                /// Zero polls for completion. A negative timeout waits indefinitely.
                                 /// Returns true if it finished in given time.
                                 /// Returns false if a timeout occurs.
     bool                        TimedWaitFinishAll(int msec, bool withWake = false);
 
 private:
+    struct TaskGroup {
+        int32_t                 activeTaskCount = 0;            ///< Queued and running tasks.
+        int32_t                 waiterCount = 0;
+        int32_t                 nextFreeId = -1;                ///< Links released groups without allocating a separate free list.
+        bool                    allocated = true;
+        Condition               finishCondition;
+
+        void                    FinishTask();
+    };
+
+    bool                        IsGroupAllocated(int32_t groupId) const { return groups.IsValidIndex(groupId) && groups[groupId]->allocated; }
+    bool                        CanSubmit(int32_t groupId) const;
+    void                        RecordSubmission(int32_t groupId, int count, bool withWake);
+    void                        WakeWorkers(int count);
+    bool                        WaitForTasks(ScopedLock &lock, TaskGroup &group, int ms, bool withWake);
+
     bool                        IsTaskEmpty() const { return taskRingBuffer.IsEmpty(); }
     Task                        GetTaskInternal();
     void                        Run();
@@ -100,45 +122,47 @@ private:
 
     RingBuffer<Task>            taskRingBuffer;                 ///< Fixed-capacity task queue; submissions never grow it.
 
-    int32_t                     activeTaskCount = 0;            ///< Number of tasks in active state.
-    HashTable<int32_t, int32_t> groupActiveTaskCount;           ///< Tracks how many tasks are active in each group.
-    int32_t                     nextGroupId = 0;
+    TaskGroup                   allTasks;
+    Array<std::unique_ptr<TaskGroup>> groups;                   ///< Group IDs and object addresses survive array growth.
+    int32_t                     firstFreeGroupId = -1;
     bool                        stopping = false;
 
-    Array<PlatformThread *>     threads;
+    Array<PlatformThread *>     workerThreads;
 
     Mutex                       taskMutex;                      ///< Mutex for accessing task list and execution.
     Condition                   taskCondition;                  ///< Condition variable for task execution.
-    Condition                   finishCondition;                ///< Condition variable for finishing task list.
-    Condition                   groupFinishCondition;           ///< Condition variable for group finishing task list.
 };
 
 template <typename Lambda>
 bool BE1::TaskManager::AddTask(Lambda &&lambda, int32_t groupId, bool withWake) {
     if constexpr (std::is_convertible_v<Lambda, TaskFunc>) {
         return AddTask(static_cast<TaskFunc>(lambda), nullptr, groupId, withWake);
-    }
-    struct LambdaWrapper {
-        static void Call(void *data) {
-            Lambda* lambda = reinterpret_cast<Lambda *>(data);
-            (*lambda)();
-            // Delete lambda after the task is executed.
-            delete lambda;
+    } else if constexpr (std::is_convertible_v<Lambda, TaskWorker *>) {
+        return AddTask(static_cast<TaskWorker *>(lambda), groupId, withWake);
+    } else {
+        using Func = std::decay_t<Lambda>;
+        // A function pointer with no arguments also takes this path.
+        if constexpr (std::is_pointer_v<Func>) {
+            assert(lambda);
+            if (!lambda) {
+                return false;
+            }
         }
-    };
 
-    // Allocate memory for lambda and store it in a unique_ptr for automatic cleanup.
-    std::unique_ptr<Lambda> lambdaPtr(BE_NEW Lambda(std::forward<Lambda>(lambda)));
-    void *data = lambdaPtr.get();
+        TaskFunc call = [](void *data) {
+            // Delete the lambda after the task is executed.
+            std::unique_ptr<Func> func(static_cast<Func *>(data));
+            (*func)();
+        };
 
-    bool submitted = AddTask(&LambdaWrapper::Call, data, groupId, withWake);
-
-    if (submitted) {
-        // Transfer ownership only after the task manager accepts the task.
-        lambdaPtr.release();
+        // Keep ownership until the task manager accepts the task.
+        std::unique_ptr<Func> func(BE_NEW Func(std::forward<Lambda>(lambda)));
+        if (!AddTask(call, func.get(), groupId, withWake)) {
+            return false;
+        }
+        func.release();
+        return true;
     }
-
-    return submitted;
 }
 
 BE_NAMESPACE_END

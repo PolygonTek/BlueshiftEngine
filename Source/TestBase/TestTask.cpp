@@ -34,7 +34,7 @@ void TaskFunc3(void *data) {
 }
 
 void Test::TestTask() {
-    int32_t groupId = BE1::Engine::taskManager->CreateGroupId();
+    int32_t groupId = BE1::Engine::taskManager->CreateGroup();
 
     BE_ASSERT(BE1::Engine::taskManager->AddTask(TaskFunc1, nullptr, groupId));
     BE_ASSERT(BE1::Engine::taskManager->AddTask(TaskFunc2, nullptr, groupId));
@@ -66,9 +66,18 @@ void Test::TestTask() {
 
     BE1::Engine::taskManager->Start(numThreads);
 
-    const int32_t newGroupId = BE1::Engine::taskManager->CreateGroupId();
+    const int32_t newGroupId = BE1::Engine::taskManager->CreateGroup();
     BE_ASSERT(newGroupId != groupId);
 
     BE_ASSERT(BE1::Engine::taskManager->AddTask(TaskFunc1, nullptr, groupId));
     BE1::Engine::taskManager->WaitFinish(groupId);
+
+    BE_ASSERT(BE1::Engine::taskManager->DestroyGroup(groupId));
+    BE_ASSERT(!BE1::Engine::taskManager->DestroyGroup(groupId));
+
+    // Releasing one group must keep the other group's ID valid.
+    const int32_t reusedGroupId = BE1::Engine::taskManager->CreateGroup();
+    BE_ASSERT(reusedGroupId == groupId);
+    BE_ASSERT(BE1::Engine::taskManager->DestroyGroup(reusedGroupId));
+    BE_ASSERT(BE1::Engine::taskManager->DestroyGroup(newGroupId));
 }

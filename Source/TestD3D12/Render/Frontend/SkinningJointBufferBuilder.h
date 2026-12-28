@@ -38,6 +38,7 @@ struct FrameCamera;
 class SkinningJointBufferBuilder {
 public:
     SkinningJointBufferBuilder();
+    ~SkinningJointBufferBuilder();
     SkinningJointBufferBuilder(const SkinningJointBufferBuilder &) = delete;
     SkinningJointBufferBuilder &operator=(const SkinningJointBufferBuilder &) = delete;
 
@@ -70,7 +71,7 @@ private:
                                     // 갱신된 캐시를 업로드하고 현재 카메라의 메시별 offset 과 joint buffer 를 설정한다.
     void                            UploadJointBuffer(RenderFrame *frame, FrameCamera *frameCamera, const RenderFrame::ChunkRange<FrameSkinnedMesh> &frameSkinnedMeshes);
 
-    int32_t                         taskGroupId;
+    int32_t                         taskGroupId = -1;
     BE1::Array<UpdateTaskDesc>      updateTaskDescs;
 
                                     // 현재 Build 의 고유 포즈와 메시별 포즈 인덱스. 저장 공간은 카메라/프레임 사이에 재사용한다.

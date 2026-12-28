@@ -202,7 +202,7 @@ void RenderPassBuilder::BuildShadowCascadePasses(RenderFrame *frame, const Frame
         } while (mask);
     }
 
-    DrawSurfSorter::SortPasses(frame, cascadePasses, cascadedShadow->cascadeCount);
+    drawSurfSorter.SortPasses(frame, cascadePasses, cascadedShadow->cascadeCount);
 }
 
 void RenderPassBuilder::BuildLocalShadowPass(RenderFrame *frame, FrameShadowAtlas *shadowAtlas, uint32_t shadowViewIndex, bool allowAsyncPSOBuild) {
@@ -292,7 +292,7 @@ void RenderPassBuilder::BuildScenePasses(RenderFrame *frame, FrameCamera *frameC
         passes.transparentSSRPrepass,
         passes.blendPass
     };
-    DrawSurfSorter::SortPasses(frame, sortPasses, COUNT_OF(sortPasses));
+    drawSurfSorter.SortPasses(frame, sortPasses, COUNT_OF(sortPasses));
 }
 
 RenderPassBuilder::ScenePassDrawSurfCounts RenderPassBuilder::CountSceneDrawSurfs(const FrameCamera *frameCamera) {

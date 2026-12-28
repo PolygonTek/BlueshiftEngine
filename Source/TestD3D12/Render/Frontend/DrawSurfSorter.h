@@ -22,12 +22,15 @@ struct DrawSurf2;
 
 class DrawSurfSorter {
 public:
-    DrawSurfSorter() = delete;
+    DrawSurfSorter();
+    ~DrawSurfSorter();
+    DrawSurfSorter(const DrawSurfSorter &) = delete;
+    DrawSurfSorter &operator=(const DrawSurfSorter &) = delete;
 
     static void                     SortSinglePass(RenderFrame *frame, const RenderPass *renderPass);
 
                                     // 서로 독립적인 RenderPass 들의 DrawSurf 를 정렬한다.
-    static void                     SortPasses(RenderFrame *frame, const RenderPass *const *passes, uint32_t numPasses);
+    void                            SortPasses(RenderFrame *frame, const RenderPass *const *passes, uint32_t numPasses);
 
 private:
 #ifdef USE_RENDER_TASK
@@ -44,6 +47,8 @@ private:
     };
 
     static void                     SortDrawSurfsTask(void *data);
-    static void                     SortPassesWithTask(RenderFrame *frame, SortPassEntry *sortPasses, uint32_t numPasses, uint32_t numTasks);
+    void                            SortPassesWithTask(RenderFrame *frame, SortPassEntry *sortPasses, uint32_t numPasses, uint32_t numTasks);
+
+    int32_t                         sortGroupId;
 #endif
 };
