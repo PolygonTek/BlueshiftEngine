@@ -19,4 +19,13 @@
 
 static const uint TransposeComplexTileSize = 16;
 
+struct TransposeComplexParams {
+    uint inputWidth;
+    uint inputHeight;
+};
+
+#ifdef __cplusplus
+static_assert(sizeof(TransposeComplexParams) == 8, "TransposeComplexParams must match the two HLSL root constants");
+#endif
+
 #endif // __TRANSPOSE_INTEROP_H__

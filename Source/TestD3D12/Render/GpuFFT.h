@@ -163,17 +163,8 @@ private:
     SharedPtr<ShaderTemplate>   multiplyPackedRealSpectrum2DShaderTemplate;
     SharedPtr<ShaderTemplate>   multiplyPackedDualRealSpectrum2DShaderTemplate;
 
-                                // transpose complex shader templates
-    SharedPtr<ShaderTemplate>   transposeComplex256ShaderTemplate;
-    SharedPtr<ShaderTemplate>   transposeComplex512ShaderTemplate;
-    SharedPtr<ShaderTemplate>   transposeComplex1024ShaderTemplate;
-    SharedPtr<ShaderTemplate>   transposeComplex2048ShaderTemplate;
-    SharedPtr<ShaderTemplate>   transposeComplex256x512ShaderTemplate;
-    SharedPtr<ShaderTemplate>   transposeComplex512x256ShaderTemplate;
-    SharedPtr<ShaderTemplate>   transposeComplex512x1024ShaderTemplate;
-    SharedPtr<ShaderTemplate>   transposeComplex1024x512ShaderTemplate;
-    SharedPtr<ShaderTemplate>   transposeComplex1024x2048ShaderTemplate;
-    SharedPtr<ShaderTemplate>   transposeComplex2048x1024ShaderTemplate;
+                                // transpose complex shader template
+    SharedPtr<ShaderTemplate>   transposeComplexShaderTemplate;
 
                                 // complex to complex (fused)
     SharedPtr<ShaderPipeline>   fftComplex256Pipeline;
@@ -215,16 +206,7 @@ private:
     SharedPtr<ShaderPipeline>   multiplyPackedDualRealSpectrum2DPipeline;
 
                                 // transpose complex
-    SharedPtr<ShaderPipeline>   transposeComplex256Pipeline;
-    SharedPtr<ShaderPipeline>   transposeComplex512Pipeline;
-    SharedPtr<ShaderPipeline>   transposeComplex1024Pipeline;
-    SharedPtr<ShaderPipeline>   transposeComplex2048Pipeline;
-    SharedPtr<ShaderPipeline>   transposeComplex256x512Pipeline;
-    SharedPtr<ShaderPipeline>   transposeComplex512x256Pipeline;
-    SharedPtr<ShaderPipeline>   transposeComplex512x1024Pipeline;
-    SharedPtr<ShaderPipeline>   transposeComplex1024x512Pipeline;
-    SharedPtr<ShaderPipeline>   transposeComplex1024x2048Pipeline;
-    SharedPtr<ShaderPipeline>   transposeComplex2048x1024Pipeline;
+    SharedPtr<ShaderPipeline>   transposeComplexPipeline;
 
                                 // twiddle buffer for real FFT/IFFT
     RHI::Buffer *               fftRealTwiddle512Buffer = nullptr;

@@ -32,10 +32,6 @@ struct FFTDispatchEntry {
     ShaderPipeline *        fftDualRealPipeline = nullptr;
     ShaderPipeline *        ifftDualRealPipeline = nullptr;
 
-    ShaderPipeline *        transposeComplexPipeline = nullptr;
-    ShaderPipeline *        transposeComplexPackedToFullPipeline = nullptr;
-    ShaderPipeline *        transposeComplexFullToPackedPipeline = nullptr;
-
     RHI::Buffer *           fftRealTwiddleBuffer = nullptr;
 };
 
@@ -78,16 +74,7 @@ void GpuFFT::Init() {
     multiplyPackedRealSpectrum2DShaderTemplate = shaderTemplateManager.CreateComputeShaderTemplate("_multiplyPackedRealSpectrum2DShader", shaderModel, "FFT/MultiplyPackedRealSpectrum2D.hlsl", baseDir);
     multiplyPackedDualRealSpectrum2DShaderTemplate = shaderTemplateManager.CreateComputeShaderTemplate("_multiplyPackedDualRealSpectrum2DShader", shaderModel, "FFT/MultiplyPackedDualRealSpectrum2D.hlsl", baseDir);
 
-    transposeComplex256ShaderTemplate = shaderTemplateManager.CreateComputeShaderTemplate("_transposeComplex256Shader", shaderModel, "Transpose/TransposeComplex256.hlsl", baseDir);
-    transposeComplex512ShaderTemplate = shaderTemplateManager.CreateComputeShaderTemplate("_transposeComplex512Shader", shaderModel, "Transpose/TransposeComplex512.hlsl", baseDir);
-    transposeComplex1024ShaderTemplate = shaderTemplateManager.CreateComputeShaderTemplate("_transposeComplex1024Shader", shaderModel, "Transpose/TransposeComplex1024.hlsl", baseDir);
-    transposeComplex2048ShaderTemplate = shaderTemplateManager.CreateComputeShaderTemplate("_transposeComplex2048Shader", shaderModel, "Transpose/TransposeComplex2048.hlsl", baseDir);
-    transposeComplex256x512ShaderTemplate = shaderTemplateManager.CreateComputeShaderTemplate("_transposeComplex256x512Shader", shaderModel, "Transpose/TransposeComplex256x512.hlsl", baseDir);
-    transposeComplex512x256ShaderTemplate = shaderTemplateManager.CreateComputeShaderTemplate("_transposeComplex512x256Shader", shaderModel, "Transpose/TransposeComplex512x256.hlsl", baseDir);
-    transposeComplex512x1024ShaderTemplate = shaderTemplateManager.CreateComputeShaderTemplate("_transposeComplex512x1024Shader", shaderModel, "Transpose/TransposeComplex512x1024.hlsl", baseDir);
-    transposeComplex1024x512ShaderTemplate = shaderTemplateManager.CreateComputeShaderTemplate("_transposeComplex1024x512Shader", shaderModel, "Transpose/TransposeComplex1024x512.hlsl", baseDir);
-    transposeComplex1024x2048ShaderTemplate = shaderTemplateManager.CreateComputeShaderTemplate("_transposeComplex1024x2048Shader", shaderModel, "Transpose/TransposeComplex1024x2048.hlsl", baseDir);
-    transposeComplex2048x1024ShaderTemplate = shaderTemplateManager.CreateComputeShaderTemplate("_transposeComplex2048x1024Shader", shaderModel, "Transpose/TransposeComplex2048x1024.hlsl", baseDir);
+    transposeComplexShaderTemplate = shaderTemplateManager.CreateComputeShaderTemplate("_transposeComplexShader", shaderModel, "Transpose/TransposeComplex.hlsl", baseDir);
 
     fftComplex256Pipeline = shaderPipelineCache.GetComputePipeline(fftComplex256ShaderTemplate, {}, asyncBuild);
     fftComplex512Pipeline = shaderPipelineCache.GetComputePipeline(fftComplex512ShaderTemplate, {}, asyncBuild);
@@ -121,16 +108,7 @@ void GpuFFT::Init() {
     multiplyPackedRealSpectrum2DPipeline = shaderPipelineCache.GetComputePipeline(multiplyPackedRealSpectrum2DShaderTemplate, {}, asyncBuild);
     multiplyPackedDualRealSpectrum2DPipeline = shaderPipelineCache.GetComputePipeline(multiplyPackedDualRealSpectrum2DShaderTemplate, {}, asyncBuild);
 
-    transposeComplex256Pipeline = shaderPipelineCache.GetComputePipeline(transposeComplex256ShaderTemplate, {}, asyncBuild);
-    transposeComplex512Pipeline = shaderPipelineCache.GetComputePipeline(transposeComplex512ShaderTemplate, {}, asyncBuild);
-    transposeComplex1024Pipeline = shaderPipelineCache.GetComputePipeline(transposeComplex1024ShaderTemplate, {}, asyncBuild);
-    transposeComplex2048Pipeline = shaderPipelineCache.GetComputePipeline(transposeComplex2048ShaderTemplate, {}, asyncBuild);
-    transposeComplex256x512Pipeline = shaderPipelineCache.GetComputePipeline(transposeComplex256x512ShaderTemplate, {}, asyncBuild);
-    transposeComplex512x256Pipeline = shaderPipelineCache.GetComputePipeline(transposeComplex512x256ShaderTemplate, {}, asyncBuild);
-    transposeComplex512x1024Pipeline = shaderPipelineCache.GetComputePipeline(transposeComplex512x1024ShaderTemplate, {}, asyncBuild);
-    transposeComplex1024x512Pipeline = shaderPipelineCache.GetComputePipeline(transposeComplex1024x512ShaderTemplate, {}, asyncBuild);
-    transposeComplex1024x2048Pipeline = shaderPipelineCache.GetComputePipeline(transposeComplex1024x2048ShaderTemplate, {}, asyncBuild);
-    transposeComplex2048x1024Pipeline = shaderPipelineCache.GetComputePipeline(transposeComplex2048x1024ShaderTemplate, {}, asyncBuild);
+    transposeComplexPipeline = shaderPipelineCache.GetComputePipeline(transposeComplexShaderTemplate, {}, asyncBuild);
 
     fftRealTwiddle512Buffer = CreateRealFFTTwiddleBuffer(512);
     fftRealTwiddle1024Buffer = CreateRealFFTTwiddleBuffer(1024);
@@ -144,9 +122,6 @@ void GpuFFT::Init() {
         nullptr,
         fftDualReal256Pipeline.get(),
         ifftDualReal256Pipeline.get(),
-        transposeComplex256Pipeline.get(),
-        nullptr,
-        nullptr,
         nullptr
     };
 
@@ -158,9 +133,6 @@ void GpuFFT::Init() {
         ifftReal512Pipeline.get(),
         fftDualReal512Pipeline.get(),
         ifftDualReal512Pipeline.get(),
-        transposeComplex512Pipeline.get(),
-        transposeComplex256x512Pipeline.get(),
-        transposeComplex512x256Pipeline.get(),
         fftRealTwiddle512Buffer
     };
 
@@ -172,9 +144,6 @@ void GpuFFT::Init() {
         ifftReal1024Pipeline.get(),
         fftDualReal1024Pipeline.get(),
         ifftDualReal1024Pipeline.get(),
-        transposeComplex1024Pipeline.get(),
-        transposeComplex512x1024Pipeline.get(),
-        transposeComplex1024x512Pipeline.get(),
         fftRealTwiddle1024Buffer
     };
 
@@ -186,9 +155,6 @@ void GpuFFT::Init() {
         ifftReal2048Pipeline.get(),
         fftDualReal2048Pipeline.get(),
         ifftDualReal2048Pipeline.get(),
-        transposeComplex2048Pipeline.get(),
-        transposeComplex1024x2048Pipeline.get(),
-        transposeComplex2048x1024Pipeline.get(),
         fftRealTwiddle2048Buffer
     };
 }
@@ -230,16 +196,7 @@ void GpuFFT::Shutdown() {
     multiplyPackedRealSpectrum2DPipeline.reset();
     multiplyPackedDualRealSpectrum2DPipeline.reset();
 
-    transposeComplex256Pipeline.reset();
-    transposeComplex512Pipeline.reset();
-    transposeComplex1024Pipeline.reset();
-    transposeComplex2048Pipeline.reset();
-    transposeComplex256x512Pipeline.reset();
-    transposeComplex512x256Pipeline.reset();
-    transposeComplex512x1024Pipeline.reset();
-    transposeComplex1024x512Pipeline.reset();
-    transposeComplex1024x2048Pipeline.reset();
-    transposeComplex2048x1024Pipeline.reset();
+    transposeComplexPipeline.reset();
 
     fftComplex256ShaderTemplate.reset();
     fftComplex512ShaderTemplate.reset();
@@ -273,16 +230,7 @@ void GpuFFT::Shutdown() {
     multiplyPackedRealSpectrum2DShaderTemplate.reset();
     multiplyPackedDualRealSpectrum2DShaderTemplate.reset();
 
-    transposeComplex256ShaderTemplate.reset();
-    transposeComplex512ShaderTemplate.reset();
-    transposeComplex1024ShaderTemplate.reset();
-    transposeComplex2048ShaderTemplate.reset();
-    transposeComplex256x512ShaderTemplate.reset();
-    transposeComplex512x256ShaderTemplate.reset();
-    transposeComplex512x1024ShaderTemplate.reset();
-    transposeComplex1024x512ShaderTemplate.reset();
-    transposeComplex1024x2048ShaderTemplate.reset();
-    transposeComplex2048x1024ShaderTemplate.reset();
+    transposeComplexShaderTemplate.reset();
 
     if (fftRealTwiddle512Buffer) {
         RHI::renderer->DestroyBuffer(fftRealTwiddle512Buffer);
@@ -335,16 +283,7 @@ void GpuFFT::TrackBootstrapPipelines(ShaderPipelineBootstrap &bootstrap) const {
     bootstrap.TrackPipeline(groupName, multiplyPackedRealSpectrum2DPipeline);
     bootstrap.TrackPipeline(groupName, multiplyPackedDualRealSpectrum2DPipeline);
 
-    bootstrap.TrackPipeline(groupName, transposeComplex256Pipeline);
-    bootstrap.TrackPipeline(groupName, transposeComplex512Pipeline);
-    bootstrap.TrackPipeline(groupName, transposeComplex1024Pipeline);
-    bootstrap.TrackPipeline(groupName, transposeComplex2048Pipeline);
-    bootstrap.TrackPipeline(groupName, transposeComplex256x512Pipeline);
-    bootstrap.TrackPipeline(groupName, transposeComplex512x256Pipeline);
-    bootstrap.TrackPipeline(groupName, transposeComplex512x1024Pipeline);
-    bootstrap.TrackPipeline(groupName, transposeComplex1024x512Pipeline);
-    bootstrap.TrackPipeline(groupName, transposeComplex1024x2048Pipeline);
-    bootstrap.TrackPipeline(groupName, transposeComplex2048x1024Pipeline);
+    bootstrap.TrackPipeline(groupName, transposeComplexPipeline);
 }
 
 bool GpuFFT::GetGpuFFTSize(uint32_t fftSizeValue, GpuFFT::FFTSize &fftSizeEnum) {
@@ -415,6 +354,7 @@ static void DispatchFFT2D(RHI::CommandList *commandList, RHI::PipelineState *fir
     RHI::Buffer *inputBuffer, RHI::Buffer *outputBuffer, uint32_t transposeWidth, uint32_t transposeHeight, uint32_t planeCount,
     RHI::Buffer *firstTwiddleBuffer = nullptr, RHI::Buffer *secondTwiddleBuffer = nullptr) {
     assert(inputBuffer != outputBuffer);
+    assert(transposeWidth % TransposeComplexTileSize == 0 && transposeHeight % TransposeComplexTileSize == 0);
 
     // 첫 번째 축 FFT (inputBuffer -> outputBuffer)
     RHI::GPUBarrier startBarriers[] = {
@@ -439,9 +379,11 @@ static void DispatchFFT2D(RHI::CommandList *commandList, RHI::PipelineState *fir
     };
     RHI::renderer->Barrier(commandList, transposeBarriers, COUNT_OF(transposeBarriers));
 
+    const TransposeComplexParams transposeParams = { transposeWidth, transposeHeight };
     RHI::renderer->SetPSO(commandList, transposePso);
     RHI::renderer->SetBuffer(commandList, 0, false, outputBuffer);
     RHI::renderer->SetBuffer(commandList, 0, true, inputBuffer);
+    RHI::renderer->SetConstants(commandList, 0, &transposeParams, sizeof(transposeParams), 0);
     RHI::renderer->Dispatch(commandList, transposeWidth / TransposeComplexTileSize, transposeHeight / TransposeComplexTileSize, planeCount);
 
     // transpose 가 끝나면 두 번째 축의 FFT 가 다시 처음과 같은 방향으로 읽고 쓴다.
@@ -517,7 +459,7 @@ bool GpuFFT::DispatchFFTComplex2D(RHI::CommandList *commandList, RHI::Buffer *in
 
     const FFTDispatchEntry &entry = fftDispatchTable[fftSizeIndex];
     RHI::PipelineState *fftPso = ShaderPipeline::GetReadyPSO(entry.fftComplexPipeline);
-    RHI::PipelineState *transposePso = ShaderPipeline::GetReadyPSO(entry.transposeComplexPipeline);
+    RHI::PipelineState *transposePso = ShaderPipeline::GetReadyPSO(transposeComplexPipeline);
     if (!fftPso || !transposePso) {
         return false;
     }
@@ -537,7 +479,7 @@ bool GpuFFT::DispatchIFFTComplex2D(RHI::CommandList *commandList, RHI::Buffer *i
 
     const FFTDispatchEntry &entry = fftDispatchTable[fftSizeIndex];
     RHI::PipelineState *ifftPso = ShaderPipeline::GetReadyPSO(entry.ifftComplexPipeline);
-    RHI::PipelineState *transposePso = ShaderPipeline::GetReadyPSO(entry.transposeComplexPipeline);
+    RHI::PipelineState *transposePso = ShaderPipeline::GetReadyPSO(transposeComplexPipeline);
     if (!ifftPso || !transposePso) {
         return false;
     }
@@ -598,7 +540,7 @@ bool GpuFFT::DispatchFFTReal2D(RHI::CommandList *commandList, RHI::Buffer *input
     const FFTDispatchEntry &entry = fftDispatchTable[fftSizeIndex];
     RHI::PipelineState *realPso = ShaderPipeline::GetReadyPSO(entry.fftRealPipeline);
     RHI::PipelineState *complexPso = ShaderPipeline::GetReadyPSO(entry.fftComplexPipeline);
-    RHI::PipelineState *transposePso = ShaderPipeline::GetReadyPSO(entry.transposeComplexPackedToFullPipeline);
+    RHI::PipelineState *transposePso = ShaderPipeline::GetReadyPSO(transposeComplexPipeline);
     RHI::Buffer *twiddleBuffer = entry.fftRealTwiddleBuffer;
     if (!realPso || !complexPso || !transposePso || !twiddleBuffer) {
         return false;
@@ -623,7 +565,7 @@ bool GpuFFT::DispatchIFFTReal2D(RHI::CommandList *commandList, RHI::Buffer *inpu
     const FFTDispatchEntry &entry = fftDispatchTable[fftSizeIndex];
     RHI::PipelineState *realPso = ShaderPipeline::GetReadyPSO(entry.ifftRealPipeline);
     RHI::PipelineState *complexPso = ShaderPipeline::GetReadyPSO(entry.ifftComplexPipeline);
-    RHI::PipelineState *transposePso = ShaderPipeline::GetReadyPSO(entry.transposeComplexFullToPackedPipeline);
+    RHI::PipelineState *transposePso = ShaderPipeline::GetReadyPSO(transposeComplexPipeline);
     RHI::Buffer *twiddleBuffer = entry.fftRealTwiddleBuffer;
     if (!realPso || !complexPso || !transposePso || !twiddleBuffer) {
         return false;
@@ -686,7 +628,7 @@ bool GpuFFT::DispatchFFTDualReal2D(RHI::CommandList *commandList, RHI::Buffer *i
     const FFTDispatchEntry &entry = fftDispatchTable[fftSizeIndex];
     RHI::PipelineState *dualRealPso = ShaderPipeline::GetReadyPSO(entry.fftDualRealPipeline);
     RHI::PipelineState *complexPso = ShaderPipeline::GetReadyPSO(entry.fftComplexPipeline);
-    RHI::PipelineState *transposePso = ShaderPipeline::GetReadyPSO(entry.transposeComplexPipeline);
+    RHI::PipelineState *transposePso = ShaderPipeline::GetReadyPSO(transposeComplexPipeline);
     if (!dualRealPso || !complexPso || !transposePso) {
         return false;
     }
@@ -708,7 +650,7 @@ bool GpuFFT::DispatchIFFTDualReal2D(RHI::CommandList *commandList, RHI::Buffer *
     const FFTDispatchEntry &entry = fftDispatchTable[fftSizeIndex];
     RHI::PipelineState *complexPso = ShaderPipeline::GetReadyPSO(entry.ifftComplexPipeline);
     RHI::PipelineState *dualRealPso = ShaderPipeline::GetReadyPSO(entry.ifftDualRealPipeline);
-    RHI::PipelineState *transposePso = ShaderPipeline::GetReadyPSO(entry.transposeComplexPipeline);
+    RHI::PipelineState *transposePso = ShaderPipeline::GetReadyPSO(transposeComplexPipeline);
     if (!complexPso || !dualRealPso || !transposePso) {
         return false;
     }

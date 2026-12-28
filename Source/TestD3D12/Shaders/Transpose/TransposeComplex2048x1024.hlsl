@@ -1,4 +1,0 @@
-#define TRANSPOSE_COMPLEX_INPUT_WIDTH 2048
-#define TRANSPOSE_COMPLEX_INPUT_HEIGHT 1024
-
-#include "TransposeComplex.hlsli"
