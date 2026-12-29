@@ -124,6 +124,7 @@ void BloomResources::PrepareConvolutionFrame(RenderFrame &frame, FrameBloom &out
     outBloom.fftBloomKernelDirty = updateFFTBloomKernelBuffer;
 
     if (updateFFTBloomKernelBuffer) {
+        outBloom.fftBloomKernelCenterUv = fftBloomKernelCenterUv;
         outBloom.fftBloomApertureKernelMeanLuminance = fftBloomApertureKernelMeanLuminance;
         outBloom.fftBloomRadialGlowWeight = fftBloomRadialGlowWeight;
         outBloom.fftBloomRadialGlowSigma = fftBloomRadialGlowSigma;
@@ -266,6 +267,42 @@ static void WriteConvolutionBloomKernelBoundsDebugImage(const BE1::Image &kernel
     BE_LOG("Convolution bloom kernel bounds debug image saved to \"%s\"\n", path);
 }
 
+static BE1::Vec2 CalcConvolutionBloomKernelCenterUv(const BE1::Image &kernelImage, bool fromAperture) {
+    const int width = kernelImage.GetWidth();
+    const int height = kernelImage.GetHeight();
+    if (kernelImage.IsEmpty() || width <= 0 || height <= 0 || kernelImage.IsCompressed()) {
+        return BE1::Vec2(0.5f, 0.5f);
+    }
+
+    const BE1::Vec2 texelSize(1.0f / width, 1.0f / height);
+    if (fromAperture) {
+        // 조리개 커널은 분산의 기준인 DC texel 을 FFT 원점에 맞춘다.
+        return BE1::Vec2((width / 2 + 0.5f) * texelSize.x, (height / 2 + 0.5f) * texelSize.y);
+    }
+
+    // 프리셋마다 중앙 2x2 중 가장 밝은 texel 의 위치가 다르다. 홀수 크기인 축은 가운데 한 칸만 검사한다.
+    BE1::Vec2 centerUv(0.5f, 0.5f);
+    float peakLuminance = 0.0f;
+    for (int y = (height - 1) / 2; y <= height / 2; y++) {
+        for (int x = (width - 1) / 2; x <= width / 2; x++) {
+            const BE1::Vec2 uv((x + 0.5f) * texelSize.x, (y + 0.5f) * texelSize.y);
+            BE1::Color4 color = kernelImage.Sample2D(uv, BE1::Image::SampleWrapMode::Clamp, BE1::Image::SampleWrapMode::Clamp, BE1::Image::SampleFilter::Nearest);
+            // 일부 EXR 의 중심에 무한대인 채널이 있어 유효한 RGB 성분만 비교한다.
+            for (int c = 0; c < 3; c++) {
+                if (!std::isfinite(color[c])) {
+                    color[c] = 0.0f;
+                }
+            }
+            const float luminance = color.ToColor3().GetLuminance();
+            if (luminance > peakLuminance) {
+                peakLuminance = luminance;
+                centerUv = uv;
+            }
+        }
+    }
+    return centerUv;
+}
+
 // 원본 컨볼루션 커널 이미지에서 FFT 패딩에 필요한 normalized extents 를 계산한다.
 static BE1::Vec2 CalcConvolutionBloomKernelExtents(const BE1::Image &kernelImage, float retainedKernelEnergyFraction, float *outMeanLuminance) {
     if (outMeanLuminance) {
@@ -355,10 +392,12 @@ bool BloomResources::SetConvolutionBloomKernelFromFile(const char *filename) {
 void BloomResources::SetConvolutionBloomKernelTexture(SharedPtr<Texture> texture, const BE1::Image &kernelImage, bool fromAperture) {
     const float paddingEnergy = r_convolutionBloomPaddingEnergy.Get() / 100.0f;
     float apertureKernelMeanLuminance = 0.0f;
+    const BE1::Vec2 centerUv = CalcConvolutionBloomKernelCenterUv(kernelImage, fromAperture);
     const BE1::Vec2 normalizedKernelExtents = CalcConvolutionBloomKernelExtents(kernelImage, paddingEnergy, fromAperture ? &apertureKernelMeanLuminance : nullptr);
 
-    if (fftBloomKernelSourceTexture != texture || fftBloomApertureKernelMeanLuminance != apertureKernelMeanLuminance) {
+    if (fftBloomKernelSourceTexture != texture || fftBloomKernelCenterUv != centerUv || fftBloomApertureKernelMeanLuminance != apertureKernelMeanLuminance) {
         fftBloomKernelSourceTexture = std::move(texture);
+        fftBloomKernelCenterUv = centerUv;
         fftBloomApertureKernelMeanLuminance = apertureKernelMeanLuminance;
         fftBloomKernelDirty = true;
     }

@@ -7,6 +7,7 @@
     "StaticSampler(s100, addressU = TEXTURE_ADDRESS_CLAMP, addressV = TEXTURE_ADDRESS_CLAMP, addressW = TEXTURE_ADDRESS_CLAMP, filter = FILTER_MIN_MAG_MIP_LINEAR)"
 
 static const uint ConvolutionBloomDispersionMaxSampleCount = 128;
+static const uint DispersionSubsampleCount = 4;
 
 SamplerState linearClampSampler : register(s100);
 
@@ -38,8 +39,13 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
     // 레퍼런스 파장을 기준으로 파장이 더 작으면 더 적게 퍼지고, 더 크면 더 많이 퍼지도록 한다.
     float referenceWavelengthNm = max(bloomParams.referenceWavelengthNm, 0.0001);
     float deltaWavelengthNm = wavelengthRangeNm / float(sampleCount);
-    float2 outputUv = (float2(pixelCoord) + 0.5) * bloomParams.outputTexelSize;
-    float2 centeredUv = outputUv - 0.5;
+    const float dispersionAmount = saturate(bloomParams.dispersionAmount);
+    const float scaleStep = dispersionAmount * deltaWavelengthNm / referenceWavelengthNm;
+
+    // Circular shift 로 DC 가 놓인 texel 의 중심을 모든 파장의 스케일 기준으로 사용한다.
+    const uint2 dcCoord = bloomParams.outputSize / 2;
+    const float2 dcUv = (float2(dcCoord) + 0.5) * bloomParams.outputTexelSize;
+    const float2 centeredUv = (float2(pixelCoord) - float2(dcCoord)) * bloomParams.outputTexelSize;
 
     float3 XYZ = float3(0.0, 0.0, 0.0);
     float3 whiteXYZ = float3(0.0, 0.0, 0.0);
@@ -52,13 +58,21 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
 
         // amount 0 은 분산이 없고, amount 1 은 wavelength/reference 비율을 그대로 사용한다.
         float wavelengthScale = wavelengthNm / referenceWavelengthNm;
-        float dispersionScale = lerp(1.0, wavelengthScale, saturate(bloomParams.dispersionAmount));
-        float2 sourceUv = 0.5 + centeredUv / dispersionScale;
+        float dispersionScale = lerp(1.0, wavelengthScale, dispersionAmount);
 
-        // 2D radial scale 로 인해 변하는 면적을 보정해서 파장별 PSF 의 총 에너지를 일정하게 유지한다.
-        float intensity = SampleDiffractionPSF(sourceUv) / (dispersionScale * dispersionScale);
+        // 커널 외곽에서 샘플 간격이 벌어지므로 구간 중심의 CMF 를 공유하고 각 하위 구간의 중점에서 PSF 를 읽는다.
+        float intensity = 0.0;
+        [unroll]
+        for (uint subIndex = 0; subIndex < DispersionSubsampleCount; ++subIndex) {
+            const float offset = (float(subIndex) + 0.5) / float(DispersionSubsampleCount) - 0.5;
+            const float invScale = rcp(dispersionScale + offset * scaleStep);
+            const float2 sourceUv = dcUv + centeredUv * invScale;
 
-        XYZ += cmf * intensity;
+            // 2D radial scale 로 인해 변하는 면적을 보정해서 파장별 PSF 의 총 에너지를 일정하게 유지한다.
+            intensity += SampleDiffractionPSF(sourceUv) * (invScale * invScale);
+        }
+
+        XYZ += cmf * (intensity / float(DispersionSubsampleCount));
         whiteXYZ += cmf;
     }
 
@@ -73,7 +87,7 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
     if (bloomParams.kernelContrastExponent != 1.0) {
         // 커널 전체에 공통인 배율은 FFT 정규화에서 상쇄된다. 회절 DC 를 기준으로 잡고
         // 대비를 높일 때는 분산으로 밝아진 채널이 R16F 범위를 넘지 않도록 여유를 둔다.
-        float dc = diffractionPSFTexture.Load(int3(bloomParams.outputSize / 2, 0));
+        float dc = diffractionPSFTexture.Load(int3(dcCoord, 0));
         float pivot = max(dc, 1.0e-6) * (bloomParams.kernelContrastExponent > 1.0 ? 2.0 : 1.0);
 
         // RGB 비율을 유지하도록 RMS 대비 곡선의 배율 (RMS / pivot)^(exponent - 1) 을 세 채널에 함께 적용한다.

@@ -123,6 +123,7 @@ bool Bloom::DispatchConvolutionBloomKernelPrepare(RenderBackend &backend) const 
     bloomParams.outputSize = uint2(outputW, outputH);
     bloomParams.kernelUvStepX = float2(rotationCos * invKernelW, -rotationSin * invKernelW);
     bloomParams.kernelUvStepY = float2(rotationSin * invKernelH, rotationCos * invKernelH);
+    bloomParams.kernelCenterUv = float2(data.fftBloomKernelCenterUv.x, data.fftBloomKernelCenterUv.y);
 
     // 셰이더와 동일한 회전 및 non-uniform scale 을 적용한 source texel footprint 로 mip level 을 계산한다.
     const auto footprintSquared = [inputW, inputH](const float2 &uvStep) {

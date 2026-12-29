@@ -2,7 +2,7 @@
 
 #define COMMON_ROOT_SIGNATURE "RootFlags(0), " \
     "DescriptorTable(SRV(t0), UAV(u0)), " \
-    "RootConstants(num32BitConstants=11, b0), " \
+    "RootConstants(num32BitConstants=13, b0), " \
     "StaticSampler(s100, addressU = TEXTURE_ADDRESS_CLAMP, addressV = TEXTURE_ADDRESS_CLAMP, addressW = TEXTURE_ADDRESS_CLAMP, filter = FILTER_MIN_MAG_MIP_LINEAR)"
 
 SamplerState linearClampSampler : register(s100);
@@ -31,9 +31,10 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
     // 출력 버퍼 시작이 커널 center 가 되도록 circular shift 된 좌표
     uint2 shiftedCoord = (outputCoord + bloomParams.outputSize / 2) % bloomParams.outputSize;
 
-    // 축별 content 축소율을 보정한 뒤 커널 중심 기준으로 역회전해 resolve 후의 화면상 반경을 유지한다.
-    float2 centeredCoord = float2(shiftedCoord) + 0.5 - float2(bloomParams.outputSize) * 0.5;
-    float2 uv = centeredCoord.x * bloomParams.kernelUvStepX + centeredCoord.y * bloomParams.kernelUvStepY + 0.5;
+    // 화면상 반경을 유지하도록 축별 축소율을 반영한 UV step 으로 역회전한다.
+    // 중심 UV 를 마지막에 더해 회전각과 관계없이 FFT 원점에서 커널의 중심 texel 을 읽는다.
+    float2 centeredCoord = float2(shiftedCoord) - float2(bloomParams.outputSize / 2);
+    float2 uv = centeredCoord.x * bloomParams.kernelUvStepX + centeredCoord.y * bloomParams.kernelUvStepY + bloomParams.kernelCenterUv;
 
     // 역회전된 좌표가 원본 커널 안에 있을 때만 샘플링하고 나머지는 0 으로 채운다.
     float3 color = float3(0.0, 0.0, 0.0);
@@ -46,7 +47,9 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
     float glow = 0.0;
     [branch]
     if (bloomParams.radialGlowInvSigmaSq > 0.0) {
-        float r2 = dot(centeredCoord, centeredCoord) * bloomParams.radialGlowInvSigmaSq;
+        // Glow 는 CalcRadialGlowPadding 과 동일하게 각 축의 0.5, 1.5, ... 위치에서 평가한다.
+        float2 glowCoord = centeredCoord + 0.5;
+        float r2 = dot(glowCoord, glowCoord) * bloomParams.radialGlowInvSigmaSq;
         [branch]
         if (r2 < 16.0) {
             // 4 sigma 에서 자른다. 안쪽 Gaussian 은 sigma 가 절반이므로 같은 에너지를 갖도록 높이를 4배로 한다.

@@ -113,6 +113,7 @@ private:
     float                       fftBloomScreenScale = 0.0f;
     uint32_t                    fftBloomMaxSize = 0;
     SharedPtr<Texture>          fftBloomKernelSourceTexture;
+    BE1::Vec2                   fftBloomKernelCenterUv = BE1::Vec2(0.5f, 0.5f);
     BE1::Vec2                   fftBloomKernelNormalizedExtents = BE1::Vec2(1.0f, 1.0f);
     RHI::Buffer *               fftBloomKernelSpectrumBuffer = nullptr;
     BE1::RectF                  fftBloomMappedContentRect = BE1::RectF(0.0f, 0.0f, 0.0f, 0.0f); // FFT 공간에서 convolution padding 을 확보한 뒤 content 가 배치되는 픽셀 단위 영역
