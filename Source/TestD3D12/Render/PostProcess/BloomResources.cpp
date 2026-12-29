@@ -24,24 +24,18 @@ BloomResources::~BloomResources() {
     Destroy();
 }
 
-static uint32_t SelectBloomFFTSize(uint32_t renderWidth, uint32_t renderHeight, uint32_t maxSize) {
-    if (renderWidth == 0 || renderHeight == 0) {
-        return 0;
+// 각 축의 목표 길이를 지원하는 FFT 크기로 올림한다. 콘솔에서 지정한 상한이 2의 거듭제곱이 아닐 수도 있다.
+static uint32_t SelectBloomFFTSize(float targetSize, uint32_t maxSize) {
+    if (targetSize > 1024.0f && maxSize >= 2048) {
+        return 2048;
     }
-
-    // Convolution bloom 은 절반 해상도로 prefilter 한 화면을 FFT 입력으로 사용하므로, FFT 크기도 절반 해상도의 긴 축을 기준으로 선택한다.
-    const uint32_t inputWidth = renderWidth > 1 ? renderWidth >> 1 : 1;
-    const uint32_t inputHeight = renderHeight > 1 ? renderHeight >> 1 : 1;
-    const uint32_t inputMaxAxis = BE1::Max(inputWidth, inputHeight);
-
-    uint32_t fftSize = 256;
-    if (inputMaxAxis >= 1024) {
-        fftSize = 1024;
-    } else if (inputMaxAxis >= 512) {
-        fftSize = 512;
+    if (targetSize > 512.0f && maxSize >= 1024) {
+        return 1024;
     }
-
-    return BE1::Min(fftSize, maxSize);
+    if (targetSize > 256.0f && maxSize >= 512) {
+        return 512;
+    }
+    return 256;
 }
 
 void BloomResources::Ensure(uint32_t renderWidth, uint32_t renderHeight, const RenderFrameSettings &renderFrameSettings) {
@@ -52,7 +46,11 @@ void BloomResources::Ensure(uint32_t renderWidth, uint32_t renderHeight, const R
     }
 
     if (this->renderWidth != renderWidth || this->renderHeight != renderHeight) {
-        Destroy();
+        // 화면이 리사이즈돼도 양 축의 FFT 크기가 같으면 버퍼는 재사용한다.
+        if (mode == RenderBloomMode::Pyramid) {
+            DestroyPyramidBloomTextures();
+        }
+        fftBloomKernelDirty = true;
         this->renderWidth = renderWidth;
         this->renderHeight = renderHeight;
     }
@@ -60,7 +58,7 @@ void BloomResources::Ensure(uint32_t renderWidth, uint32_t renderHeight, const R
     if (mode == RenderBloomMode::Pyramid) {
         EnsurePyramidResources(renderFrameSettings.pyramidBloomMipMaxLevelCount);
     } else {
-        EnsureConvolutionResources(renderFrameSettings.convolutionBloomFFTMaxSize);
+        EnsureConvolutionResources(renderFrameSettings.convolutionBloomScreenScale, renderFrameSettings.convolutionBloomFFTMaxSize);
     }
 }
 
@@ -99,7 +97,7 @@ void BloomResources::PreparePyramidFrame(FrameBloom &outBloom) const {
 }
 
 void BloomResources::PrepareConvolutionFrame(RenderFrame &frame, FrameBloom &outBloom) {
-    if (fftBloomSize == 0 || !fftBloomConvolutionOutputTexture ||
+    if (fftBloomWidth == 0 || fftBloomHeight == 0 || !fftBloomConvolutionOutputTexture ||
         fftBloomConvolutionOutputWidth == 0 || fftBloomConvolutionOutputHeight == 0) {
         return;
     }
@@ -108,6 +106,14 @@ void BloomResources::PrepareConvolutionFrame(RenderFrame &frame, FrameBloom &out
     SetConvolutionBloomKernelRotation(frameSettings.convolutionBloomKernelRotation);
     SetConvolutionBloomKernelScale(frameSettings.convolutionBloomKernelScale);
     SetConvolutionBloomPaddingTrim(frameSettings.convolutionBloomPaddingTrim);
+
+    // FFT 크기가 같아도 목표 해상도에 따라 content 와 커널 크기가 달라질 수 있다.
+    if (fftBloomKernelDirty || fftBloomScreenScale != frameSettings.convolutionBloomScreenScale) {
+        fftBloomScreenScale = frameSettings.convolutionBloomScreenScale;
+        const BE1::Vec2 previousKernelSize = fftBloomMappedKernelSize;
+        UpdateConvolutionBloomMapping();
+        fftBloomKernelDirty |= fftBloomMappedKernelSize != previousKernelSize;
+    }
 
     const bool updateFFTBloomKernelBuffer = fftBloomKernelDirty;
 
@@ -118,11 +124,10 @@ void BloomResources::PrepareConvolutionFrame(RenderFrame &frame, FrameBloom &out
             return;
         }
         kernelSourceRHITexture = kernelSourceTexture->GetRHITexture();
-
-        UpdateConvolutionBloomMapping();
     }
 
-    outBloom.fftBloomSize = fftBloomSize;
+    outBloom.fftBloomWidth = fftBloomWidth;
+    outBloom.fftBloomHeight = fftBloomHeight;
     outBloom.fftBloomScratchBufferA = fftBloomScratchBufferA;
     outBloom.fftBloomScratchBufferB = fftBloomScratchBufferB;
     outBloom.fftBloomKernelSourceTexture = kernelSourceRHITexture;
@@ -142,7 +147,7 @@ void BloomResources::PrepareConvolutionFrame(RenderFrame &frame, FrameBloom &out
     outBloom.fftBloomPaddingTrim = fftBloomPaddingTrim;
     outBloom.fftBloomKernelNormalizedExtents = fftBloomKernelNormalizedExtents;
     outBloom.fftBloomMappedContentRect = fftBloomMappedContentRect;
-    outBloom.fftBloomMappedKernelScale = fftBloomMappedKernelScale;
+    outBloom.fftBloomMappedKernelSize = fftBloomMappedKernelSize;
     outBloom.fftBloomKernelDirty = updateFFTBloomKernelBuffer;
 
     if (updateFFTBloomKernelBuffer) {
@@ -165,23 +170,20 @@ void BloomResources::EnsurePyramidResources(uint32_t requestedBloomMipMaxLevelCo
     }
 }
 
-void BloomResources::EnsureConvolutionResources(uint32_t maxFFTSize) {
+void BloomResources::EnsureConvolutionResources(float screenScale, uint32_t maxFFTSize) {
     DestroyPyramidBloomTextures();
 
-    const uint32_t requestedFFTBloomSize = SelectBloomFFTSize(renderWidth, renderHeight, maxFFTSize);
-    if (requestedFFTBloomSize == 0) {
-        DestroyConvolutionBloomResources();
-        DestroyConvolutionBloomOutputTexture();
-        return;
-    }
+    const uint32_t requestedFFTWidth = SelectBloomFFTSize(renderWidth * screenScale, maxFFTSize);
+    const uint32_t requestedFFTHeight = SelectBloomFFTSize(renderHeight * screenScale, maxFFTSize);
 
     const bool hasReusableFFTBloomResources =
         fftBloomScratchBufferA &&
         fftBloomScratchBufferB &&
         fftBloomKernelSpectrumBuffer &&
-        fftBloomSize == requestedFFTBloomSize;
+        fftBloomWidth == requestedFFTWidth &&
+        fftBloomHeight == requestedFFTHeight;
 
-    if (hasReusableFFTBloomResources || CreateConvolutionBloomResources(requestedFFTBloomSize)) {
+    if (hasReusableFFTBloomResources || CreateConvolutionBloomResources(requestedFFTWidth, requestedFFTHeight)) {
         const uint32_t requestedConvolutionBloomWidth = renderWidth > 1 ? renderWidth >> 1 : 1;
         const uint32_t requestedConvolutionBloomHeight = renderHeight > 1 ? renderHeight >> 1 : 1;
         const bool hasReusableConvolutionBloomTexture =
@@ -417,55 +419,34 @@ BE1::Vec2 BloomResources::CalcNormalizedKernelExtents() const {
     return normalizedKernelExtents;
 }
 
-// convolution 을 위한 zero 패딩을 포함한 커널과 컨텐츠가 fftBloomSize x fftBloomSize 로 고정된 상황에서
-// 그에 맞춰서 역으로 content 와 kernel 을 얼마나 줄여야 하는지를 계산한다.
+// 고정된 직사각형 FFT 안에서 convolution 패딩을 확보하도록 content 와 kernel 을 축별로 축소한다.
 void BloomResources::UpdateConvolutionBloomMapping() {
-    if (renderWidth == 0 || renderHeight == 0 || fftBloomSize == 0) {
+    if (renderWidth == 0 || renderHeight == 0 || fftBloomWidth == 0 || fftBloomHeight == 0) {
         fftBloomMappedContentRect = BE1::RectF(0.0f, 0.0f, 0.0f, 0.0f);
-        fftBloomMappedKernelScale = BE1::Vec2(1.0f, 1.0f);
+        fftBloomMappedKernelSize = BE1::Vec2(1.0f, 1.0f);
         return;
     }
 
-    // normalized kernel extent 계산
+    // 기존 정사각형 FFT 와 동일하게 kernel scale 1 은 화면의 긴 축 길이에 해당한다.
+    const float longAxis = static_cast<float>(BE1::Max(renderWidth, renderHeight));
     const BE1::Vec2 normalizedKernelExtents = CalcNormalizedKernelExtents();
+    const auto mapContentSize = [this, longAxis](uint32_t renderSize, uint32_t fftSize, float kernelExtent) {
+        // support (= content + 회전된 kernel) 는 paddingTrim 만큼 FFT 밖으로 나가도 되지만 content 는 항상 안에 둔다.
+        const float supportSize = renderSize + longAxis * kernelExtent;
+        const float maxScale = fftSize * (1.0f + fftBloomPaddingTrim) / supportSize;
+        return BE1::Clamp(renderSize * BE1::Min(fftBloomScreenScale, maxScale), 1.0f, static_cast<float>(fftSize));
+    };
 
-    // content 의 aspect ratio 를 유지하면서 fftBloomSize x fftBloomSize 안에 fit 된 크기 계산
-    float aspectFitContentW;
-    float aspectFitContentH;
-    if (renderWidth >= renderHeight) {
-        aspectFitContentW = static_cast<float>(fftBloomSize);
-        aspectFitContentH = static_cast<float>(fftBloomSize * renderHeight) / static_cast<float>(renderWidth);
-    } else {
-        aspectFitContentW = static_cast<float>(fftBloomSize * renderWidth) / static_cast<float>(renderHeight);
-        aspectFitContentH = static_cast<float>(fftBloomSize);
-    }
-
-    // normalized content extent 계산
-    const float normalizedContentExtentX = aspectFitContentW / static_cast<float>(fftBloomSize);
-    const float normalizedContentExtentY = aspectFitContentH / static_cast<float>(fftBloomSize);
-
-    // support extent (= content extent + kernel extent) 계산
-    const float supportExtentX = normalizedContentExtentX + normalizedKernelExtents.x;
-    const float supportExtentY = normalizedContentExtentY + normalizedKernelExtents.y;
-
-    // supportExtents 가 normalized [0, 1] 영역 내부로 들어오도록 scale 을 계산한다.
-    // paddingTrim 만큼 normalized 영역 밖으로 support 가 나가는 것을 허용한다.
-    const float allowedSupportExtent = 1.0f + fftBloomPaddingTrim;
-    const float convolutionExtentX = BE1::Max(supportExtentX, allowedSupportExtent);
-    const float convolutionExtentY = BE1::Max(supportExtentY, allowedSupportExtent);
-    const float scaleX = allowedSupportExtent / convolutionExtentX;
-    const float scaleY = allowedSupportExtent / convolutionExtentY;
-
-    // 컨벌루션에 필요한 패딩을 고려한 실제 content 크기와 오프셋을 계산한다.
-    const float contentW = BE1::Max(aspectFitContentW * scaleX, 1.0f);
-    const float contentH = BE1::Max(aspectFitContentH * scaleY, 1.0f);
-    const float contentX = (static_cast<float>(fftBloomSize) - contentW) * 0.5f;
-    const float contentY = (static_cast<float>(fftBloomSize) - contentH) * 0.5f;
+    const float contentW = mapContentSize(renderWidth, fftBloomWidth, normalizedKernelExtents.x);
+    const float contentH = mapContentSize(renderHeight, fftBloomHeight, normalizedKernelExtents.y);
+    const float contentX = (fftBloomWidth - contentW) * 0.5f;
+    const float contentY = (fftBloomHeight - contentH) * 0.5f;
     fftBloomMappedContentRect = BE1::RectF(contentX, contentY, contentW, contentH);
 
-    // 컨벌루션에 필요한 패딩을 고려한 커널의 축소 스케일을 계산한다.
-    fftBloomMappedKernelScale.x = (contentW / aspectFitContentW) * fftBloomKernelScale;
-    fftBloomMappedKernelScale.y = (contentH / aspectFitContentH) * fftBloomKernelScale;
+    // 각 축에 실제 content 축소율을 똑같이 적용해 resolve 후의 화면상 반경을 유지한다.
+    const float kernelSize = longAxis * fftBloomKernelScale;
+    fftBloomMappedKernelSize.x = kernelSize * (contentW / renderWidth);
+    fftBloomMappedKernelSize.y = kernelSize * (contentH / renderHeight);
 }
 
 bool BloomResources::CreatePyramidBloomTextures(uint32_t width, uint32_t height, uint32_t requestedBloomMipMaxLevelCount) {
@@ -603,16 +584,16 @@ static RHI::Buffer *CreateFFTBloomStructuredBuffer(const char *debugName, uint64
     return buffer;
 }
 
-bool BloomResources::CreateConvolutionBloomResources(uint32_t size) {
+bool BloomResources::CreateConvolutionBloomResources(uint32_t width, uint32_t height) {
     DestroyConvolutionBloomResources();
 
-    if (size == 0) {
+    if (width == 0 || height == 0) {
         return false;
     }
 
     // RG 배열 이후에 B0 배열을 담는다.
     constexpr uint64_t ColorPairCount = 2; // RG, B0
-    const uint64_t colorPairElementCount = uint64_t(size) * uint64_t(size) * ColorPairCount;
+    const uint64_t colorPairElementCount = uint64_t(width) * uint64_t(height) * ColorPairCount;
 
     // 커널 준비가 끝나면 같은 두 버퍼를 화면 FFT, 스펙트럼 곱과 IFFT 에 재사용한다.
     fftBloomScratchBufferA = CreateFFTBloomStructuredBuffer("BloomResources::fftBloomScratchBufferA", colorPairElementCount);
@@ -632,7 +613,8 @@ bool BloomResources::CreateConvolutionBloomResources(uint32_t size) {
         return false;
     }
 
-    fftBloomSize = size;
+    fftBloomWidth = width;
+    fftBloomHeight = height;
     fftBloomKernelDirty = true;
 
     return true;
@@ -651,9 +633,10 @@ void BloomResources::DestroyConvolutionBloomResources() {
         RHI::renderer->DestroyBuffer(fftBloomKernelSpectrumBuffer);
         fftBloomKernelSpectrumBuffer = nullptr;
     }
-    fftBloomSize = 0;
+    fftBloomWidth = 0;
+    fftBloomHeight = 0;
     fftBloomMappedContentRect = BE1::RectF(0.0f, 0.0f, 0.0f, 0.0f);
-    fftBloomMappedKernelScale = BE1::Vec2(1.0f, 1.0f);
+    fftBloomMappedKernelSize = BE1::Vec2(1.0f, 1.0f);
     fftBloomKernelDirty = true;
 }
 

@@ -1816,14 +1816,20 @@ void App::BuildImGuiOverlay() {
                         }
 
                         if (useConvolutionBloom) {
-                            static constexpr int convolutionBloomFFTMaxSizeOptions[] = { 256, 512, 1024 };
-                            int convolutionBloomFFTMaxSize = r_convolutionBloomFFTMaxSize.Get();
-                            int convolutionBloomFFTMaxSizeIndex = convolutionBloomFFTMaxSize <= 256 ? 0 : (convolutionBloomFFTMaxSize <= 512 ? 1 : 2);
-                            if (ImGui::Combo("FFT max size", &convolutionBloomFFTMaxSizeIndex,
+                            float screenPercentage = r_convolutionBloomScreenPercentage.Get();
+                            if (ImGui::SliderFloat("Screen percentage##Convolution", &screenPercentage, r_convolutionBloomScreenPercentage.GetMinValue(), r_convolutionBloomScreenPercentage.GetMaxValue(), "%.1f%%", ImGuiSliderFlags_AlwaysClamp)) {
+                                r_convolutionBloomScreenPercentage.Set(screenPercentage);
+                            }
+                            ImGui::SetItemTooltip("Target bloom resolution relative to the render size. Kernel padding and FFT limits can reduce it.");
+
+                            const int minFFTSize = r_convolutionBloomFFTMaxSize.GetMinValue();
+                            int fftMaxSizeIndex = BE1::Math::ILog2(r_convolutionBloomFFTMaxSize.Get() / minFFTSize);
+                            if (ImGui::Combo("FFT max size", &fftMaxSizeIndex,
                                 "256\0"
                                 "512\0"
-                                "1024\0")) {
-                                r_convolutionBloomFFTMaxSize.Set(convolutionBloomFFTMaxSizeOptions[convolutionBloomFFTMaxSizeIndex]);
+                                "1024\0"
+                                "2048\0")) {
+                                r_convolutionBloomFFTMaxSize.Set(minFFTSize << fftMaxSizeIndex);
                             }
 
                             float convolutionBloomPrefilterRadius = r_convolutionBloomPrefilterRadius.Get();

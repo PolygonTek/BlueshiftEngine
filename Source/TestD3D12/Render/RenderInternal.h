@@ -318,7 +318,8 @@ struct FrameBloom {
     RHI::ViewID                     bloomUpMipUAVs[RenderPyramidBloomMaxLevelCount] = {};
     uint32_t                        bloomMipCount = 0;
 
-    uint32_t                        fftBloomSize = 0;
+    uint32_t                        fftBloomWidth = 0;
+    uint32_t                        fftBloomHeight = 0;
     RHI::Buffer *                   fftBloomScratchBufferA = nullptr;
     RHI::Buffer *                   fftBloomScratchBufferB = nullptr;
     RHI::Texture *                  fftBloomKernelSourceTexture = nullptr;
@@ -334,7 +335,7 @@ struct FrameBloom {
     float                           fftBloomPaddingTrim = 0.0f;
     BE1::Vec2                       fftBloomKernelNormalizedExtents = BE1::Vec2(1.0f, 1.0f);
     BE1::RectF                      fftBloomMappedContentRect = BE1::RectF(0.0f, 0.0f, 0.0f, 0.0f);
-    BE1::Vec2                       fftBloomMappedKernelScale = BE1::Vec2(1.0f, 1.0f);
+    BE1::Vec2                       fftBloomMappedKernelSize = BE1::Vec2(1.0f, 1.0f);
     bool                            fftBloomKernelDirty = true;
 };
 

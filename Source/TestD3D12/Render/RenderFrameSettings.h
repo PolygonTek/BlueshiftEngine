@@ -191,6 +191,7 @@ struct RenderFrameSettings {
     float                       pyramidBloomDownsampleRadius;
     float                       pyramidBloomUpsampleRadius;
 
+    float                       convolutionBloomScreenScale;
     uint32_t                    convolutionBloomFFTMaxSize;
     float                       convolutionBloomPrefilterRadius;
     float                       convolutionBloomKernelScale;

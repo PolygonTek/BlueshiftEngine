@@ -2,7 +2,7 @@
 
 #define COMMON_ROOT_SIGNATURE "RootFlags(0), " \
     "DescriptorTable(SRV(t0), UAV(u0)), " \
-    "RootConstants(num32BitConstants=9, b0), " \
+    "RootConstants(num32BitConstants=7, b0), " \
     "StaticSampler(s100, addressU = TEXTURE_ADDRESS_CLAMP, addressV = TEXTURE_ADDRESS_CLAMP, addressW = TEXTURE_ADDRESS_CLAMP, filter = FILTER_MIN_MAG_MIP_LINEAR)"
 
 SamplerState linearClampSampler : register(s100);
@@ -31,22 +31,13 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
     // 출력 버퍼 시작이 커널 center 가 되도록 circular shift 된 좌표
     uint2 shiftedCoord = (outputCoord + bloomParams.outputSize / 2) % bloomParams.outputSize;
 
-    // 회전된 kernel 을 만들기 위해 sourceCoord 를 kernel center 기준으로 역방향 회전한다.
-    float2 sourceCoord = float2(shiftedCoord) + 0.5;
-    float2 halfSize = bloomParams.outputSize * 0.5;
- 
-    // content padding 으로 줄어든 만큼 kernel 도 줄여 resolve 후 screen-space radius 가 커지지 않도록 한다.
-    float2 mappedKernelScale = max(bloomParams.mappedKernelScale, float2(0.0001, 0.0001));
-    float2 centeredCoord = (sourceCoord - halfSize) / mappedKernelScale;
-    float2 rotatedCoord = float2(
-        centeredCoord.x * bloomParams.rotationCos + centeredCoord.y * bloomParams.rotationSin,
-        centeredCoord.y * bloomParams.rotationCos - centeredCoord.x * bloomParams.rotationSin) + halfSize;
+    // 축별 content 축소율을 보정한 뒤 커널 중심 기준으로 역회전해 resolve 후의 화면상 반경을 유지한다.
+    float2 centeredCoord = float2(shiftedCoord) + 0.5 - float2(bloomParams.outputSize) * 0.5;
+    float2 uv = centeredCoord.x * bloomParams.kernelUvStepX + centeredCoord.y * bloomParams.kernelUvStepY + 0.5;
 
-    // 회전된 좌표가 outputSize 안에 들어왔을 때만 샘플링하고, 그게 아니면 0 으로 채운다.
+    // 역회전된 좌표가 원본 커널 안에 있을 때만 샘플링하고 나머지는 0 으로 채운다.
     float3 color = float3(0.0, 0.0, 0.0);
-    if (all(rotatedCoord >= 0.0) && all(rotatedCoord < bloomParams.outputSize)) {
-        // 출력 버퍼 기준 좌표를 소스 텍스쳐 좌표로 변환
-        float2 uv = rotatedCoord * bloomParams.outputTexelSize;
+    if (all(uv >= 0.0) && all(uv < 1.0)) {
         color = max(kernelSourceTexture.SampleLevel(linearClampSampler, uv, bloomParams.kernelMipLevel).rgb, float3(0.0, 0.0, 0.0));
     }
 

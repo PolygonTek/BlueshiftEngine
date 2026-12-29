@@ -202,6 +202,7 @@ extern BE1::TRangedCVar<float>      r_pyramidBloomDownsampleRadius;
 extern BE1::TRangedCVar<float>      r_pyramidBloomUpsampleRadius;
 extern BE1::TRangedCVar<int>        r_pyramidBloomMipCount;
 
+extern BE1::TRangedCVar<float>      r_convolutionBloomScreenPercentage;
 extern BE1::TRangedCVar<int>        r_convolutionBloomFFTMaxSize;
 extern BE1::TRangedCVar<float>      r_convolutionBloomPrefilterRadius;
 extern BE1::TRangedCVar<float>      r_convolutionBloomKernelScale;

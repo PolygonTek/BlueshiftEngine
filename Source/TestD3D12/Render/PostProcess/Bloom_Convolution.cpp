@@ -27,7 +27,7 @@ bool Bloom::DispatchConvolutionBloom(RenderBackend &backend) const {
 
     const FrameBloom &data = backend.GetFrameCamera()->bloom;
 
-    if (data.renderWidth == 0 || data.renderHeight == 0 || data.fftBloomSize == 0) {
+    if (data.renderWidth == 0 || data.renderHeight == 0 || data.fftBloomWidth == 0 || data.fftBloomHeight == 0) {
         return false;
     }
 
@@ -91,16 +91,12 @@ bool Bloom::DispatchConvolutionBloomKernelPrepare(RenderBackend &backend) const 
     GpuTiming &gpuTiming = backend.GetGpuTiming();
     const FrameBloom &data = backend.GetFrameCamera()->bloom;
 
-    if (data.fftBloomSize == 0) {
-        return false;
-    }
-
     RHI::Texture *sourceTexture = data.fftBloomKernelSourceTexture;
     RHI::Buffer *spatialBuffer = data.fftBloomScratchBufferA;
     const uint32_t inputW = sourceTexture->GetWidth();
     const uint32_t inputH = sourceTexture->GetHeight();
-    const uint32_t outputW = data.fftBloomSize;
-    const uint32_t outputH = data.fftBloomSize;
+    const uint32_t outputW = data.fftBloomWidth;
+    const uint32_t outputH = data.fftBloomHeight;
     if (inputW == 0 || inputH == 0 || outputW == 0 || outputH == 0) {
         return false;
     }
@@ -109,26 +105,22 @@ bool Bloom::DispatchConvolutionBloomKernelPrepare(RenderBackend &backend) const 
     float rotationCos;
     BE1::Math::SinCos(DEG2RAD(data.fftBloomKernelRotation), rotationSin, rotationCos);
 
-    // 회전과 non-uniform kernel scale 을 적용한 뒤 출력 texel 하나가 덮는 source kernel texel footprint 로 mip level 을 계산한다.
-    const float mappedKernelScaleX = BE1::Max(data.fftBloomMappedKernelScale.x, 0.0001f);
-    const float mappedKernelScaleY = BE1::Max(data.fftBloomMappedKernelScale.y, 0.0001f);
-    const float sourceToOutputScaleX = static_cast<float>(inputW) / static_cast<float>(outputW);
-    const float sourceToOutputScaleY = static_cast<float>(inputH) / static_cast<float>(outputH);
-    const float sourceFootprintXX = sourceToOutputScaleX * rotationCos / mappedKernelScaleX;
-    const float sourceFootprintXY = sourceToOutputScaleY * rotationSin / mappedKernelScaleX;
-    const float sourceFootprintYX = sourceToOutputScaleX * rotationSin / mappedKernelScaleY;
-    const float sourceFootprintYY = sourceToOutputScaleY * rotationCos / mappedKernelScaleY;
-    const float sourceFootprintX = BE1::Math::Sqrt(sourceFootprintXX * sourceFootprintXX + sourceFootprintXY * sourceFootprintXY);
-    const float sourceFootprintY = BE1::Math::Sqrt(sourceFootprintYX * sourceFootprintYX + sourceFootprintYY * sourceFootprintYY);
-    const float kernelMipLevel = BE1::Max(BE1::Math::Log2(BE1::Max(sourceFootprintX, sourceFootprintY)), 0.0f);
-
+    // FFT 각 축의 한 texel 을 커널 UV 단위로 변환한 뒤 역회전한다. 직사각형 FFT 에서도 화면상 회전각이 유지된다.
+    const float invKernelW = 1.0f / data.fftBloomMappedKernelSize.x;
+    const float invKernelH = 1.0f / data.fftBloomMappedKernelSize.y;
     ConvolutionBloomKernelPrepareParams bloomParams = {};
     bloomParams.outputSize = uint2(outputW, outputH);
-    bloomParams.outputTexelSize = float2(1.0f / outputW, 1.0f / outputH);
-    bloomParams.rotationCos = rotationCos;
-    bloomParams.rotationSin = rotationSin;
-    bloomParams.mappedKernelScale = float2(data.fftBloomMappedKernelScale.x, data.fftBloomMappedKernelScale.y);
-    bloomParams.kernelMipLevel = kernelMipLevel;
+    bloomParams.kernelUvStepX = float2(rotationCos * invKernelW, -rotationSin * invKernelW);
+    bloomParams.kernelUvStepY = float2(rotationSin * invKernelH, rotationCos * invKernelH);
+
+    // 셰이더와 동일한 회전 및 non-uniform scale 을 적용한 source texel footprint 로 mip level 을 계산한다.
+    const auto footprintSquared = [inputW, inputH](const float2 &uvStep) {
+        const float x = uvStep.x * inputW;
+        const float y = uvStep.y * inputH;
+        return x * x + y * y;
+    };
+    const float maxFootprintSq = BE1::Max(footprintSquared(bloomParams.kernelUvStepX), footprintSquared(bloomParams.kernelUvStepY));
+    bloomParams.kernelMipLevel = 0.5f * BE1::Math::Log2(BE1::Max(maxFootprintSq, 1.0f));
 
     RHI::GPUBarrier startBarriers[] = {
         RHI::Renderer::MakeBufferBarrier(spatialBuffer, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::UnorderedAccess)
@@ -163,7 +155,7 @@ void Bloom::DispatchConvolutionBloomNormalizeKernelSpectrum(RenderBackend &backe
     RHI::Buffer *normalizedSpectrum = data.fftBloomKernelSpectrumBuffer;
 
     ConvolutionBloomNormalizeKernelSpectrumParams bloomParams = {};
-    bloomParams.channelElementCount = data.fftBloomSize * data.fftBloomSize / 2;
+    bloomParams.channelElementCount = data.fftBloomWidth * data.fftBloomHeight / 2;
 
     GpuTiming::ScopedTimer gpuScope(backend.GetGpuTiming(), commandList, GpuTiming::Tag::ConvolutionBloomNormalizeKernelSpectrum);
 
@@ -260,14 +252,14 @@ bool Bloom::DispatchConvolutionBloomScreenPrepare(RenderBackend &backend) const 
     GpuTiming &gpuTiming = backend.GetGpuTiming();
     const FrameBloom &data = backend.GetFrameCamera()->bloom;
 
-    if (data.renderWidth == 0 || data.renderHeight == 0 || data.fftBloomSize == 0) {
+    if (data.renderWidth == 0 || data.renderHeight == 0 || data.fftBloomWidth == 0 || data.fftBloomHeight == 0) {
         return false;
     }
 
     const uint32_t inputW = data.fftBloomConvolutionOutputWidth;
     const uint32_t inputH = data.fftBloomConvolutionOutputHeight;
-    const uint32_t outputW = data.fftBloomSize;
-    const uint32_t outputH = data.fftBloomSize;
+    const uint32_t outputW = data.fftBloomWidth;
+    const uint32_t outputH = data.fftBloomHeight;
     const uint32_t mipLevelCount = data.fftBloomConvolutionOutputMipCount;
     const float contentW = BE1::Max(data.fftBloomMappedContentRect.w, 1.0f);
     const float contentH = BE1::Max(data.fftBloomMappedContentRect.h, 1.0f);
@@ -322,11 +314,10 @@ bool Bloom::DispatchConvolutionBloomMultiplySpectrum(RenderBackend &backend) con
     const FrameBloom &data = backend.GetFrameCamera()->bloom;
     const RenderFrameSettings &renderFrameSettings = backend.GetFrameSettings();
 
-    if (data.renderWidth == 0 || data.renderHeight == 0 || data.fftBloomSize == 0) {
+    if (data.renderWidth == 0 || data.renderHeight == 0 || data.fftBloomWidth == 0 || data.fftBloomHeight == 0) {
         return false;
     }
 
-    const uint32_t fftSize = data.fftBloomSize;
     constexpr uint32_t ColorPairCount = 2; // RG, B0
 
     GpuTiming::ScopedTimer gpuScope(gpuTiming, commandList, GpuTiming::Tag::ConvolutionBloomMultiplySpectrum);
@@ -335,7 +326,8 @@ bool Bloom::DispatchConvolutionBloomMultiplySpectrum(RenderBackend &backend) con
         data.fftBloomKernelSpectrumBuffer,
         data.fftBloomScratchBufferB,
         data.fftBloomScratchBufferA,
-        fftSize,
+        data.fftBloomWidth,
+        data.fftBloomHeight,
         ColorPairCount,
         renderFrameSettings.convolutionBloomKernelGain);
 }
@@ -347,21 +339,16 @@ bool Bloom::DispatchConvolutionBloomResolve(RenderBackend &backend) const {
     GpuTiming &gpuTiming = backend.GetGpuTiming();
     const FrameBloom &data = backend.GetFrameCamera()->bloom;
 
-    if (data.fftBloomSize == 0) {
-        return false;
-    }
-
     const uint32_t inputW = data.renderWidth;
     const uint32_t inputH = data.renderHeight;
-    const uint32_t fftSize = data.fftBloomSize;
     const uint32_t outputW = data.fftBloomConvolutionOutputWidth;
     const uint32_t outputH = data.fftBloomConvolutionOutputHeight;
-    if (inputW == 0 || inputH == 0 || fftSize == 0 || outputW == 0 || outputH == 0) {
+    if (inputW == 0 || inputH == 0 || data.fftBloomWidth == 0 || data.fftBloomHeight == 0 || outputW == 0 || outputH == 0) {
         return false;
     }
 
     ConvolutionBloomResolveParams bloomParams = {};
-    bloomParams.inputSize = uint2(fftSize, fftSize);
+    bloomParams.inputSize = uint2(data.fftBloomWidth, data.fftBloomHeight);
     bloomParams.outputSize = uint2(outputW, outputH);
     bloomParams.outputTexelSize = float2(1.0f / outputW, 1.0f / outputH);
     bloomParams.contentOffset = float2(data.fftBloomMappedContentRect.x, data.fftBloomMappedContentRect.y);
@@ -404,14 +391,14 @@ bool Bloom::DispatchConvolutionBloomFFT(RenderBackend &backend) const {
 
     constexpr uint32_t PlaneCount = 2; // RG, B0
 
-    GpuFFT::FFTSize fftSizeEnum;
-    if (!GpuFFT::GetGpuFFTSize(data.fftBloomSize, fftSizeEnum)) {
+    GpuFFT::FFTSize fftSizeX, fftSizeY;
+    if (!GpuFFT::GetGpuFFTSize(data.fftBloomWidth, fftSizeX) || !GpuFFT::GetGpuFFTSize(data.fftBloomHeight, fftSizeY)) {
         return false;
     }
 
     GpuTiming::ScopedTimer gpuScope(gpuTiming, commandList, GpuTiming::Tag::ConvolutionBloomFFT);
 
-    return gpuFFT.DispatchFFTDualReal2D(commandList, data.fftBloomScratchBufferA, data.fftBloomScratchBufferB, fftSizeEnum, PlaneCount);
+    return gpuFFT.DispatchFFTDualReal2D(commandList, data.fftBloomScratchBufferA, data.fftBloomScratchBufferB, fftSizeX, fftSizeY, PlaneCount);
 }
 
 bool Bloom::DispatchConvolutionBloomIFFT(RenderBackend &backend) const {
@@ -422,12 +409,12 @@ bool Bloom::DispatchConvolutionBloomIFFT(RenderBackend &backend) const {
 
     constexpr uint32_t PlaneCount = 2; // RG, B0
 
-    GpuFFT::FFTSize fftSizeEnum;
-    if (!GpuFFT::GetGpuFFTSize(data.fftBloomSize, fftSizeEnum)) {
+    GpuFFT::FFTSize fftSizeX, fftSizeY;
+    if (!GpuFFT::GetGpuFFTSize(data.fftBloomWidth, fftSizeX) || !GpuFFT::GetGpuFFTSize(data.fftBloomHeight, fftSizeY)) {
         return false;
     }
 
     GpuTiming::ScopedTimer gpuScope(gpuTiming, commandList, GpuTiming::Tag::ConvolutionBloomIFFT);
 
-    return gpuFFT.DispatchIFFTDualReal2D(commandList, data.fftBloomScratchBufferA, data.fftBloomScratchBufferB, fftSizeEnum, PlaneCount);
+    return gpuFFT.DispatchIFFTDualReal2D(commandList, data.fftBloomScratchBufferA, data.fftBloomScratchBufferB, fftSizeX, fftSizeY, PlaneCount);
 }

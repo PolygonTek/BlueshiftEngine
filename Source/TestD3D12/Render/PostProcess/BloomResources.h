@@ -60,7 +60,8 @@ public:
     uint32_t                    GetBloomMipCount() const { return bloomMipCount; }
     const SharedPtr<Texture> &  GetBloomDirtMaskTexture() const { return bloomDirtMaskTexture; }
 
-    uint32_t                    GetFFTBloomSize() const { return fftBloomSize; }
+    uint32_t                    GetFFTBloomWidth() const { return fftBloomWidth; }
+    uint32_t                    GetFFTBloomHeight() const { return fftBloomHeight; }
     RHI::Buffer *               GetFFTBloomScratchBufferA() const { return fftBloomScratchBufferA; }
     RHI::Buffer *               GetFFTBloomScratchBufferB() const { return fftBloomScratchBufferB; }
     const SharedPtr<Texture> &  GetFFTBloomKernelTexture() const { return fftBloomKernelSourceTexture; }
@@ -77,7 +78,7 @@ public:
     float                       GetFFTBloomKernelScale() const { return fftBloomKernelScale; }
     float                       GetFFTBloomPaddingTrim() const { return fftBloomPaddingTrim; }
     const BE1::RectF &          GetFFTBloomMappedContentRect() const { return fftBloomMappedContentRect; }
-    const BE1::Vec2 &           GetFFTBloomMappedKernelScale() const { return fftBloomMappedKernelScale; }
+    const BE1::Vec2 &           GetFFTBloomMappedKernelSize() const { return fftBloomMappedKernelSize; }
 
     void                        UpdateConvolutionBloomMapping();
     void                        MarkConvolutionBloomKernelClean() { fftBloomKernelDirty = false; }
@@ -86,10 +87,10 @@ private:
     void                        PreparePyramidFrame(FrameBloom &outBloom) const;
     void                        PrepareConvolutionFrame(RenderFrame &frame, FrameBloom &outBloom);
     void                        EnsurePyramidResources(uint32_t requestedBloomMipMaxLevelCount);
-    void                        EnsureConvolutionResources(uint32_t maxFFTSize);
+    void                        EnsureConvolutionResources(float screenScale, uint32_t maxFFTSize);
     bool                        CreatePyramidBloomTextures(uint32_t width, uint32_t height, uint32_t requestedBloomMipMaxLevelCount);
     void                        DestroyPyramidBloomTextures();
-    bool                        CreateConvolutionBloomResources(uint32_t size);
+    bool                        CreateConvolutionBloomResources(uint32_t width, uint32_t height);
     void                        DestroyConvolutionBloomResources();
     bool                        CreateConvolutionBloomOutputTexture(uint32_t width, uint32_t height);
     void                        DestroyConvolutionBloomOutputTexture();
@@ -110,12 +111,14 @@ private:
     uint32_t                    bloomMipMaxLevelCount = 0;
     SharedPtr<Texture>          bloomDirtMaskTexture;
 
-    uint32_t                    fftBloomSize = 0;
+    uint32_t                    fftBloomWidth = 0;
+    uint32_t                    fftBloomHeight = 0;
+    float                       fftBloomScreenScale = 0.0f;
     SharedPtr<Texture>          fftBloomKernelSourceTexture;
     BE1::Vec2                   fftBloomKernelNormalizedExtents = BE1::Vec2(1.0f, 1.0f);
     RHI::Buffer *               fftBloomKernelSpectrumBuffer = nullptr;
-    BE1::RectF                  fftBloomMappedContentRect = BE1::RectF(0.0f, 0.0f, 0.0f, 0.0f); // fftBloomSize x fftBloomSize 공간에서 convolution padding 을 확보한 뒤 content 가 배치되는 픽셀 단위 영역
-    BE1::Vec2                   fftBloomMappedKernelScale = BE1::Vec2(1.0f, 1.0f); // content padding 에 따른 축소율과 fftBloomKernelScale 을 반영해 FFT 공간의 kernel 에 적용할 최종 X/Y scale
+    BE1::RectF                  fftBloomMappedContentRect = BE1::RectF(0.0f, 0.0f, 0.0f, 0.0f); // FFT 공간에서 convolution padding 을 확보한 뒤 content 가 배치되는 픽셀 단위 영역
+    BE1::Vec2                   fftBloomMappedKernelSize = BE1::Vec2(1.0f, 1.0f); // content 축소율과 fftBloomKernelScale 을 반영한 커널 전체의 X/Y 크기 (FFT texel 단위)
     float                       fftBloomKernelRotation = 0.0f;
     float                       fftBloomKernelScale = 1.0f;
     float                       fftBloomPaddingTrim = 0.0f;

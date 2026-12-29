@@ -225,7 +225,8 @@ CVAR_MINMAX(float, r_pyramidBloomUpsampleRadius, 1.0f, 0, "pyramid bloom upsampl
 CVAR_MINMAX(int, r_pyramidBloomMipCount, 8, 0, "pyramid bloom mip level count", 1, RenderPyramidBloomMaxLevelCount);
 
 // Convolution Bloom
-CVAR_MINMAX(int, r_convolutionBloomFFTMaxSize, 1024, BE1::CVar::Flag::Archive, "maximum convolution bloom FFT texture axis size", 256, 1024);
+CVAR_MINMAX(float, r_convolutionBloomScreenPercentage, 25.0f, BE1::CVar::Flag::Archive, "target convolution bloom resolution as a percentage of the render size", 12.5f, 50.0f);
+CVAR_MINMAX(int, r_convolutionBloomFFTMaxSize, 1024, BE1::CVar::Flag::Archive, "maximum convolution bloom FFT texture axis size", 256, 2048);
 CVAR_MINMAX(float, r_convolutionBloomPrefilterRadius, 5.0f, 0, "convolution bloom prefilter sample radius", 0.0f, 10.0f);
 CVAR_MINMAX(float, r_convolutionBloomKernelScale, 1.0f, 0, "convolution bloom kernel scale", 0.01f, 10.0f);
 CVAR_MINMAX(float, r_convolutionBloomKernelGain, 1.0f, 0, "convolution bloom normalized kernel gain", 0.0f, 10.0f);
@@ -318,6 +319,7 @@ RenderFrameSettings CaptureRenderFrameSettings() {
     settings.lightCullingDebugMode = static_cast<uint32_t>(r_lightCullingDebug.Get());
     settings.toneMappingOperator = static_cast<uint32_t>(r_toneMapOp.Get());
     settings.pyramidBloomMipMaxLevelCount = static_cast<uint32_t>(r_pyramidBloomMipCount.Get());
+    settings.convolutionBloomScreenScale = r_convolutionBloomScreenPercentage.Get() * 0.01f;
     settings.convolutionBloomFFTMaxSize = static_cast<uint32_t>(r_convolutionBloomFFTMaxSize.Get());
 
     settings.bloomMode = static_cast<RenderBloomMode>(r_bloom.Get());

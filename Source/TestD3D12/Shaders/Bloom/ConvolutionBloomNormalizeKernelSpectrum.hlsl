@@ -21,7 +21,7 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
         return;
     }
 
-    // 전치된 dual-real 스펙트럼은 R, G, B, 0 순서로 채널마다 N*N/2 개의 float2 를 사용한다.
+    // 전치된 dual-real 스펙트럼은 R, G, B, 0 순서로 채널마다 W*H/2 개의 float2 를 사용한다.
     // 각 채널의 첫 실수부는 정변환 전 커널 샘플의 합이며, 허수부에는 Nyquist 성분이 들어 있다.
     const float3 kernelSum = float3(inputSpectrum[0].x, inputSpectrum[channelSize].x, inputSpectrum[2 * channelSize].x);
     const float energy = GetLuma(kernelSum);
