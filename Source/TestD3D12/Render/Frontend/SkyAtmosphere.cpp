@@ -61,7 +61,7 @@ bool SkyAtmosphere::Desc::HasSameMoonDiskSettings(const Desc &rhs) const {
 }
 
 bool SkyAtmosphere::Desc::HasSameNightSkySettings(const Desc &rhs) const {
-    return nightSkyTexture == rhs.nightSkyTexture && nightSkyAxis == rhs.nightSkyAxis && nightSkyExposureEV == rhs.nightSkyExposureEV;
+    return nightSkyEnabled == rhs.nightSkyEnabled && nightSkyTexture == rhs.nightSkyTexture && nightSkyAxis == rhs.nightSkyAxis && nightSkyExposureEV == rhs.nightSkyExposureEV;
 }
 
 bool SkyAtmosphere::GetView(const BE1::Vec3 &cameraPos, float &outViewRadius, float3 &outPlanetUp) const {
@@ -141,7 +141,7 @@ bool SkyAtmosphere::Update(const Desc &src) {
     const bool moonDiskChanged = firstUpdate || !desc.HasSameMoonDiskSettings(src);
     const bool nightSkyAxisChanged = desc.nightSkyAxis != src.nightSkyAxis;
     const bool nightSkyExposureChanged = firstUpdate || desc.nightSkyExposureEV != src.nightSkyExposureEV;
-    const bool nightSkyChanged = desc.nightSkyTexture != src.nightSkyTexture || nightSkyAxisChanged || nightSkyExposureChanged;
+    const bool nightSkyChanged = desc.nightSkyEnabled != src.nightSkyEnabled || desc.nightSkyTexture != src.nightSkyTexture || nightSkyAxisChanged || nightSkyExposureChanged;
 
     if (!horizonChanged && !sunDiskChanged && !moonDiskChanged && !nightSkyChanged &&
         desc.applyToDirectionalLight == src.applyToDirectionalLight && desc.HasSameAerialPerspectiveSettings(src) &&

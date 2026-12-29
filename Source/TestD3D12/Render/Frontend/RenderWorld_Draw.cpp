@@ -170,7 +170,8 @@ RenderWorld::SkyState RenderWorld::GetSkyAtmosphereState() const {
 
     // 베이크는 밤하늘 로딩과 GPU 업로드를 기다린다. 실패한 텍스처는 제외한다.
     bool hasNightSky = false;
-    if (const Texture *texture = desc.nightSkyTexture.get()) {
+    if (desc.UsesNightSky()) {
+        const Texture *texture = desc.nightSkyTexture.get();
         const Texture::State state = texture->GetState();
 
         if (state == Texture::State::Loading || state == Texture::State::Reloading) {
@@ -2241,7 +2242,7 @@ void RenderWorld::SetupFrameAtmosphereSky(RenderFrame *frame, RenderCamera *rend
     const uint32_t atmosphereLightMask = frameSky.atmosphereLightMask;
     const bool hasAtmosphereLights = atmosphereLightMask != 0;
 
-    RHI::Texture *nightSkyTexture = skyEnabled && desc.nightSkyTexture ? desc.nightSkyTexture->GetReadyRHITexture() : nullptr;
+    RHI::Texture *nightSkyTexture = skyEnabled && desc.UsesNightSky() ? desc.nightSkyTexture->GetReadyRHITexture() : nullptr;
     const bool nightSkyReady = nightSkyTexture && nightSkyTexture->type == RHI::TextureType::Texture2D;
     const bool needsSky = skyEnabled && (hasAtmosphereLights || nightSkyReady);
 

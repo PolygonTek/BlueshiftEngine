@@ -45,21 +45,24 @@ public:
         float                               apOpticalDepthScale = 1.0f;         ///< AP 적분에 사용하는 광학적 거리 배율. 0 이면 AP 를 생략한다.
 
         float                               sunDiskAngularRadius = 0.004675f;   ///< 관측점에서 본 태양 원반의 각반경 (rad).
-        float                               sunDiskExposureEV = -4.0f;          ///< 태양 원반 휘도의 EV 보정. +1 EV 는 휘도 2배.
+        float                               sunDiskExposureEV = -3.0f;          ///< 태양 원반 휘도의 EV 보정. +1 EV 는 휘도 2배.
         float                               moonDiskAngularRadius = 0.00452f;   ///< 관측점에서 본 달 원반의 각반경 (rad).
-        float                               moonDiskExposureEV = -4.0f;         ///< 달 원반 휘도의 EV 보정.
+        float                               moonDiskExposureEV = -3.0f;         ///< 달 원반 휘도의 EV 보정.
         bool                                drawSunDisk = true;                 ///< Sun disk 를 그릴지 여부.
         bool                                drawMoonDisk = true;                ///< Moon disk 를 그릴지 여부.
 
+        bool                                nightSkyEnabled = true;             ///< 밤하늘 텍스처를 그린다.
         SharedPtr<Texture>                  nightSkyTexture;
         BE1::Mat3                           nightSkyAxis = BE1::Mat3::identity; ///< 천구 로컬 방향을 월드 방향으로 변환하는 회전.
-        float                               nightSkyExposureEV = -4.0f;         ///< 밤하늘 휘도의 EV 보정. +1 EV 는 휘도 2배.
+        float                               nightSkyExposureEV = -3.0f;         ///< 밤하늘 휘도의 EV 보정. +1 EV 는 휘도 2배.
 
         Desc();
 
         bool                                IsValid() const;
 
         bool                                operator==(const Desc &rhs) const;
+
+        bool                                UsesNightSky() const { return enabled && nightSkyEnabled && nightSkyTexture != nullptr; }
 
         bool                                HasSameScatteringSettings(const Desc &rhs) const;
         bool                                HasSameHorizonSettings(const Desc &rhs) const;

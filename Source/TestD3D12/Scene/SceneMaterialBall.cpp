@@ -39,7 +39,7 @@ void SceneMaterialBall::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physic
     renderWorld->SetSkyboxRotation(skyLightDesc.axis);
 
     app.SetCameraPitchYaw(25, 30);
-    app.SetCameraDistance(5.0f);
+    app.SetCameraDistance(3.0f);
 
     directionalLightEnabled = false;
 

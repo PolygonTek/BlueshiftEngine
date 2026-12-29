@@ -185,14 +185,17 @@ void ScenePlanet::BuildImGui() {
     if (directionChanged) {
         UpdateSunDirection();
     }
-    if (ImGui::SliderFloat("Illuminance", &sunLight.intensity, 0.0f, 20.0f, "%.2f lux", flags) && sunLight.renderLightHandle >= 0) {
+    bool lightingChanged = ImGui::ColorEdit3("Color", sunLight.linearColor.Ptr(), ImGuiColorEditFlags_Float);
+    lightingChanged |= ImGui::SliderFloat("Illuminance", &sunLight.intensity, 0.0f, 20.0f, "%.2f lux", flags);
+    if (lightingChanged && sunLight.renderLightHandle >= 0) {
         renderWorld->UpdateRenderLightLighting(sunLight.renderLightHandle, sunLight.linearColor, sunLight.intensity);
     }
 
     ImGui::SeparatorText("Sky Atmosphere");
     AtmosphereSettings &atmosphere = skyDesc.atmosphere;
 
-    ImGui::BeginDisabled(!showGround);
+    changed |= ImGui::Checkbox("Enabled", &skyDesc.enabled);
+    ImGui::BeginDisabled(!skyDesc.enabled || !showGround);
     changed |= ImGui::Checkbox("Apply to directional light", &skyDesc.applyToDirectionalLight);
     ImGui::SetItemTooltip("Attenuate the sunlight reaching the ground through the atmosphere.");
     ImGui::EndDisabled();
@@ -203,7 +206,8 @@ void ScenePlanet::BuildImGui() {
     ImGui::Spacing();
 
     constexpr auto sectionFlags = ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_SpanAvailWidth;
-    constexpr auto scaleFlags = ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoRoundToFormat | ImGuiSliderFlags_Logarithmic;
+    constexpr auto preciseFlags = flags | ImGuiSliderFlags_NoRoundToFormat;
+    constexpr auto scaleFlags = preciseFlags | ImGuiSliderFlags_Logarithmic;
 
     // 색과 배율을 따로 편집하여 배율을 0 으로 내려도 기존 색을 유지한다.
     if (ImGui::TreeNodeEx("Rayleigh", sectionFlags)) {
@@ -211,6 +215,8 @@ void ScenePlanet::BuildImGui() {
         ImGui::SetItemTooltip("Linear RGB weights for scattering by air molecules.");
         changed |= ImGui::SliderFloat("Scattering scale", &atmosphere.rayleighScatteringScale, 0.0f, 2.0f, "%.7f /km", scaleFlags);
         ImGui::SetItemTooltip("Molecular scattering at ground level.");
+        changed |= ImGui::SliderFloat("Scale height", &atmosphere.rayleighScaleHeight, 0.1f, 100.0f, "%.2f km", preciseFlags);
+        ImGui::SetItemTooltip("Height at which molecular density falls to 1/e of its ground value. Scales with atmosphere thickness from a 100 km reference.");
         ImGui::TreePop();
     }
 
@@ -224,6 +230,8 @@ void ScenePlanet::BuildImGui() {
         ImGui::SetItemTooltip("Higher values remove more light from the corresponding RGB channels.");
         changed |= ImGui::SliderFloat("Absorption scale", &atmosphere.mieAbsorptionScale, 0.0f, 5.0f, "%.7f /km", scaleFlags);
         ImGui::SetItemTooltip("Aerosol absorption at ground level.");
+        changed |= ImGui::SliderFloat("Scale height", &atmosphere.mieScaleHeight, 0.1f, 100.0f, "%.2f km", preciseFlags);
+        ImGui::SetItemTooltip("Height at which aerosol density falls to 1/e of its ground value. Scales with atmosphere thickness from a 100 km reference.");
         changed |= ImGui::SliderFloat("Phase g", &skyDesc.atmosphere.miePhaseG, 0.0f, 0.95f, "%.3f", flags);
         ImGui::TreePop();
     }
@@ -233,11 +241,15 @@ void ScenePlanet::BuildImGui() {
         ImGui::SetItemTooltip("Linear RGB weights for light absorbed by the ozone layer.");
         changed |= ImGui::SliderFloat("Absorption scale", &atmosphere.ozoneAbsorptionScale, 0.0f, 0.2f, "%.7f /km", scaleFlags);
         ImGui::SetItemTooltip("Absorption at the center of the ozone layer. The default settings correspond to 300 DU.");
+        changed |= ImGui::SliderFloat("Center height", &atmosphere.ozoneLayerCenterHeight, 0.0f, 60.0f, "%.2f km", preciseFlags);
+        ImGui::SetItemTooltip("Height of maximum ozone density. Scales with atmosphere thickness from a 100 km reference.");
+        changed |= ImGui::SliderFloat("Half width", &atmosphere.ozoneLayerHalfWidth, 0.1f, 20.0f, "%.2f km", preciseFlags);
+        ImGui::SetItemTooltip("Distance from the layer center to zero ozone density. Scales with atmosphere thickness from a 100 km reference.");
         ImGui::TreePop();
     }
 
     if (ImGui::TreeNodeEx("Aerial Perspective", sectionFlags)) {
-        ImGui::BeginDisabled(!showGround);
+        ImGui::BeginDisabled(!skyDesc.enabled || !showGround);
         changed |= ImGui::Checkbox("Enabled", &skyDesc.apEnabled);
         ImGui::SetItemTooltip("Apply scattering and extinction between the camera and the ground mesh. Select the AP mode under Render > Sky Atmosphere.");
         ImGui::BeginDisabled(!skyDesc.apEnabled);
@@ -254,11 +266,19 @@ void ScenePlanet::BuildImGui() {
 
     if (ImGui::TreeNodeEx("Sun disk", sectionFlags)) {
         changed |= ImGui::Checkbox("Enabled", &skyDesc.drawSunDisk);
+        changed |= ImGui::SliderAngle("Angular radius", &skyDesc.sunDiskAngularRadius, 0.05f, 2.0f, "%.3f deg", preciseFlags);
+        ImGui::SetItemTooltip("Apparent radius of the sun. A larger disk has lower surface brightness at the same illuminance.");
+        changed |= ImGui::SliderFloat("Exposure EV", &skyDesc.sunDiskExposureEV, -16.0f, 16.0f, "%.2f EV", flags);
+        ImGui::SetItemTooltip("Adjusts the sun disk brightness before bloom and tone mapping. +1 EV doubles its luminance. Scene lighting uses the light's illuminance.");
         ImGui::TreePop();
     }
 
     if (ImGui::TreeNodeEx("Night sky", sectionFlags)) {
+        changed |= ImGui::Checkbox("Enabled", &skyDesc.nightSkyEnabled);
+        ImGui::BeginDisabled(!skyDesc.UsesNightSky());
         changed |= ImGui::SliderFloat("Exposure EV", &skyDesc.nightSkyExposureEV, -16.0f, 16.0f, "%.2f EV", flags);
+        ImGui::SetItemTooltip("Adjusts the panorama brightness. +1 EV doubles its luminance.");
+        ImGui::EndDisabled();
         ImGui::TreePop();
     }
 

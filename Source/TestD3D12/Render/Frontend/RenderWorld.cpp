@@ -157,7 +157,7 @@ void RenderWorld::UpdateAtmosphereLUTSettings(const AtmosphereLUTSettings &newSe
     bool skyChanged;
     if (transmittanceChanged || skyViewChanged) {
         // 태양과 달은 두 LUT 를 모두 사용하고, 밤하늘은 투과율 LUT 만 사용한다.
-        skyChanged = (transmittanceChanged && skyAtmosphere.GetDesc().nightSkyTexture) || HasAtmosphereLight(renderLights);
+        skyChanged = (transmittanceChanged && skyAtmosphere.GetDesc().UsesNightSky()) || HasAtmosphereLight(renderLights);
     } else {
         // 다중 산란 LUT 설정만 바뀐 경우에는 이 LUT 를 사용하는 태양이 있을 때만 하늘과 Sky Light 를 갱신한다.
         skyChanged = skyAtmosphere.GetDesc().sunMSEnabled && HasAtmosphereLight(renderLights, false);
@@ -204,7 +204,7 @@ bool RenderWorld::UpdateSkyAtmosphere(const SkyAtmosphere::Desc &desc) {
     const bool skyChanged = (previousDesc.enabled || desc.enabled) &&
         (!previousDesc.HasSameScatteringSettings(desc) ||
          ((previousDesc.extendSkyBelowHorizon || desc.extendSkyBelowHorizon) && !previousDesc.HasSameHorizonSettings(desc)) ||
-         ((previousDesc.nightSkyTexture || desc.nightSkyTexture) && !previousDesc.HasSameNightSkySettings(desc)));
+         ((previousDesc.UsesNightSky() || desc.UsesNightSky()) && !previousDesc.HasSameNightSkySettings(desc)));
 
     if (!skyAtmosphere.Update(desc)) {
         BE_WARNLOG("RenderWorld::UpdateSkyAtmosphere: invalid descriptor\n");

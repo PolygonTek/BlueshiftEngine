@@ -43,7 +43,7 @@ void SceneSkinnedMesh::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physics
     renderWorld->SetSkyboxRotation(skyLightDesc.axis);
 
     app.SetCameraPitchYaw(30.0f, 0.0f);
-    app.SetCameraDistance(104.0f);
+    app.SetCameraDistance(82.0f);
 
     directionalLight.type = RenderLight::Type::Directional;
     directionalLight.atmosphereRole = RenderLight::AtmosphereRole::Sun;

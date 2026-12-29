@@ -247,7 +247,7 @@ void App::DestroyScene() {
 void App::ResetCamera() {
     targetCameraYaw = 0.0f;
     targetCameraPitch = 45.0f;
-    targetCameraDistance = 300.0f;
+    targetCameraDistance = 220.0f;
     SetCameraMaxDistance(DefaultCameraMaxDistance);
     targetCameraCenter = BE1::Vec3::origin;
 

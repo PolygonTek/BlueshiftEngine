@@ -65,7 +65,7 @@ void SceneReflection::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsW
     renderWorld->SetSkyboxLighting(skyLightDesc.linearColor, skyLightDesc.intensity);
     renderWorld->SetSkyboxRotation(skyLightDesc.axis);
     app.SetCameraPitchYaw(8.0f, 0.0f);
-    app.SetCameraDistance(12.0f);
+    app.SetCameraDistance(8.0f);
 
     planeMesh = meshManager.GetMesh("_defaultPlaneMesh");
     primitiveMeshes[0] = meshManager.GetMesh("_defaultSphereMesh");

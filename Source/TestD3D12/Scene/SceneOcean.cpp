@@ -64,7 +64,7 @@ void SceneOcean::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsWorld)
 
     constexpr float initialCameraYaw = 100.0f;
     app.SetCameraPitchYaw(9.0f, initialCameraYaw);
-    app.SetCameraDistance(80.0f);
+    app.SetCameraDistance(40.0f);
 
     timeOfDay.SetHour(9.0);
     timeOfDay.SetTimeScale(60.0);
@@ -260,7 +260,7 @@ void SceneOcean::Init(RenderWorld *renderWorld, BE1::PhysicsWorld *physicsWorld)
     fogDesc.enabled = false;
     fogDesc.baseHeight = oceanDesc.surface.height;
     fogDesc.heightFalloff = 0.01f;
-    fogDesc.medium.baseExtinction = 0.001f;
+    fogDesc.medium.baseExtinction = 0.0038f;
     renderWorld->AddHeightFog(fogDesc);
 }
 
@@ -272,9 +272,6 @@ void SceneOcean::Shutdown() {
     moonLight.renderLightHandle = -1;
     skyLightAdded = false;
     oceanAdded = false;
-#ifdef ENABLE_IMGUI
-    disabledNightSkyTexture.reset();
-#endif
 
     for (BuoyantObject &object : buoyantObjects) {
         if (object.rigidBody) {
@@ -344,7 +341,7 @@ void SceneOcean::ApplyTimeOfDay() {
 
     if (const SkyAtmosphere *skyAtmosphere = renderWorld->GetSkyAtmosphere()) {
         const SkyAtmosphere::Desc &desc = skyAtmosphere->GetDesc();
-        if (desc.enabled && desc.nightSkyTexture && desc.nightSkyAxis != timeOfDay.GetNightSkyAxis()) {
+        if (desc.UsesNightSky() && desc.nightSkyAxis != timeOfDay.GetNightSkyAxis()) {
             SkyAtmosphere::Desc settings = desc;
             settings.nightSkyAxis = timeOfDay.GetNightSkyAxis();
             renderWorld->UpdateSkyAtmosphere(settings);
@@ -508,12 +505,8 @@ void SceneOcean::BuildImGuiSkyAtmosphere() {
     }
 
     if (ImGui::TreeNodeEx("Night sky", sectionFlags)) {
-        bool nightSkyEnabled = settings.nightSkyTexture != nullptr;
-        if (ImGui::Checkbox("Enabled", &nightSkyEnabled)) {
-            settings.nightSkyTexture.swap(disabledNightSkyTexture);
-            changed = true;
-        }
-        ImGui::BeginDisabled(!nightSkyEnabled);
+        changed |= ImGui::Checkbox("Enabled", &settings.nightSkyEnabled);
+        ImGui::BeginDisabled(!settings.UsesNightSky());
         changed |= slider("Exposure EV", settings.nightSkyExposureEV, -16.0f, 16.0f, "%.2f EV",
             "Adjusts the panorama brightness. +1 EV doubles its luminance.");
         ImGui::EndDisabled();
@@ -522,7 +515,9 @@ void SceneOcean::BuildImGuiSkyAtmosphere() {
 
     if (changed) {
         // The panorama may have been disabled while the clock was running.
-        settings.nightSkyAxis = timeOfDay.GetNightSkyAxis();
+        if (settings.UsesNightSky() && !skyAtmosphere->GetDesc().UsesNightSky()) {
+            settings.nightSkyAxis = timeOfDay.GetNightSkyAxis();
+        }
         if (!renderWorld->UpdateSkyAtmosphere(settings)) {
             ImGui::TextColored(ImVec4(1.0f, 1.0f, 0.0f, 1.0f), "Atmosphere settings were rejected.");
         }

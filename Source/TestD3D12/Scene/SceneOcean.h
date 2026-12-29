@@ -22,7 +22,6 @@
 
 class Material;
 class Mesh;
-class Texture;
 
 namespace BE1 {
     class Collider;
@@ -76,7 +75,6 @@ private:
     bool                        skyLightAdded = false;
 
 #ifdef ENABLE_IMGUI
-    SharedPtr<Texture>          disabledNightSkyTexture;
     float                       skyLightRotation = 0.0f;
 #endif
 };

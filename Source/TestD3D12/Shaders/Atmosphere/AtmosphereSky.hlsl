@@ -1,5 +1,6 @@
 #include "../Fullscreen/FullscreenTriangle.hlsli"
 #include "../ShaderInterop.h"
+#include "../Colors.hlsli"
 #include "SkyViewLUT.hlsli"
 #include "TransmittanceLUT.hlsli"
 
@@ -97,7 +98,8 @@ float3 EvaluateSkyLuminance(float3 viewDir, float3 viewHorizontal, float mu, Nig
 
     const bool hitsGround = mu < 0.0f && mu <= skyRenderParams.horizonCosine;
     const float v = hitsAtmosphere ? SkyViewLUTCoordV(skyRenderParams, mu, hitsGround) : 0.0f;
-    float3 color = 0.0f;
+    float3 atmosphereLuminance = 0.0f;
+    float3 diskLuminance = 0.0f;
 
     [unroll]
     for (uint i = 0; i < AtmosphereMaxLights; ++i) {
@@ -111,7 +113,7 @@ float3 EvaluateSkyLuminance(float3 viewDir, float3 viewHorizontal, float mu, Nig
         // skyViewLUT 에서 viewDir 방향의 대기 스카이 색을 샘플링하여 색을 더한다.
         [branch]
         if (hitsAtmosphere) {
-            color += SampleSkyViewLuminance(skyViewLUT[i], linearClamp, skyRenderParams, disk, viewHorizontal, v);
+            atmosphereLuminance += SampleSkyViewLuminance(skyViewLUT[i], linearClamp, skyRenderParams, disk, viewHorizontal, v);
         }
 
         [branch]
@@ -133,7 +135,7 @@ float3 EvaluateSkyLuminance(float3 viewDir, float3 viewHorizontal, float mu, Nig
 
                 // 천체의 illuminance 와 viewDir 에서 천체 방향으로 광선이 대기를 통과할 때의 대기 투과율을 곱하여 천체 원반의 색을 계산한다.
                 const float3 diskIlluminance = disk.illuminance * transmittance;
-                color += LimitSkyLuminance(diskIlluminance, disk.illuminanceToLuminanceScale) * coverage;
+                diskLuminance += LimitSkyLuminance(diskIlluminance, disk.illuminanceToLuminanceScale) * coverage;
 
                 // 원반은 그 뒤의 별만 가린다. 대기 산란광은 그대로 유지한다.
                 nightSkyLuminance *= 1.0f - coverage;
@@ -141,7 +143,16 @@ float3 EvaluateSkyLuminance(float3 viewDir, float3 viewHorizontal, float mu, Nig
         }
     }
 
-    return LimitSkyLuminance(color + nightSkyLuminance);
+    // 밤하늘 노출과 관계없이 원반을 제외한 대기 산란광의 휘도로 별빛의 가시성을 정한다.
+    if (drawNightSky && hitsAtmosphere) {
+        const float fadeStart = 0.001f;
+        const float fadeEnd = 0.015f;
+        const float minVisibility = 0.0625f;
+        const float fade = smoothstep(fadeStart, fadeEnd, GetLuma(atmosphereLuminance));
+        nightSkyLuminance *= lerp(1.0f, minVisibility, fade);
+    }
+
+    return LimitSkyLuminance(atmosphereLuminance + diskLuminance + nightSkyLuminance);
 }
 
 [RootSignature(ATMOSPHERE_SKY_ROOT_SIGNATURE)]
