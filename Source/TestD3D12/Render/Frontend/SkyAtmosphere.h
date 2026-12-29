@@ -45,7 +45,7 @@ public:
         float                               apOpticalDepthScale = 1.0f;         ///< AP 적분에 사용하는 광학적 거리 배율. 0 이면 AP 를 생략한다.
 
         float                               sunDiskAngularRadius = 0.004675f;   ///< 관측점에서 본 태양 원반의 각반경 (rad).
-        float                               sunDiskExposureEV = 0.0f;           ///< 태양 원반 휘도의 EV 보정. +1 EV 는 휘도 2배.
+        float                               sunDiskExposureEV = -4.0f;          ///< 태양 원반 휘도의 EV 보정. +1 EV 는 휘도 2배.
         float                               moonDiskAngularRadius = 0.00452f;   ///< 관측점에서 본 달 원반의 각반경 (rad).
         float                               moonDiskExposureEV = -4.0f;         ///< 달 원반 휘도의 EV 보정.
         bool                                drawSunDisk = true;                 ///< Sun disk 를 그릴지 여부.

@@ -197,6 +197,8 @@ struct RenderFrameSettings {
     float                       convolutionBloomKernelGain;
     float                       convolutionBloomKernelRotation;
     float                       convolutionBloomPaddingTrim;
+    float                       convolutionBloomRadialGlowWeight;
+    float                       convolutionBloomRadialGlowScale;
 
     bool                        skipViewCulling;
     bool                        skipDrawCamera2D;

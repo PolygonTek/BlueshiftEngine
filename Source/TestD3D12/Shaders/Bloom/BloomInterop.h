@@ -51,11 +51,15 @@ struct ConvolutionBloomKernelPrepareParams {
     uint2 outputSize;
     float2 kernelUvStepX;
     float2 kernelUvStepY;
+    float2 kernelUvLimit;
     float kernelMipLevel;
+    float radialGlowInvSigmaSq;
+    float radialGlowAmplitude;
 };
 
 struct ConvolutionBloomNormalizeKernelSpectrumParams {
     uint channelElementCount;
+    float radialGlowWeight;
 };
 
 struct ConvolutionBloomPrefilterParams {
@@ -116,8 +120,8 @@ struct ConvolutionBloomApplyDispersionParams {
 static_assert(sizeof(BloomPrefilterParams) == 40, "BloomPrefilterParams must match the HLSL root constants");
 static_assert(sizeof(BloomDownsampleParams) == 20, "BloomDownsampleParams must match the HLSL root constants");
 static_assert(sizeof(BloomUpsampleParams) == 32, "BloomUpsampleParams must match the HLSL root constants");
-static_assert(sizeof(ConvolutionBloomKernelPrepareParams) == 28, "ConvolutionBloomKernelPrepareParams must match the HLSL root constants");
-static_assert(sizeof(ConvolutionBloomNormalizeKernelSpectrumParams) == 4, "ConvolutionBloomNormalizeKernelSpectrumParams must match the HLSL root constants");
+static_assert(sizeof(ConvolutionBloomKernelPrepareParams) == 44, "ConvolutionBloomKernelPrepareParams must match the HLSL root constants");
+static_assert(sizeof(ConvolutionBloomNormalizeKernelSpectrumParams) == 8, "ConvolutionBloomNormalizeKernelSpectrumParams must match the HLSL root constants");
 static_assert(sizeof(ConvolutionBloomPrefilterParams) == 24, "ConvolutionBloomPrefilterParams must match the HLSL root constants");
 static_assert(sizeof(ConvolutionBloomScreenPrepareParams) == 44, "ConvolutionBloomScreenPrepareParams must match the HLSL root constants");
 static_assert(sizeof(ConvolutionBloomResolveParams) == 40, "ConvolutionBloomResolveParams must match the HLSL root constants");

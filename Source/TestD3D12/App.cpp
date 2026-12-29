@@ -280,7 +280,12 @@ void App::CheckModifiedCVars() {
         r_convolutionBloomKernelContrast.ClearModified();
     }
 
-    if (app_convolutionBloomKernelSource.Get() == static_cast<int>(App::ConvolutionBloomKernelSource::Preset) && (kernelSourceModified || kernelPresetModified)) {
+    const bool paddingEnergyModified = r_convolutionBloomPaddingEnergy.IsModified();
+    if (paddingEnergyModified) {
+        r_convolutionBloomPaddingEnergy.ClearModified();
+    }
+
+    if (app_convolutionBloomKernelSource.Get() == static_cast<int>(App::ConvolutionBloomKernelSource::Preset) && (kernelSourceModified || kernelPresetModified || paddingEnergyModified)) {
         SetConvolutionBloomKernelPreset(app_convolutionBloomKernelPreset.Get());
     }
 
@@ -291,6 +296,14 @@ void App::CheckModifiedCVars() {
         }
         if (apertureChanged || kernelParamsModified) {
             RegenerateConvolutionBloomKernel();
+        } else if (paddingEnergyModified && convolutionBloomKernelGenerationRequestSerial == 0 && convolutionBloomGeneratedKernelTexture) {
+            // 생성 중이면 결과를 받을 때 최신 보존율이 적용된다. 보존율만 바뀌면 기존 커널의 경계만 갱신한다.
+            BE1::Image kernelImage;
+            if (renderSystem->GetConvolutionBloomKernelGenerator().ReadKernelImage(kernelImage)) {
+                renderCamera->GetBloomResources().SetConvolutionBloomKernelTexture(convolutionBloomGeneratedKernelTexture, kernelImage, true);
+            } else {
+                BE_WARNLOG("App::CheckModifiedCVars: failed to read convolution bloom kernel for padding\n");
+            }
         }
     }
 
@@ -942,7 +955,7 @@ void App::ProcessConvolutionBloomKernelGenerationResult() {
 
     char kernelTextureName[128];
     BE1::Str::snPrintf(kernelTextureName, sizeof(kernelTextureName), "_Generated/ConvolutionBloom/ApertureKernel_%u", ++convolutionBloomGeneratedKernelSerial);
-    if (renderCamera->GetBloomResources().SetConvolutionBloomKernelFromImage(kernelTextureName, kernelImage)) {
+    if (renderCamera->GetBloomResources().SetConvolutionBloomKernelFromImage(kernelTextureName, kernelImage, true)) {
         convolutionBloomGeneratedKernelTexture = renderCamera->GetBloomResources().GetFFTBloomKernelTexture();
     } else {
         BE_WARNLOG("App::ProcessConvolutionBloomKernelGenerationResult: failed to create generated convolution bloom kernel texture\n");

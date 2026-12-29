@@ -2,7 +2,7 @@
 
 #define COMMON_ROOT_SIGNATURE "RootFlags(0), " \
     "DescriptorTable(SRV(t0), UAV(u0)), " \
-    "RootConstants(num32BitConstants=7, b0), " \
+    "RootConstants(num32BitConstants=11, b0), " \
     "StaticSampler(s100, addressU = TEXTURE_ADDRESS_CLAMP, addressV = TEXTURE_ADDRESS_CLAMP, addressW = TEXTURE_ADDRESS_CLAMP, filter = FILTER_MIN_MAG_MIP_LINEAR)"
 
 SamplerState linearClampSampler : register(s100);
@@ -37,11 +37,26 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
 
     // 역회전된 좌표가 원본 커널 안에 있을 때만 샘플링하고 나머지는 0 으로 채운다.
     float3 color = float3(0.0, 0.0, 0.0);
-    if (all(uv >= 0.0) && all(uv < 1.0)) {
+    [branch]
+    if (all(uv >= 0.0) && all(uv < bloomParams.kernelUvLimit)) {
         color = max(kernelSourceTexture.SampleLevel(linearClampSampler, uv, bloomParams.kernelMipLevel).rgb, float3(0.0, 0.0, 0.0));
     }
 
-    // buffer 의 앞쪽에는 rg 배열만 담고, 이후에 b0 배열을 담는다. (패킹된 FFTDualReal 셰이더를 사용하기에 유리)
+    // 회전과 커널 UV 경계에 영향을 받지 않도록 FFT texel 좌표에서 원형 Glow 를 계산한다.
+    float glow = 0.0;
+    [branch]
+    if (bloomParams.radialGlowInvSigmaSq > 0.0) {
+        float r2 = dot(centeredCoord, centeredCoord) * bloomParams.radialGlowInvSigmaSq;
+        [branch]
+        if (r2 < 16.0) {
+            // 4 sigma 에서 자른다. 안쪽 Gaussian 은 sigma 가 절반이므로 같은 에너지를 갖도록 높이를 4배로 한다.
+            float q = exp(-0.5 * r2);
+            float q2 = q * q;
+            glow = (4.0 * q2 * q2 + q) * bloomParams.radialGlowAmplitude;
+        }
+    }
+
+    // Dual-real FFT 의 두 입력을 (R, G), (B, Glow) 로 패킹한다.
     kernelSpectrumBuffer[outputIndex] = color.rg;
-    kernelSpectrumBuffer[outputPixelCount + outputIndex] = float2(color.b, 0.0);
+    kernelSpectrumBuffer[outputPixelCount + outputIndex] = float2(color.b, glow);
 }

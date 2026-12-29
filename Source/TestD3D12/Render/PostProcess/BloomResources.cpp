@@ -124,6 +124,9 @@ void BloomResources::PrepareConvolutionFrame(RenderFrame &frame, FrameBloom &out
     outBloom.fftBloomKernelDirty = updateFFTBloomKernelBuffer;
 
     if (updateFFTBloomKernelBuffer) {
+        outBloom.fftBloomApertureKernelMeanLuminance = fftBloomApertureKernelMeanLuminance;
+        outBloom.fftBloomRadialGlowWeight = fftBloomRadialGlowWeight;
+        outBloom.fftBloomRadialGlowSigma = fftBloomRadialGlowSigma;
         fftBloomKernelDirty = false;
     }
 
@@ -150,6 +153,20 @@ void BloomResources::EnsureConvolutionResources(const RenderFrameSettings &frame
     SetConvolutionBloomKernelScale(frameSettings.convolutionBloomKernelScale);
     SetConvolutionBloomPaddingTrim(frameSettings.convolutionBloomPaddingTrim);
 
+    // 비동기 생성 중에는 이전 커널을 계속 쓰므로 실제 적용된 조리개 커널에만 Glow 를 섞는다.
+    const float glowWeight = fftBloomApertureKernelMeanLuminance > 0.0f ? frameSettings.convolutionBloomRadialGlowWeight : 0.0f;
+    const float glowScale = glowWeight > 0.0f ? frameSettings.convolutionBloomRadialGlowScale : 0.0f;
+
+    if (fftBloomRadialGlowWeight != glowWeight) {
+        fftBloomRadialGlowWeight = glowWeight;
+        fftBloomKernelDirty = true;
+    }
+
+    if (fftBloomRadialGlowScale != glowScale) {
+        fftBloomRadialGlowScale = glowScale;
+        fftBloomMappingDirty = true;
+    }
+
     const float screenScale = frameSettings.convolutionBloomScreenScale;
     const uint32_t maxFFTSize = frameSettings.convolutionBloomFFTMaxSize;
 
@@ -165,10 +182,7 @@ void BloomResources::EnsureConvolutionResources(const RenderFrameSettings &frame
 
     const uint32_t requestedConvolutionBloomWidth = renderWidth > 1 ? renderWidth >> 1 : 1;
     const uint32_t requestedConvolutionBloomHeight = renderHeight > 1 ? renderHeight >> 1 : 1;
-    const bool hasReusableConvolutionBloomTexture =
-        fftBloomConvolutionOutputTexture &&
-        fftBloomConvolutionOutputWidth == requestedConvolutionBloomWidth &&
-        fftBloomConvolutionOutputHeight == requestedConvolutionBloomHeight;
+    const bool hasReusableConvolutionBloomTexture = fftBloomConvolutionOutputTexture && fftBloomConvolutionOutputWidth == requestedConvolutionBloomWidth && fftBloomConvolutionOutputHeight == requestedConvolutionBloomHeight;
 
     if (!hasReusableConvolutionBloomTexture && !CreateConvolutionBloomOutputTexture(requestedConvolutionBloomWidth, requestedConvolutionBloomHeight)) {
         DestroyConvolutionBloomOutputTexture();
@@ -253,7 +267,11 @@ static void WriteConvolutionBloomKernelBoundsDebugImage(const BE1::Image &kernel
 }
 
 // 원본 컨볼루션 커널 이미지에서 FFT 패딩에 필요한 normalized extents 를 계산한다.
-BE1::Vec2 BloomResources::CalcConvolutionBloomKernelExtents(const BE1::Image &kernelImage) {
+static BE1::Vec2 CalcConvolutionBloomKernelExtents(const BE1::Image &kernelImage, float retainedKernelEnergyFraction, float *outMeanLuminance) {
+    if (outMeanLuminance) {
+        *outMeanLuminance = 0.0f;
+    }
+
     const int width = kernelImage.GetWidth();
     const int height = kernelImage.GetHeight();
 
@@ -261,12 +279,15 @@ BE1::Vec2 BloomResources::CalcConvolutionBloomKernelExtents(const BE1::Image &ke
         return BE1::Vec2(1.0f, 1.0f);
     }
 
-    // 전체 luminance 에너지의 99.98% 이상을 보존하는 대칭 바운딩 박스를 계산한다.
-    static constexpr float retainedKernelEnergyFraction = 0.9998f;
+    // 지정한 비율의 luminance 에너지를 보존하는 대칭 바운딩 박스를 계산한다.
     float luminanceSum;
     BE1::Rect bounds;
     if (!kernelImage.ComputeLuminanceEnergyBounds(0, 0, retainedKernelEnergyFraction, true, bounds, luminanceSum) || luminanceSum <= 0.000001f) {
         return BE1::Vec2(1.0f, 1.0f);
+    }
+
+    if (outMeanLuminance) {
+        *outMeanLuminance = luminanceSum / (static_cast<float>(width) * height);
     }
 
     if (r_convolutionBloomDebug.Get()) {
@@ -292,7 +313,7 @@ BE1::Vec2 BloomResources::CalcConvolutionBloomKernelExtents(const BE1::Image &ke
     return BE1::Vec2(BE1::Min(kernelExtentX, 1.0f), BE1::Min(kernelExtentY, 1.0f));
 }
 
-bool BloomResources::SetConvolutionBloomKernelFromImage(const char *textureName, const BE1::Image &kernelImage) {
+bool BloomResources::SetConvolutionBloomKernelFromImage(const char *textureName, const BE1::Image &kernelImage, bool fromAperture) {
     if (kernelImage.IsEmpty()) {
         return false;
     }
@@ -302,15 +323,13 @@ bool BloomResources::SetConvolutionBloomKernelFromImage(const char *textureName,
         return false;
     }
 
-    const BE1::Vec2 normalizedKernelExtents = CalcConvolutionBloomKernelExtents(kernelImage);
-
     SharedPtr<BE1::Image> textureImage = MakeShared<BE1::Image>(kernelImage);
     SharedPtr<Texture> texture = textureManager.AllocTexture(textureName);
     if (!texture->Create2D(std::move(textureImage), Texture::Flag::HighQuality)) {
         return false;
     }
 
-    SetConvolutionBloomKernelTexture(std::move(texture), normalizedKernelExtents);
+    SetConvolutionBloomKernelTexture(std::move(texture), kernelImage, fromAperture);
     return true;
 }
 
@@ -324,25 +343,30 @@ bool BloomResources::SetConvolutionBloomKernelFromFile(const char *filename) {
         return false;
     }
 
-    const BE1::Vec2 normalizedKernelExtents = CalcConvolutionBloomKernelExtents(kernelImage);
-
     SharedPtr<Texture> texture = textureManager.GetTexture(filename, Texture::Flag::HighQuality);
     if (!texture) {
         return false;
     }
 
-    SetConvolutionBloomKernelTexture(std::move(texture), normalizedKernelExtents);
+    SetConvolutionBloomKernelTexture(std::move(texture), kernelImage, false);
     return true;
 }
 
-void BloomResources::SetConvolutionBloomKernelTexture(SharedPtr<Texture> texture, const BE1::Vec2 &normalizedKernelExtents) {
-    if (fftBloomKernelSourceTexture != texture) {
+void BloomResources::SetConvolutionBloomKernelTexture(SharedPtr<Texture> texture, const BE1::Image &kernelImage, bool fromAperture) {
+    const float paddingEnergy = r_convolutionBloomPaddingEnergy.Get() / 100.0f;
+    float apertureKernelMeanLuminance = 0.0f;
+    const BE1::Vec2 normalizedKernelExtents = CalcConvolutionBloomKernelExtents(kernelImage, paddingEnergy, fromAperture ? &apertureKernelMeanLuminance : nullptr);
+
+    if (fftBloomKernelSourceTexture != texture || fftBloomApertureKernelMeanLuminance != apertureKernelMeanLuminance) {
         fftBloomKernelSourceTexture = std::move(texture);
+        fftBloomApertureKernelMeanLuminance = apertureKernelMeanLuminance;
         fftBloomKernelDirty = true;
     }
 
-    if (fftBloomKernelNormalizedExtents != normalizedKernelExtents) {
+    // 회절 경계가 같아도 같은 보존율로 계산하는 Glow 패딩은 바뀔 수 있다.
+    if (fftBloomKernelNormalizedExtents != normalizedKernelExtents || fftBloomPaddingEnergy != paddingEnergy) {
         fftBloomKernelNormalizedExtents = normalizedKernelExtents;
+        fftBloomPaddingEnergy = paddingEnergy;
         fftBloomMappingDirty = true;
     }
 }
@@ -397,10 +421,47 @@ BE1::Vec2 BloomResources::CalcNormalizedKernelExtents() const {
     return normalizedKernelExtents;
 }
 
+// KernelPrepare 의 두 Gaussian 을 4 sigma 원 안에서 적분한다. 대칭이므로 한 사분면의 열 합만 필요하다.
+static uint32_t CalcRadialGlowPadding(float sigma, uint32_t radius, float paddingEnergy) {
+    if (radius == 0 || paddingEnergy >= 1.0f) {
+        return radius;
+    }
+
+    const float invSigmaSq = 1.0f / (sigma * sigma);
+    float *columnEnergy = static_cast<float *>(_alloca(sizeof(float) * radius));
+    double totalEnergy = 0.0;
+    float outerSumY = 0.0f;
+    float innerSumY = 0.0f;
+    float y = 0.5f;
+
+    // 바깥 열부터 중심으로 이동하면 원에 포함되는 행이 늘기만 한다. 두 축을 분리해 O(radius) 에 계산한다.
+    for (uint32_t i = radius; i > 0; --i) {
+        const float x = i - 0.5f;
+        while ((x * x + y * y) * invSigmaSq < 16.0f) {
+            const float q = BE1::Math::Exp(-0.5f * y * y * invSigmaSq);
+            outerSumY += q;
+            innerSumY += q * q * q * q;
+            y += 1.0f;
+        }
+
+        const float q = BE1::Math::Exp(-0.5f * x * x * invSigmaSq);
+        columnEnergy[i - 1] = q * outerSumY + 4.0f * q * q * q * q * innerSumY;
+        totalEnergy += columnEnergy[i - 1];
+    }
+
+    // 회절 커널과 동일하게 허용 손실을 두 축에 반씩 배분한다.
+    double discardBudget = totalEnergy * (1.0 - paddingEnergy) * 0.5;
+    while (radius > 1 && columnEnergy[radius - 1] <= discardBudget) {
+        discardBudget -= columnEnergy[--radius];
+    }
+    return radius;
+}
+
 // Resolve 는 원본 이미지 영역만 읽으므로 원형 convolution 의 반대편 복사본과 한 반경만큼 떨어지면 된다.
-static uint32_t SelectBloomFFTSize(uint32_t imageSize, uint32_t kernelSize, float paddingTrim) {
-    // PaddingTrim 은 패딩에만 적용하고 이미지와 커널 자체는 각각 FFT 안에 둔다.
-    const uint32_t fftSize = BE1::Math::RoundUpPowerOfTwo(BE1::Max(256u, BE1::Max(imageSize, kernelSize)));
+static uint32_t SelectBloomFFTSize(uint32_t imageSize, uint32_t kernelSize, uint32_t glowRadius, uint32_t glowPadding, float paddingTrim) {
+    // Glow 전체 직경은 FFT 안에 유지하고, 화면 가장자리에는 에너지 기준 패딩을 확보한다. Trim 은 회절에만 적용한다.
+    const uint32_t minSize = BE1::Max(imageSize + glowPadding, BE1::Max(kernelSize, 2u * glowRadius));
+    const uint32_t fftSize = BE1::Math::RoundUpPowerOfTwo(BE1::Max(256u, minSize));
     const uint32_t padding = (kernelSize + 1) / 2;
     return imageSize + padding <= fftSize * (1.0f + paddingTrim) ? fftSize : fftSize * 2;
 }
@@ -413,14 +474,23 @@ bool BloomResources::UpdateConvolutionBloomMapping(float screenScale, uint32_t m
     struct Layout {
         uint32_t imageWidth, imageHeight;
         uint32_t fftWidth, fftHeight;
+        float glowSigma;
     };
     const auto calcLayout = [&](uint32_t imageWidth, uint32_t imageHeight) {
         const uint32_t longAxis = BE1::Max(imageWidth, imageHeight);
         const uint32_t kernelWidth = static_cast<uint32_t>(BE1::Math::Ceil(longAxis * normalizedKernelExtents.x));
         const uint32_t kernelHeight = static_cast<uint32_t>(BE1::Math::Ceil(longAxis * normalizedKernelExtents.y));
+
+        // 패딩을 제외한 이미지 긴 축의 1% 를 바깥쪽 sigma 로 삼고, 4 sigma 까지만 사용한다.
+        // 아주 작은 이미지에서도 중앙의 네 texel 에 Glow 가 남도록 한다.
+        const float glowSigma = fftBloomRadialGlowScale > 0.0f ? BE1::Max(0.5f, longAxis * 0.01f * fftBloomRadialGlowScale) : 0.0f;
+        const uint32_t glowRadius = static_cast<uint32_t>(BE1::Math::Ceil(4.0f * glowSigma));
+
+        // 상한을 초과한 후보는 아래에서 축소하므로 패딩 적분을 생략한다.
+        const uint32_t glowPadding = longAxis <= maxFFTSize ? CalcRadialGlowPadding(glowSigma, glowRadius, fftBloomPaddingEnergy) : glowRadius;
         return Layout{ imageWidth, imageHeight,
-            SelectBloomFFTSize(imageWidth, kernelWidth, fftBloomPaddingTrim),
-            SelectBloomFFTSize(imageHeight, kernelHeight, fftBloomPaddingTrim) };
+            SelectBloomFFTSize(imageWidth, kernelWidth, glowRadius, glowPadding, fftBloomPaddingTrim),
+            SelectBloomFFTSize(imageHeight, kernelHeight, glowRadius, glowPadding, fftBloomPaddingTrim), glowSigma };
     };
 
     maxFFTSize = BE1::Math::RoundDownPowerOfTwo(BE1::Clamp(maxFFTSize, 256u, 2048u));
@@ -464,8 +534,9 @@ bool BloomResources::UpdateConvolutionBloomMapping(float screenScale, uint32_t m
     // Kernel scale 1 은 이미지의 긴 축 길이에 해당한다. 에너지 경계와 회전은 패딩 계산에만 사용한다.
     const float kernelSize = BE1::Max(layout.imageWidth, layout.imageHeight) * fftBloomKernelScale;
     const BE1::Vec2 mappedKernelSize(kernelSize, kernelSize);
-    fftBloomKernelDirty |= fftBloomMappedKernelSize != mappedKernelSize;
+    fftBloomKernelDirty |= fftBloomMappedKernelSize != mappedKernelSize || fftBloomRadialGlowSigma != layout.glowSigma;
     fftBloomMappedKernelSize = mappedKernelSize;
+    fftBloomRadialGlowSigma = layout.glowSigma;
     return true;
 }
 

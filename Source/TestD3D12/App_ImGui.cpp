@@ -1832,6 +1832,16 @@ void App::BuildImGuiOverlay() {
                                 r_convolutionBloomFFTMaxSize.Set(minFFTSize << fftMaxSizeIndex);
                             }
 
+                            const BloomResources *bloom = renderCamera ? &renderCamera->GetBloomResources() : nullptr;
+                            if (bloom && bloom->GetFFTBloomConvolutionOutputTexture()) {
+                                const BE1::RectF &content = bloom->GetFFTBloomMappedContentRect();
+                                ImGui::Text("FFT size: %u x %u | Image size: %.0f x %.0f",
+                                    bloom->GetFFTBloomWidth(), bloom->GetFFTBloomHeight(), content.w, content.h);
+                                ImGui::SetItemTooltip("FFT size includes padding. Image size is the actual bloom resolution before padding.");
+                            } else {
+                                ImGui::TextDisabled("FFT size: -- | Image size: --");
+                            }
+
                             int convolutionBloomKernelSource = app_convolutionBloomKernelSource.Get();
                             const char *currentKernelSourceName = convolutionBloomKernelSource == static_cast<int>(App::ConvolutionBloomKernelSource::GenerateFromAperture) ? "From Aperture" : "Preset";
                             if (ImGui::BeginCombo("Kernel source", currentKernelSourceName)) {
@@ -1921,6 +1931,21 @@ void App::BuildImGuiOverlay() {
                                 r_convolutionBloomKernelGain.Set(convolutionBloomKernelGain);
                             }
 
+                            // 커널 이미지는 편집을 마칠 때 한 번만 다시 읽는다.
+                            ImGuiStorage *storage = ImGui::GetStateStorage();
+                            const ImGuiID paddingEnergyId = ImGui::GetID("Padding energy");
+                            const float pendingEnergy = storage->GetFloat(paddingEnergyId);
+                            float paddingEnergy = pendingEnergy > 0.0f ? pendingEnergy : r_convolutionBloomPaddingEnergy.Get();
+                            ImGui::SliderFloat("Padding energy", &paddingEnergy, r_convolutionBloomPaddingEnergy.GetMinValue(), r_convolutionBloomPaddingEnergy.GetMaxValue(), "%.2f%%", ImGuiSliderFlags_AlwaysClamp);
+                            if (ImGui::IsItemDeactivatedAfterEdit()) {
+                                r_convolutionBloomPaddingEnergy.Set(paddingEnergy);
+                            }
+                            const float nextEnergy = ImGui::IsItemActive() ? paddingEnergy : 0.0f;
+                            if (nextEnergy != pendingEnergy) {
+                                storage->SetFloat(paddingEnergyId, nextEnergy);
+                            }
+                            ImGui::SetItemTooltip("Sets the energy used to size FFT padding for the kernel and radial glow separately. Lower values can cause bloom to wrap across screen edges.");
+
                             float convolutionBloomPaddingTrim = r_convolutionBloomPaddingTrim.Get();
                             if (ImGui::SliderFloat("Padding trim", &convolutionBloomPaddingTrim, r_convolutionBloomPaddingTrim.GetMinValue(), r_convolutionBloomPaddingTrim.GetMaxValue(), "%.3f")) {
                                 r_convolutionBloomPaddingTrim.Set(convolutionBloomPaddingTrim);
@@ -1949,6 +1974,19 @@ void App::BuildImGuiOverlay() {
                                 if (regenerateConvolutionBloomKernel) {
                                     RegenerateConvolutionBloomKernel();
                                 }
+
+                                // Glow 는 기존 회절 텍스처를 그대로 사용하고 커널 FFT 만 다시 계산한다.
+                                float glowWeight = r_convolutionBloomRadialGlowWeight.Get();
+                                if (ImGui::SliderFloat("Radial glow weight", &glowWeight, r_convolutionBloomRadialGlowWeight.GetMinValue(), r_convolutionBloomRadialGlowWeight.GetMaxValue(), "%.3f", ImGuiSliderFlags_AlwaysClamp)) {
+                                    r_convolutionBloomRadialGlowWeight.Set(glowWeight);
+                                }
+                                ImGui::SetItemTooltip("Fraction of kernel energy in the radial glow. 0 keeps diffraction only. 1 shows glow only.");
+
+                                float glowScale = r_convolutionBloomRadialGlowScale.Get();
+                                if (ImGui::SliderFloat("Radial glow scale", &glowScale, r_convolutionBloomRadialGlowScale.GetMinValue(), r_convolutionBloomRadialGlowScale.GetMaxValue(), "%.3f", ImGuiSliderFlags_AlwaysClamp)) {
+                                    r_convolutionBloomRadialGlowScale.Set(glowScale);
+                                }
+                                ImGui::SetItemTooltip("Scales the glow independently of kernel scale. At 1, the two Gaussian sigmas are 0.5%% and 1%% of the longer screen dimension.");
                             }
                         }
 

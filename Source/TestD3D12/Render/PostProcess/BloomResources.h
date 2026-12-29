@@ -38,12 +38,9 @@ public:
                                 /// 참조 텍스처의 수명을 유지하고, convolution 커널 준비에 성공한 경우에만 dirty 상태를 해제한다.
     void                        PrepareFrame(RenderFrame &frame, FrameBloom &outBloom);
 
-                                /// Calculates the effective normalized extents of a convolution bloom kernel image for FFT padding.
-    static BE1::Vec2            CalcConvolutionBloomKernelExtents(const BE1::Image &kernelImage);
-
-    bool                        SetConvolutionBloomKernelFromImage(const char *textureName, const BE1::Image &kernelImage);
+    bool                        SetConvolutionBloomKernelFromImage(const char *textureName, const BE1::Image &kernelImage, bool fromAperture = false);
     bool                        SetConvolutionBloomKernelFromFile(const char *filename);
-    void                        SetConvolutionBloomKernelTexture(SharedPtr<Texture> texture, const BE1::Vec2 &normalizedKernelExtents);
+    void                        SetConvolutionBloomKernelTexture(SharedPtr<Texture> texture, const BE1::Image &kernelImage, bool fromAperture);
     void                        SetBloomDirtMaskTexture(SharedPtr<Texture> texture) { bloomDirtMaskTexture = std::move(texture); }
     void                        SetConvolutionBloomKernelRotation(float rotation);
     void                        SetConvolutionBloomKernelScale(float scale);
@@ -122,7 +119,12 @@ private:
     BE1::Vec2                   fftBloomMappedKernelSize = BE1::Vec2(1.0f, 1.0f); // 실제 이미지의 긴 축에 fftBloomKernelScale 을 적용한 커널 전체 크기 (FFT texel 단위)
     float                       fftBloomKernelRotation = 0.0f;
     float                       fftBloomKernelScale = 1.0f;
+    float                       fftBloomPaddingEnergy = 0.0f;
     float                       fftBloomPaddingTrim = 0.0f;
+    float                       fftBloomApertureKernelMeanLuminance = 0.0f; // 외부 커널은 0 으로 두어 Glow 를 적용하지 않는다.
+    float                       fftBloomRadialGlowWeight = 0.0f;
+    float                       fftBloomRadialGlowScale = 0.0f;
+    float                       fftBloomRadialGlowSigma = 0.0f;
     bool                        fftBloomMappingDirty = true;
     bool                        fftBloomKernelDirty = true;
     RHI::Buffer *               fftBloomScratchBufferA = nullptr;

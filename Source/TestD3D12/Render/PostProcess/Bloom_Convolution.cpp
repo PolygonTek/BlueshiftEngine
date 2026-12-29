@@ -132,6 +132,23 @@ bool Bloom::DispatchConvolutionBloomKernelPrepare(RenderBackend &backend) const 
     };
     const float maxFootprintSq = BE1::Max(footprintSquared(bloomParams.kernelUvStepX), footprintSquared(bloomParams.kernelUvStepY));
     bloomParams.kernelMipLevel = 0.5f * BE1::Math::Log2(BE1::Max(maxFootprintSq, 1.0f));
+    bloomParams.kernelUvLimit = float2(1.0f, 1.0f);
+
+    if (data.fftBloomRadialGlowSigma > 0.0f) {
+        const float sigmaSq = data.fftBloomRadialGlowSigma * data.fftBloomRadialGlowSigma;
+        bloomParams.radialGlowInvSigmaSq = 1.0f / sigmaSq;
+
+        // Dual-real FFT 에서 B 와 Glow 의 크기 차이가 클 때 발생하는 정밀도 손실을 줄인다.
+        // 두 Gaussian 의 적분값은 합쳐서 4πσ² 이며, 최종 정규화에는 여전히 실제 FFT 입력의 합을 사용한다.
+        const float kernelArea = 1.0f / (invKernelW * invKernelH);
+        bloomParams.radialGlowAmplitude = data.fftBloomApertureKernelMeanLuminance * kernelArea / (4.0f * BE1::Math::Pi * sigmaSq);
+
+        if (data.fftBloomRadialGlowWeight == 1.0f) {
+            // Glow 만 확인할 때는 회절 텍스처 샘플링을 생략한다.
+            bloomParams.kernelUvLimit = float2(0.0f, 0.0f);
+            bloomParams.radialGlowAmplitude = 1.0f;
+        }
+    }
 
     RHI::GPUBarrier startBarriers[] = {
         RHI::Renderer::MakeBufferBarrier(spatialBuffer, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::UnorderedAccess)
@@ -167,6 +184,7 @@ void Bloom::DispatchConvolutionBloomNormalizeKernelSpectrum(RenderBackend &backe
 
     ConvolutionBloomNormalizeKernelSpectrumParams bloomParams = {};
     bloomParams.channelElementCount = data.fftBloomWidth * data.fftBloomHeight / 2;
+    bloomParams.radialGlowWeight = data.fftBloomRadialGlowWeight;
 
     GpuTiming::ScopedTimer gpuScope(backend.GetGpuTiming(), commandList, GpuTiming::Tag::ConvolutionBloomNormalizeKernelSpectrum);
 
