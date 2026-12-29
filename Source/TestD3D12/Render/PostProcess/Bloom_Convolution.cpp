@@ -330,7 +330,6 @@ bool Bloom::DispatchConvolutionBloomMultiplySpectrum(RenderBackend &backend) con
     GpuFFT &gpuFFT = renderSystem->GetGpuFFT();
     GpuTiming &gpuTiming = backend.GetGpuTiming();
     const FrameBloom &data = backend.GetFrameCamera()->bloom;
-    const RenderFrameSettings &renderFrameSettings = backend.GetFrameSettings();
 
     if (data.renderWidth == 0 || data.renderHeight == 0 || data.fftBloomWidth == 0 || data.fftBloomHeight == 0) {
         return false;
@@ -347,7 +346,7 @@ bool Bloom::DispatchConvolutionBloomMultiplySpectrum(RenderBackend &backend) con
         data.fftBloomWidth,
         data.fftBloomHeight,
         ColorPairCount,
-        renderFrameSettings.convolutionBloomKernelGain);
+        data.fftBloomKernelGain);
 }
 
 bool Bloom::DispatchConvolutionBloomResolve(RenderBackend &backend) const {

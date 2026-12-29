@@ -194,7 +194,8 @@ struct RenderFrameSettings {
     float                       convolutionBloomScreenScale;
     uint32_t                    convolutionBloomFFTMaxSize;
     float                       convolutionBloomKernelScale;
-    float                       convolutionBloomKernelGain;
+    float                       convolutionBloomPresetGain;
+    float                       convolutionBloomApertureGain;
     float                       convolutionBloomKernelRotation;
     float                       convolutionBloomPaddingTrim;
     float                       convolutionBloomRadialGlowWeight;

@@ -306,7 +306,7 @@ bool RenderBackend::DispatchFinalPostProcess(bool useToneMapping, bool useBloom)
 
     RHI::Texture *bloomDirtMaskTexture = currentFrameCamera->bloom.bloomDirtMaskTexture;
     const float bloomIntensity = useBloom ? BE1::Math::Pow(2.0f, frameSettings.bloomIntensity) - 1.0f : 0.0f;
-    const float kernelGain = frameSettings.bloomMode == RenderBloomMode::Convolution ? frameSettings.convolutionBloomKernelGain : 1.0f;
+    const float kernelGain = frameSettings.bloomMode == RenderBloomMode::Convolution ? currentFrameCamera->bloom.fftBloomKernelGain : 1.0f;
     const float bloomScatter = bloomIntensity * kernelGain;
     const float bloomDirtIntensity = frameSettings.bloomDirtIntensity;
     const bool useBloomDirtMask = bloomScatter > 0.0f && bloomDirtMaskTexture && bloomDirtIntensity > 0.0f;

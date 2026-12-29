@@ -127,6 +127,7 @@ private:
     float                       fftBloomRadialGlowWeight = 0.0f;
     float                       fftBloomRadialGlowScale = 0.0f;
     float                       fftBloomRadialGlowSigma = 0.0f;
+    bool                        fftBloomKernelFromAperture = false;
     bool                        fftBloomMappingDirty = true;
     bool                        fftBloomKernelDirty = true;
     RHI::Buffer *               fftBloomScratchBufferA = nullptr;

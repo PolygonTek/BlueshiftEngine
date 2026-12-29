@@ -115,6 +115,9 @@ void BloomResources::PrepareConvolutionFrame(RenderFrame &frame, FrameBloom &out
         outBloom.fftBloomConvolutionOutputMipUAVs[mipLevel] = fftBloomConvolutionOutputMipUAVs[mipLevel];
     }
 
+    // 비동기 생성 중에는 이전 커널을 계속 쓰므로 실제 적용된 커널에 맞춰 매 프레임 Gain 을 선택한다.
+    const RenderFrameSettings &settings = frame.GetRenderFrameSettings();
+    outBloom.fftBloomKernelGain = fftBloomKernelFromAperture ? settings.convolutionBloomApertureGain : settings.convolutionBloomPresetGain;
     outBloom.fftBloomKernelRotation = fftBloomKernelRotation;
     outBloom.fftBloomKernelScale = fftBloomKernelScale;
     outBloom.fftBloomPaddingTrim = fftBloomPaddingTrim;
@@ -394,6 +397,8 @@ void BloomResources::SetConvolutionBloomKernelTexture(SharedPtr<Texture> texture
     float apertureKernelMeanLuminance = 0.0f;
     const BE1::Vec2 centerUv = CalcConvolutionBloomKernelCenterUv(kernelImage, fromAperture);
     const BE1::Vec2 normalizedKernelExtents = CalcConvolutionBloomKernelExtents(kernelImage, paddingEnergy, fromAperture ? &apertureKernelMeanLuminance : nullptr);
+
+    fftBloomKernelFromAperture = fromAperture;
 
     if (fftBloomKernelSourceTexture != texture || fftBloomKernelCenterUv != centerUv || fftBloomApertureKernelMeanLuminance != apertureKernelMeanLuminance) {
         fftBloomKernelSourceTexture = std::move(texture);

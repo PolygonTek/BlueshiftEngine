@@ -228,7 +228,8 @@ CVAR_MINMAX(int, r_pyramidBloomMipCount, 8, 0, "pyramid bloom mip level count", 
 CVAR_MINMAX(float, r_convolutionBloomScreenPercentage, 25.0f, BE1::CVar::Flag::Archive, "target convolution bloom resolution as a percentage of the render size", 12.5f, 50.0f);
 CVAR_MINMAX(int, r_convolutionBloomFFTMaxSize, 1024, BE1::CVar::Flag::Archive, "maximum convolution bloom FFT texture axis size", 256, 2048);
 CVAR_MINMAX(float, r_convolutionBloomKernelScale, 1.0f, 0, "convolution bloom kernel scale", 0.01f, 10.0f);
-CVAR_MINMAX(float, r_convolutionBloomKernelGain, 1.0f, 0, "convolution bloom normalized kernel gain", 0.0f, 10.0f);
+CVAR_MINMAX(float, r_convolutionBloomPresetGain, 8.0f, 0, "convolution bloom normalized preset kernel gain", 0.0f, 10.0f);
+CVAR_MINMAX(float, r_convolutionBloomApertureGain, 1.0f, 0, "convolution bloom normalized aperture kernel gain including radial glow", 0.0f, 10.0f);
 CVAR(float, r_convolutionBloomKernelRotation, 0.0f, 0, "convolution bloom kernel rotation in degrees");
 CVAR_MINMAX(float, r_convolutionBloomPaddingEnergy, 99.25f, 0, "percentage of energy used to bound each convolution bloom kernel for FFT padding", 90.0f, 100.0f);
 CVAR_MINMAX(float, r_convolutionBloomPaddingTrim, 0.125f, 0, "convolution bloom padding reduction as fraction of FFT size", 0.0f, 0.5f);
@@ -365,7 +366,8 @@ RenderFrameSettings CaptureRenderFrameSettings() {
     settings.pyramidBloomUpsampleRadius = r_pyramidBloomUpsampleRadius.Get();
 
     settings.convolutionBloomKernelScale = r_convolutionBloomKernelScale.Get();
-    settings.convolutionBloomKernelGain = r_convolutionBloomKernelGain.Get();
+    settings.convolutionBloomPresetGain = r_convolutionBloomPresetGain.Get();
+    settings.convolutionBloomApertureGain = r_convolutionBloomApertureGain.Get();
     settings.convolutionBloomKernelRotation = r_convolutionBloomKernelRotation.Get();
     settings.convolutionBloomPaddingTrim = r_convolutionBloomPaddingTrim.Get();
     settings.convolutionBloomRadialGlowWeight = r_convolutionBloomRadialGlowWeight.Get();

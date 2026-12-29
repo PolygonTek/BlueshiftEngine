@@ -332,6 +332,7 @@ struct FrameBloom {
     uint32_t                        fftBloomConvolutionOutputMipCount = 0;
     float                           fftBloomKernelRotation = 0.0f;
     float                           fftBloomKernelScale = 1.0f;
+    float                           fftBloomKernelGain = 1.0f;
     float                           fftBloomPaddingTrim = 0.0f;
     float                           fftBloomApertureKernelMeanLuminance = 0.0f;
     float                           fftBloomRadialGlowWeight = 0.0f;

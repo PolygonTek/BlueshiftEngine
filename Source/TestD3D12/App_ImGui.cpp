@@ -1868,7 +1868,8 @@ void App::BuildImGuiOverlay() {
                                 ImGui::EndCombo();
                             }
 
-                            if (convolutionBloomKernelSource == static_cast<int>(App::ConvolutionBloomKernelSource::Preset)) {
+                            const bool fromAperture = convolutionBloomKernelSource == static_cast<int>(App::ConvolutionBloomKernelSource::GenerateFromAperture);
+                            if (!fromAperture) {
                                 char currentKernelName[32];
                                 GetConvolutionBloomKernelPresetName(app_convolutionBloomKernelPreset.Get(), currentKernelName, sizeof(currentKernelName));
                                 if (ImGui::BeginCombo("Kernel preset", currentKernelName)) {
@@ -1888,7 +1889,7 @@ void App::BuildImGuiOverlay() {
                                     }
                                     ImGui::EndCombo();
                                 }
-                            } else if (convolutionBloomKernelSource == static_cast<int>(App::ConvolutionBloomKernelSource::GenerateFromAperture)) {
+                            } else {
                                 int convolutionBloomAperturePreset = app_convolutionBloomAperturePreset.Get();
                                 if (ImGui::Combo("Aperture preset", &convolutionBloomAperturePreset,
                                     "Triangle\0"
@@ -1926,9 +1927,10 @@ void App::BuildImGuiOverlay() {
                                 r_convolutionBloomKernelScale.Set(convolutionBloomKernelScale);
                             }
 
-                            float convolutionBloomKernelGain = r_convolutionBloomKernelGain.Get();
-                            if (ImGui::SliderFloat("Kernel gain", &convolutionBloomKernelGain, r_convolutionBloomKernelGain.GetMinValue(), r_convolutionBloomKernelGain.GetMaxValue(), "%.4f")) {
-                                r_convolutionBloomKernelGain.Set(convolutionBloomKernelGain);
+                            BE1::TRangedCVar<float> &kernelGainCVar = fromAperture ? r_convolutionBloomApertureGain : r_convolutionBloomPresetGain;
+                            float kernelGain = kernelGainCVar.Get();
+                            if (ImGui::SliderFloat("Kernel gain", &kernelGain, kernelGainCVar.GetMinValue(), kernelGainCVar.GetMaxValue(), "%.4f")) {
+                                kernelGainCVar.Set(kernelGain);
                             }
 
                             // 커널 이미지는 편집을 마칠 때 한 번만 다시 읽는다.
@@ -1951,7 +1953,7 @@ void App::BuildImGuiOverlay() {
                                 r_convolutionBloomPaddingTrim.Set(convolutionBloomPaddingTrim);
                             }
 
-                            if (convolutionBloomKernelSource == static_cast<int>(App::ConvolutionBloomKernelSource::GenerateFromAperture)) {
+                            if (fromAperture) {
                                 bool regenerateConvolutionBloomKernel = false;
 
                                 // 콘솔에서 변경할 때와 달리 슬라이더는 편집이 끝날 때 한 번만 커널을 재생성한다.
