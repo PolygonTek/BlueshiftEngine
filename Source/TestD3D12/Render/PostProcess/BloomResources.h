@@ -73,6 +73,7 @@ public:
     bool                        IsFFTBloomKernelDirty() const { return fftBloomKernelDirty; }
     float                       GetFFTBloomKernelRotation() const { return fftBloomKernelRotation; }
     float                       GetFFTBloomKernelScale() const { return fftBloomKernelScale; }
+    float                       GetFFTBloomRadialGlowSigma() const { return fftBloomRadialGlowSigma; }
     float                       GetFFTBloomPaddingTrim() const { return fftBloomPaddingTrim; }
     const BE1::RectF &          GetFFTBloomMappedContentRect() const { return fftBloomMappedContentRect; }
     const BE1::Vec2 &           GetFFTBloomMappedKernelSize() const { return fftBloomMappedKernelSize; }

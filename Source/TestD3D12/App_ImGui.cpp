@@ -1986,7 +1986,15 @@ void App::BuildImGuiOverlay() {
                                 if (ImGui::SliderFloat("Radial glow scale", &glowScale, r_convolutionBloomRadialGlowScale.GetMinValue(), r_convolutionBloomRadialGlowScale.GetMaxValue(), "%.3f", ImGuiSliderFlags_AlwaysClamp)) {
                                     r_convolutionBloomRadialGlowScale.Set(glowScale);
                                 }
-                                ImGui::SetItemTooltip("Scales the glow independently of kernel scale. At 1, the two Gaussian sigmas are 0.5%% and 1%% of the longer screen dimension.");
+                                ImGui::SetItemTooltip("Scales the Gaussian sigma independently of kernel scale. Larger values spread the same glow energy over a wider area.");
+
+                                if (bloom && bloom->GetFFTBloomConvolutionOutputTexture() && bloom->GetFFTBloomRadialGlowSigma() > 0.0f) {
+                                    const BE1::RectF &content = bloom->GetFFTBloomMappedContentRect();
+                                    const float sigmaPercent = 100.0f * bloom->GetFFTBloomRadialGlowSigma() / BE1::Max(content.w, content.h);
+                                    ImGui::Text("Glow sigma: %.3f%% of the longer screen dimension", sigmaPercent);
+                                } else {
+                                    ImGui::TextDisabled("Glow sigma: --");
+                                }
                             }
                         }
 

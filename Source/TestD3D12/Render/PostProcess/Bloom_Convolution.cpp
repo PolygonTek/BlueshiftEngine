@@ -139,15 +139,15 @@ bool Bloom::DispatchConvolutionBloomKernelPrepare(RenderBackend &backend) const 
         const float sigmaSq = data.fftBloomRadialGlowSigma * data.fftBloomRadialGlowSigma;
         bloomParams.radialGlowInvSigmaSq = 1.0f / sigmaSq;
 
-        // Dual-real FFT 에서 B 와 Glow 의 크기 차이가 클 때 발생하는 정밀도 손실을 줄인다.
-        // 두 Gaussian 의 적분값은 합쳐서 4πσ² 이며, 최종 정규화에는 여전히 실제 FFT 입력의 합을 사용한다.
-        const float kernelArea = 1.0f / (invKernelW * invKernelH);
-        bloomParams.radialGlowAmplitude = data.fftBloomApertureKernelMeanLuminance * kernelArea / (4.0f * BE1::Math::Pi * sigmaSq);
-
         if (data.fftBloomRadialGlowWeight == 1.0f) {
             // Glow 만 확인할 때는 회절 텍스처 샘플링을 생략한다.
             bloomParams.kernelUvLimit = float2(0.0f, 0.0f);
             bloomParams.radialGlowAmplitude = 1.0f;
+        } else {
+            // Dual-real FFT 에서 B 와 Glow 의 크기 차이가 클 때 발생하는 정밀도 손실을 줄인다.
+            // Gaussian 적분값 2πσ² 로 크기를 맞추고 최종 정규화에는 실제 FFT 입력의 합을 사용한다.
+            const float kernelArea = data.fftBloomMappedKernelSize.x * data.fftBloomMappedKernelSize.y;
+            bloomParams.radialGlowAmplitude = data.fftBloomApertureKernelMeanLuminance * kernelArea * bloomParams.radialGlowInvSigmaSq / (2.0f * BE1::Math::Pi);
         }
     }
 

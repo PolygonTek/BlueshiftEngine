@@ -335,7 +335,7 @@ struct FrameBloom {
     float                           fftBloomPaddingTrim = 0.0f;
     float                           fftBloomApertureKernelMeanLuminance = 0.0f;
     float                           fftBloomRadialGlowWeight = 0.0f;
-    float                           fftBloomRadialGlowSigma = 0.0f; // 바깥쪽 Gaussian 의 표준편차 (FFT texel 단위)
+    float                           fftBloomRadialGlowSigma = 0.0f; // Radial Glow Gaussian 의 표준편차 (FFT texel 단위)
     BE1::Vec2                       fftBloomKernelCenterUv = BE1::Vec2(0.5f, 0.5f);
     BE1::Vec2                       fftBloomKernelNormalizedExtents = BE1::Vec2(1.0f, 1.0f);
     BE1::RectF                      fftBloomMappedContentRect = BE1::RectF(0.0f, 0.0f, 0.0f, 0.0f);

@@ -47,15 +47,12 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
     float glow = 0.0;
     [branch]
     if (bloomParams.radialGlowInvSigmaSq > 0.0) {
-        // Glow 는 CalcRadialGlowPadding 과 동일하게 각 축의 0.5, 1.5, ... 위치에서 평가한다.
-        float2 glowCoord = centeredCoord + 0.5;
-        float r2 = dot(glowCoord, glowCoord) * bloomParams.radialGlowInvSigmaSq;
+        // 회절 커널과 같은 FFT 원점을 중심으로 CalcRadialGlowPadding 과 동일한 정수 좌표에서 평가한다.
+        float r2 = dot(centeredCoord, centeredCoord) * bloomParams.radialGlowInvSigmaSq;
         [branch]
         if (r2 < 16.0) {
-            // 4 sigma 에서 자른다. 안쪽 Gaussian 은 sigma 가 절반이므로 같은 에너지를 갖도록 높이를 4배로 한다.
-            float q = exp(-0.5 * r2);
-            float q2 = q * q;
-            glow = (4.0 * q2 * q2 + q) * bloomParams.radialGlowAmplitude;
+            // 패딩 계산과 동일하게 4 sigma 에서 자른다.
+            glow = exp(-0.5 * r2) * bloomParams.radialGlowAmplitude;
         }
     }
 

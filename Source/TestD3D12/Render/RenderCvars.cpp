@@ -237,7 +237,7 @@ CVAR_MINMAX(float, r_convolutionBloomDiffractionExponent, 1.0f, 0, "exponent of 
 CVAR_MINMAX(float, r_convolutionBloomDispersionAmount, 1.0f, 0, "convolution bloom diffraction dispersion amount", 0.0f, 1.0f);
 CVAR_MINMAX(float, r_convolutionBloomKernelContrast, 0.2f, 0, "aperture kernel contrast after dispersion (0 = unchanged)", -1.0f, 1.0f);
 CVAR_MINMAX(float, r_convolutionBloomRadialGlowWeight, 0.24f, 0, "fraction of aperture kernel energy assigned to radial glow", 0.0f, 1.0f);
-CVAR_MINMAX(float, r_convolutionBloomRadialGlowScale, 2.5f, 0, "radial glow radius multiplier independent of kernel scale", 0.25f, 4.0f);
+CVAR_MINMAX(float, r_convolutionBloomRadialGlowScale, 2.5f, 0, "radial glow Gaussian sigma multiplier independent of kernel scale (1 = about 0.633% of the longer screen dimension)", 0.25f, 4.0f);
 CVAR(bool, r_convolutionBloomDebug, false, 0, "save convolution bloom kernel bounds debug image");
 
 static uint32_t NormalizeMainRTSampleCount(int sampleCount) {

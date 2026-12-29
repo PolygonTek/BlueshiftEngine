@@ -460,40 +460,69 @@ BE1::Vec2 BloomResources::CalcNormalizedKernelExtents() const {
     return normalizedKernelExtents;
 }
 
-// KernelPrepare 의 두 Gaussian 을 4 sigma 원 안에서 적분한다. 대칭이므로 한 사분면의 열 합만 필요하다.
+static float CalcRadialGlowSigma(uint32_t longAxis, float scale) {
+    if (scale <= 0.0f) {
+        return 0.0f;
+    }
+
+    // 패딩을 제외한 긴 축의 1% 를 기준으로 한 기존 Scale 과 작은 이미지의 최소 폭을 유지한다.
+    const float outerSigma = BE1::Max(0.5f, longAxis * 0.01f * scale);
+    // 기존 두 Gaussian 의 정규화된 중심값 5/(4πσ²) 에 맞춰 sqrt(2/5) 를 적용하고 4σ 절단 손실을 반영한다.
+    static constexpr float sigmaRatio = 0.63250859f;
+    if (outerSigma >= 1.5f) {
+        return outerSigma * sigmaRatio;
+    }
+
+    // 폭이 좁으면 연속 적분과 texel 합의 차이가 커진다. 기존 σ 0.5~1.5 를 1/16 간격으로 나눠
+    // 4σ 원 안의 정수 좌표에서 중심값 / 전체 합이 같아지는 단일 Gaussian 의 σ 를 미리 구했다.
+    static constexpr float matchedSigma[] = {
+        0.377778f, 0.407436f, 0.436486f, 0.466217f, 0.497410f, 0.530018f, 0.564027f, 0.599717f,
+        0.636533f, 0.674455f, 0.712922f, 0.751803f, 0.790800f, 0.830277f, 0.869806f, 0.909157f,
+        1.5f * sigmaRatio
+    };
+    const float index = (outerSigma - 0.5f) * 16.0f;
+    const int i = static_cast<int>(index);
+    return BE1::Math::Lerp(matchedSigma[i], matchedSigma[i + 1], index - i);
+}
+
+// KernelPrepare 의 Gaussian 을 4 sigma 원 안에서 적분한다. 대칭이므로 한 사분면의 열 합만 필요하다.
 static uint32_t CalcRadialGlowPadding(float sigma, uint32_t radius, float paddingEnergy) {
-    if (radius == 0 || paddingEnergy >= 1.0f) {
-        return radius;
+    if (radius == 0) {
+        return 0;
     }
 
     const float invSigmaSq = 1.0f / (sigma * sigma);
-    float *columnEnergy = static_cast<float *>(_alloca(sizeof(float) * radius));
+    // ceil(4 sigma) 경계의 반올림까지 셰이더와 같은 조건으로 검사해 마지막 정수 좌표를 구한다.
+    uint32_t padding = radius * radius * invSigmaSq < 16.0f ? radius : radius - 1;
+    if (paddingEnergy >= 1.0f) {
+        return padding;
+    }
+
+    float *columnEnergy = static_cast<float *>(_alloca(sizeof(float) * (padding + 1)));
     double totalEnergy = 0.0;
-    float outerSumY = 0.0f;
-    float innerSumY = 0.0f;
-    float y = 0.5f;
+    // 사분면이 공유하는 중앙 행과 열은 각각 절반만 반영한다.
+    float sumY = 0.5f;
+    float y = 1.0f;
 
     // 바깥 열부터 중심으로 이동하면 원에 포함되는 행이 늘기만 한다. 두 축을 분리해 O(radius) 에 계산한다.
-    for (uint32_t i = radius; i > 0; --i) {
-        const float x = i - 0.5f;
+    for (int i = static_cast<int>(padding); i >= 0; --i) {
+        const float x = static_cast<float>(i);
         while ((x * x + y * y) * invSigmaSq < 16.0f) {
-            const float q = BE1::Math::Exp(-0.5f * y * y * invSigmaSq);
-            outerSumY += q;
-            innerSumY += q * q * q * q;
+            sumY += BE1::Math::Exp(-0.5f * y * y * invSigmaSq);
             y += 1.0f;
         }
 
-        const float q = BE1::Math::Exp(-0.5f * x * x * invSigmaSq);
-        columnEnergy[i - 1] = q * outerSumY + 4.0f * q * q * q * q * innerSumY;
-        totalEnergy += columnEnergy[i - 1];
+        columnEnergy[i] = BE1::Math::Exp(-0.5f * x * x * invSigmaSq) * sumY;
+        totalEnergy += columnEnergy[i];
     }
+    totalEnergy -= 0.5 * columnEnergy[0];
 
     // 회절 커널과 동일하게 허용 손실을 두 축에 반씩 배분한다.
     double discardBudget = totalEnergy * (1.0 - paddingEnergy) * 0.5;
-    while (radius > 1 && columnEnergy[radius - 1] <= discardBudget) {
-        discardBudget -= columnEnergy[--radius];
+    while (padding > 0 && columnEnergy[padding] <= discardBudget) {
+        discardBudget -= columnEnergy[padding--];
     }
-    return radius;
+    return padding;
 }
 
 // Resolve 는 원본 이미지 영역만 읽으므로 원형 convolution 의 반대편 복사본과 한 반경만큼 떨어지면 된다.
@@ -520,9 +549,7 @@ bool BloomResources::UpdateConvolutionBloomMapping(float screenScale, uint32_t m
         const uint32_t kernelWidth = static_cast<uint32_t>(BE1::Math::Ceil(longAxis * normalizedKernelExtents.x));
         const uint32_t kernelHeight = static_cast<uint32_t>(BE1::Math::Ceil(longAxis * normalizedKernelExtents.y));
 
-        // 패딩을 제외한 이미지 긴 축의 1% 를 바깥쪽 sigma 로 삼고, 4 sigma 까지만 사용한다.
-        // 아주 작은 이미지에서도 중앙의 네 texel 에 Glow 가 남도록 한다.
-        const float glowSigma = fftBloomRadialGlowScale > 0.0f ? BE1::Max(0.5f, longAxis * 0.01f * fftBloomRadialGlowScale) : 0.0f;
+        const float glowSigma = CalcRadialGlowSigma(longAxis, fftBloomRadialGlowScale);
         const uint32_t glowRadius = static_cast<uint32_t>(BE1::Math::Ceil(4.0f * glowSigma));
 
         // 상한을 초과한 후보는 아래에서 축소하므로 패딩 적분을 생략한다.
