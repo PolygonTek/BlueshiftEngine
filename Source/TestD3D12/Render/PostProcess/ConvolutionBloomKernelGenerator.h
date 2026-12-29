@@ -45,8 +45,14 @@ public:
     void                            SetApertureScale(float scale);
     float                           GetApertureScale() const { return apertureScale; }
 
+    void                            SetDiffractionExponent(float exponent);
+    float                           GetDiffractionExponent() const { return diffractionExponent; }
+
     void                            SetDispersionAmount(float amount);
     float                           GetDispersionAmount() const { return dispersionAmount; }
+
+    void                            SetKernelContrast(float contrast);
+    float                           GetKernelContrast() const { return kernelContrast; }
 
     bool                            GenerateKernel(RHI::CommandList *commandList);
     bool                            ReadKernelImage(BE1::Image &outImage) const;
@@ -55,8 +61,8 @@ public:
     void                            DestroyResources();
     bool                            HasResources() const;
 
-    bool                            IsKernelDirty() const { return kernelDirty; }
-    void                            MarkKernelClean() { kernelDirty = false; }
+    bool                            IsKernelDirty() const { return diffractionDirty || dispersionDirty; }
+    void                            MarkKernelClean() { diffractionDirty = false; dispersionDirty = false; }
 
     uint32_t                        GetKernelSize() const { return KernelSize; }
                                     // FFT 의 transpose 단계에서 원본 aperture 데이터를 덮어쓴다.
@@ -75,9 +81,12 @@ private:
     bool                            DispatchApplyDispersion(RHI::CommandList *commandList);
 
     SharedPtr<Texture>              apertureSourceTexture;
-    bool                            kernelDirty = true;
+    bool                            diffractionDirty = true;
+    bool                            dispersionDirty = true;
     float                           apertureScale = 0.2f;
+    float                           diffractionExponent = 2.0f;
     float                           dispersionAmount = 1.0f;
+    float                           kernelContrast = 0.0f;
     GpuFFT::FFTSize                 fftSizeEnum = GpuFFT::FFTSize::Count;
 
     RHI::Buffer *                   apertureSpatialBuffer = nullptr;

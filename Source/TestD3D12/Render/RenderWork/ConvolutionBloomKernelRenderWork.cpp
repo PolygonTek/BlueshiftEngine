@@ -18,11 +18,13 @@
 #include "Render/RenderSystem.h"
 #include "Render/Texture/Texture.h"
 
-ConvolutionBloomKernelRenderWork::ConvolutionBloomKernelRenderWork(uint64_t requestSerial, const SharedPtr<Texture> &apertureTexture, float apertureScale, float dispersionAmount) {
+ConvolutionBloomKernelRenderWork::ConvolutionBloomKernelRenderWork(uint64_t requestSerial, const SharedPtr<Texture> &apertureTexture, float apertureScale, float diffractionExponent, float dispersionAmount, float kernelContrast) {
     this->requestSerial = requestSerial;
     this->apertureTexture = apertureTexture;
     this->apertureScale = apertureScale;
+    this->diffractionExponent = diffractionExponent;
     this->dispersionAmount = dispersionAmount;
+    this->kernelContrast = kernelContrast;
 }
 
 bool ConvolutionBloomKernelRenderWork::IsReadyToAttach() const {
@@ -39,7 +41,9 @@ bool ConvolutionBloomKernelRenderWork::RecordCommands(RHI::FrameThreadData *fram
     ConvolutionBloomKernelGenerator &kernelGenerator = renderSystem->GetConvolutionBloomKernelGenerator();
     kernelGenerator.SetApertureTexture(apertureTexture);
     kernelGenerator.SetApertureScale(apertureScale);
+    kernelGenerator.SetDiffractionExponent(diffractionExponent);
     kernelGenerator.SetDispersionAmount(dispersionAmount);
+    kernelGenerator.SetKernelContrast(kernelContrast);
     return kernelGenerator.GenerateKernel(commandList);
 }
 

@@ -139,7 +139,7 @@ public:
 
     ConvolutionBloomKernelGenerator &GetConvolutionBloomKernelGenerator() { return convolutionBloomKernelGenerator; }
     const ConvolutionBloomKernelGenerator &GetConvolutionBloomKernelGenerator() const { return convolutionBloomKernelGenerator; }
-    uint64_t                        RequestConvolutionBloomKernelGeneration(const SharedPtr<Texture> &apertureTexture, float apertureScale, float dispersionAmount);
+    uint64_t                        RequestConvolutionBloomKernelGeneration(const SharedPtr<Texture> &apertureTexture, float apertureScale, float diffractionExponent, float dispersionAmount, float kernelContrast);
     void                            CompleteConvolutionBloomKernelGeneration(uint64_t requestSerial, bool succeeded);
     bool                            GetConvolutionBloomKernelGenerationResult(uint64_t requestSerial, bool &succeeded) const;
 

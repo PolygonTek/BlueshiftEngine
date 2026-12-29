@@ -3,7 +3,7 @@
 
 #define COMMON_ROOT_SIGNATURE "RootFlags(0), " \
     "DescriptorTable(SRV(t0), UAV(u0)), " \
-    "RootConstants(num32BitConstants=10, b0), " \
+    "RootConstants(num32BitConstants=11, b0), " \
     "StaticSampler(s100, addressU = TEXTURE_ADDRESS_CLAMP, addressV = TEXTURE_ADDRESS_CLAMP, addressW = TEXTURE_ADDRESS_CLAMP, filter = FILTER_MIN_MAG_MIP_LINEAR)"
 
 static const uint ConvolutionBloomDispersionMaxSampleCount = 128;
@@ -67,7 +67,19 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
 
     // 누적 결과의 색상 치우침이 없도록 white normalization
     float3 whiteRgb = max(XYZToLinearRGB(whiteXYZ), float3(0.0001, 0.0001, 0.0001));
-    rgb = rgb / whiteRgb * bloomParams.intensityScale;
+    rgb = max(rgb / whiteRgb * bloomParams.intensityScale, 0.0);
 
-    outputTexture[pixelCoord] = float4(max(rgb, 0.0), 1.0);
+    [branch]
+    if (bloomParams.kernelContrastExponent != 1.0) {
+        // 커널 전체에 공통인 배율은 FFT 정규화에서 상쇄된다. 회절 DC 를 기준으로 잡고
+        // 대비를 높일 때는 분산으로 밝아진 채널이 R16F 범위를 넘지 않도록 여유를 둔다.
+        float dc = diffractionPSFTexture.Load(int3(bloomParams.outputSize / 2, 0));
+        float pivot = max(dc, 1.0e-6) * (bloomParams.kernelContrastExponent > 1.0 ? 2.0 : 1.0);
+
+        // RGB 비율을 유지하도록 RMS 대비 곡선의 배율 (RMS / pivot)^(exponent - 1) 을 세 채널에 함께 적용한다.
+        float relativeMeanSquare = dot(rgb, rgb) / (3.0 * pivot * pivot);
+        rgb *= pow(max(relativeMeanSquare, 1.0e-30), 0.5 * (bloomParams.kernelContrastExponent - 1.0));
+    }
+
+    outputTexture[pixelCoord] = float4(rgb, 1.0);
 }

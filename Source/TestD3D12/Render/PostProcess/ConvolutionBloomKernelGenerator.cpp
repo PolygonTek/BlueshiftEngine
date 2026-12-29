@@ -76,7 +76,7 @@ void ConvolutionBloomKernelGenerator::SetApertureTexture(const SharedPtr<Texture
     }
 
     apertureSourceTexture = texture;
-    kernelDirty = true;
+    diffractionDirty = true;
 }
 
 void ConvolutionBloomKernelGenerator::SetApertureScale(float scale) {
@@ -86,7 +86,17 @@ void ConvolutionBloomKernelGenerator::SetApertureScale(float scale) {
     }
 
     apertureScale = scale;
-    kernelDirty = true;
+    diffractionDirty = true;
+}
+
+void ConvolutionBloomKernelGenerator::SetDiffractionExponent(float exponent) {
+    exponent = BE1::Clamp(exponent, 1.0f, 2.0f);
+    if (diffractionExponent == exponent) {
+        return;
+    }
+
+    diffractionExponent = exponent;
+    diffractionDirty = true;
 }
 
 void ConvolutionBloomKernelGenerator::SetDispersionAmount(float amount) {
@@ -96,13 +106,23 @@ void ConvolutionBloomKernelGenerator::SetDispersionAmount(float amount) {
     }
 
     dispersionAmount = amount;
-    kernelDirty = true;
+    dispersionDirty = true;
+}
+
+void ConvolutionBloomKernelGenerator::SetKernelContrast(float contrast) {
+    contrast = BE1::Clamp(contrast, -1.0f, 1.0f);
+    if (kernelContrast == contrast) {
+        return;
+    }
+
+    kernelContrast = contrast;
+    dispersionDirty = true;
 }
 
 bool ConvolutionBloomKernelGenerator::GenerateKernel(RHI::CommandList *commandList) {
     PROFILER_CPU_SCOPED_EVENT("ConvolutionBloomKernelGenerator::GenerateKernel");
 
-    if (!kernelDirty && HasResources()) {
+    if (!IsKernelDirty() && HasResources()) {
         return true;
     }
 
@@ -114,42 +134,45 @@ bool ConvolutionBloomKernelGenerator::GenerateKernel(RHI::CommandList *commandLi
         return false;
     }
 
-    // aperture 버퍼 준비 (apertureSpatialBuffer 에 출력)
-    // aperture 텍스쳐를 가운데 축소 스케일해서 배치한다. 작은 조리개일 수록 빛이 많이 퍼지는 광학적 특성 때문에
-    // 축소할 수록 푸리에 변환 결과인 회절 패턴이 넓어진다.
-    if (!DispatchAperturePrepare(commandList)) {
-        return false;
+    // 분산량이나 커널 대비만 바뀌었다면 기존 단색 회절 패턴을 재사용한다.
+    if (diffractionDirty) {
+        // aperture 버퍼 준비 (apertureSpatialBuffer 에 출력)
+        // aperture 텍스쳐를 가운데 축소 스케일해서 배치한다. 작은 조리개일 수록 빛이 많이 퍼지는 광학적 특성 때문에
+        // 축소할 수록 푸리에 변환 결과인 회절 패턴이 넓어진다.
+        if (!DispatchAperturePrepare(commandList)) {
+            return false;
+        }
+
+        // Aperture spatial buffer 의 complex sample 들의 크기의 제곱을 모두 더해 aperture energy 를 계산한다.
+        RHI::Buffer *apertureEnergyBuffer = nullptr;
+        if (!DispatchReduceApertureEnergy(commandList, &apertureEnergyBuffer)) {
+            return false;
+        }
+
+        // aperture 버퍼에 FFT 를 적용하여 회절 (diffraction) 패턴을 만든다. (apertureSpectrumBuffer 에 전치된 상태로 출력)
+        if (!renderSystem->GetGpuFFT().DispatchFFTComplex2D(commandList, apertureSpatialBuffer, apertureSpectrumBuffer, fftSizeEnum, 1)) {
+            return false;
+        }
+
+        // circular shift 와 abs(FFT)^p 를 적용한다. 기본값 p = 2 는 회절광의 intensity 를 나타낸다.
+        if (!DispatchResolveDiffractionPSF(commandList, apertureEnergyBuffer)) {
+            return false;
+        }
     }
 
-    // Aperture spatial buffer 의 complex sample 들의 크기의 제곱을 모두 더해 aperture energy 를 계산한다.
-    RHI::Buffer *apertureEnergyBuffer = nullptr;
-    if (!DispatchReduceApertureEnergy(commandList, &apertureEnergyBuffer)) {
-        return false;
-    }
-
-    // aperture 버퍼에 FFT 를 적용하여 회절 (diffraction) 패턴을 만든다. (apertureSpectrumBuffer 에 전치된 상태로 출력)
-    if (!renderSystem->GetGpuFFT().DispatchFFTComplex2D(commandList, apertureSpatialBuffer, apertureSpectrumBuffer, fftSizeEnum, 1)) {
-        return false;
-    }
-
-    // circular shift 와 abs(FFT)^2 을 적용해서 intensity 를 표현한다.
-    if (!DispatchResolveDiffractionPSF(commandList, apertureEnergyBuffer)) {
-        return false;
-    }
-
-    // 분산 (dispersion) 적용
+    // 분산 (dispersion) 적용 후 RGB 커널의 대비를 조절한다.
     if (!DispatchApplyDispersion(commandList)) {
         return false;
     }
 
-    kernelDirty = false;
+    MarkKernelClean();
     return true;
 }
 
 bool ConvolutionBloomKernelGenerator::ReadKernelImage(BE1::Image &outImage) const {
     PROFILER_CPU_SCOPED_EVENT("ConvolutionBloomKernelGenerator::ReadKernelImage");
 
-    if (kernelDirty || !kernelTexture) {
+    if (IsKernelDirty() || !kernelTexture) {
         return false;
     }
 
@@ -267,7 +290,7 @@ bool ConvolutionBloomKernelGenerator::EnsureResources() {
         return false;
     }
 
-    kernelDirty = true;
+    diffractionDirty = true;
     return true;
 }
 
@@ -297,7 +320,7 @@ void ConvolutionBloomKernelGenerator::DestroyResources() {
         kernelTexture = nullptr;
     }
 
-    kernelDirty = true;
+    diffractionDirty = true;
 }
 
 bool ConvolutionBloomKernelGenerator::HasResources() const {
@@ -462,6 +485,7 @@ bool ConvolutionBloomKernelGenerator::DispatchResolveDiffractionPSF(RHI::Command
     ConvolutionBloomResolveDiffractionPSFParams bloomParams = {};
     bloomParams.inputSize = uint2(inputW, inputH);
     bloomParams.outputSize = uint2(outputW, outputH);
+    bloomParams.diffractionExponent = diffractionExponent;
 
     RHI::GPUBarrier startBarriers[] = {
         RHI::Renderer::MakeBufferBarrier(spectrumBuffer, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::ShaderResourceCompute),
@@ -527,6 +551,7 @@ bool ConvolutionBloomKernelGenerator::DispatchApplyDispersion(RHI::CommandList *
     bloomParams.referenceWavelengthNm = ReferenceWavelengthNm;
     bloomParams.sampleCount = DispersionSampleCount;
     bloomParams.intensityScale = IntensityScale;
+    bloomParams.kernelContrastExponent = kernelContrast >= 0.0f ? 1.0f + 2.0f * kernelContrast : 1.0f / (1.0f - 2.0f * kernelContrast);
 
     RHI::GPUBarrier startBarriers[] = {
         RHI::Renderer::MakeTextureBarrier(inputTexture, RHI::GPUResourceState::ShaderResource, RHI::GPUResourceState::ShaderResourceCompute),

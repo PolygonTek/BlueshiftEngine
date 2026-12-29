@@ -271,13 +271,27 @@ void App::CheckModifiedCVars() {
         app_convolutionBloomAperturePreset.ClearModified();
     }
 
+    const bool kernelParamsModified = r_convolutionBloomApertureScale.IsModified() || r_convolutionBloomDiffractionExponent.IsModified() ||
+        r_convolutionBloomDispersionAmount.IsModified() || r_convolutionBloomKernelContrast.IsModified();
+    if (kernelParamsModified) {
+        r_convolutionBloomApertureScale.ClearModified();
+        r_convolutionBloomDiffractionExponent.ClearModified();
+        r_convolutionBloomDispersionAmount.ClearModified();
+        r_convolutionBloomKernelContrast.ClearModified();
+    }
+
     if (app_convolutionBloomKernelSource.Get() == static_cast<int>(App::ConvolutionBloomKernelSource::Preset) && (kernelSourceModified || kernelPresetModified)) {
         SetConvolutionBloomKernelPreset(app_convolutionBloomKernelPreset.Get());
     }
 
-    if (app_convolutionBloomKernelSource.Get() == static_cast<int>(App::ConvolutionBloomKernelSource::GenerateFromAperture) && (kernelSourceModified || aperturePresetModified)) {
-        SetConvolutionBloomAperturePreset((App::AperturePreset)app_convolutionBloomAperturePreset.Get());
-        RegenerateConvolutionBloomKernel();
+    if (app_convolutionBloomKernelSource.Get() == static_cast<int>(App::ConvolutionBloomKernelSource::GenerateFromAperture)) {
+        const bool apertureChanged = kernelSourceModified || aperturePresetModified;
+        if (apertureChanged) {
+            SetConvolutionBloomAperturePreset((App::AperturePreset)app_convolutionBloomAperturePreset.Get());
+        }
+        if (apertureChanged || kernelParamsModified) {
+            RegenerateConvolutionBloomKernel();
+        }
     }
 
     BE1::physicsSystem.CheckModifiedCVars();
@@ -880,7 +894,9 @@ void App::RegenerateConvolutionBloomKernel() {
         return;
     }
 
-    const uint64_t requestSerial = renderSystem->RequestConvolutionBloomKernelGeneration(convolutionBloomApertureTexture, r_convolutionBloomApertureScale.Get(), r_convolutionBloomDispersionAmount.Get());
+    const uint64_t requestSerial = renderSystem->RequestConvolutionBloomKernelGeneration(convolutionBloomApertureTexture,
+        r_convolutionBloomApertureScale.Get(), r_convolutionBloomDiffractionExponent.Get(),
+        r_convolutionBloomDispersionAmount.Get(), r_convolutionBloomKernelContrast.Get());
     if (requestSerial == 0) {
         return;
     }

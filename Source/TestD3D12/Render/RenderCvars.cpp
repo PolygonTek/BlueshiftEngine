@@ -227,12 +227,14 @@ CVAR_MINMAX(int, r_pyramidBloomMipCount, 8, 0, "pyramid bloom mip level count", 
 // Convolution Bloom
 CVAR_MINMAX(float, r_convolutionBloomScreenPercentage, 25.0f, BE1::CVar::Flag::Archive, "target convolution bloom resolution as a percentage of the render size", 12.5f, 50.0f);
 CVAR_MINMAX(int, r_convolutionBloomFFTMaxSize, 1024, BE1::CVar::Flag::Archive, "maximum convolution bloom FFT texture axis size", 256, 2048);
-CVAR_MINMAX(float, r_convolutionBloomKernelScale, 1.0f, 0, "convolution bloom kernel scale", 0.01f, 10.0f);
+CVAR_MINMAX(float, r_convolutionBloomKernelScale, 0.6f, 0, "convolution bloom kernel scale", 0.01f, 10.0f);
 CVAR_MINMAX(float, r_convolutionBloomKernelGain, 1.0f, 0, "convolution bloom normalized kernel gain", 0.0f, 10.0f);
 CVAR(float, r_convolutionBloomKernelRotation, 0.0f, 0, "convolution bloom kernel rotation in degrees");
 CVAR_MINMAX(float, r_convolutionBloomPaddingTrim, 0.125f, 0, "convolution bloom padding reduction as fraction of FFT size", 0.0f, 0.5f);
 CVAR_MINMAX(float, r_convolutionBloomApertureScale, 0.2f, 0, "convolution bloom aperture size within the FFT domain", 0.02f, 1.0f);
+CVAR_MINMAX(float, r_convolutionBloomDiffractionExponent, 1.0f, 0, "exponent of the aperture FFT magnitude (1 = amplitude, 2 = intensity)", 1.0f, 2.0f);
 CVAR_MINMAX(float, r_convolutionBloomDispersionAmount, 1.0f, 0, "convolution bloom diffraction dispersion amount", 0.0f, 1.0f);
+CVAR_MINMAX(float, r_convolutionBloomKernelContrast, 0.25f, 0, "aperture kernel contrast after dispersion (0 = unchanged)", -1.0f, 1.0f);
 CVAR(bool, r_convolutionBloomDebug, false, 0, "save convolution bloom kernel bounds debug image");
 
 static uint32_t NormalizeMainRTSampleCount(int sampleCount) {

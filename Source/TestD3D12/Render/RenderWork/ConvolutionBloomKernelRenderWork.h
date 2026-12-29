@@ -20,7 +20,7 @@ class Texture;
 
 class ConvolutionBloomKernelRenderWork : public RenderWork {
 public:
-    ConvolutionBloomKernelRenderWork(uint64_t requestSerial, const SharedPtr<Texture> &apertureTexture, float apertureScale, float dispersionAmount);
+    ConvolutionBloomKernelRenderWork(uint64_t requestSerial, const SharedPtr<Texture> &apertureTexture, float apertureScale, float diffractionExponent, float dispersionAmount, float kernelContrast);
 
     virtual const char *            GetDebugName() const override { return "ConvolutionBloomKernelRenderWork"; }
     virtual bool                    IsReadyToAttach() const override;
@@ -31,5 +31,7 @@ private:
     uint64_t                        requestSerial = 0;
     SharedPtr<Texture>              apertureTexture;
     float                           apertureScale = 0.0f;
+    float                           diffractionExponent = 2.0f;
     float                           dispersionAmount = 0.0f;
+    float                           kernelContrast = 0.0f;
 };

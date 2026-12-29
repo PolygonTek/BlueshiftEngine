@@ -97,6 +97,7 @@ struct ConvolutionBloomReduceApertureEnergyParams {
 struct ConvolutionBloomResolveDiffractionPSFParams {
     uint2 inputSize;
     uint2 outputSize;
+    float diffractionExponent;
 };
 
 struct ConvolutionBloomApplyDispersionParams {
@@ -108,6 +109,7 @@ struct ConvolutionBloomApplyDispersionParams {
     float referenceWavelengthNm;
     float sampleCount;
     float intensityScale;
+    float kernelContrastExponent;
 };
 
 #ifdef __cplusplus
@@ -121,8 +123,8 @@ static_assert(sizeof(ConvolutionBloomScreenPrepareParams) == 44, "ConvolutionBlo
 static_assert(sizeof(ConvolutionBloomResolveParams) == 40, "ConvolutionBloomResolveParams must match the HLSL root constants");
 static_assert(sizeof(ConvolutionBloomAperturePrepareParams) == 24, "ConvolutionBloomAperturePrepareParams must match the HLSL root constants");
 static_assert(sizeof(ConvolutionBloomReduceApertureEnergyParams) == 8, "ConvolutionBloomReduceApertureEnergyParams must match the HLSL root constants");
-static_assert(sizeof(ConvolutionBloomResolveDiffractionPSFParams) == 16, "ConvolutionBloomResolveDiffractionPSFParams must match the HLSL root constants");
-static_assert(sizeof(ConvolutionBloomApplyDispersionParams) == 40, "ConvolutionBloomApplyDispersionParams must match the HLSL root constants");
+static_assert(sizeof(ConvolutionBloomResolveDiffractionPSFParams) == 20, "ConvolutionBloomResolveDiffractionPSFParams must match the HLSL root constants");
+static_assert(sizeof(ConvolutionBloomApplyDispersionParams) == 44, "ConvolutionBloomApplyDispersionParams must match the HLSL root constants");
 #endif
 
 #endif // __BLOOM_INTEROP_H__

@@ -460,7 +460,7 @@ void RenderSystem::AttachPendingRenderWorks(RenderFrame *frame) {
     renderWorkQueue.AttachPendingWorks(frame, MaxRenderWorksPerFrame);
 }
 
-uint64_t RenderSystem::RequestConvolutionBloomKernelGeneration(const SharedPtr<Texture> &apertureTexture, float apertureScale, float dispersionAmount) {
+uint64_t RenderSystem::RequestConvolutionBloomKernelGeneration(const SharedPtr<Texture> &apertureTexture, float apertureScale, float diffractionExponent, float dispersionAmount, float kernelContrast) {
     assert(BE1::Engine::IsInMainThread());
 
     if (!apertureTexture) {
@@ -468,7 +468,7 @@ uint64_t RenderSystem::RequestConvolutionBloomKernelGeneration(const SharedPtr<T
     }
 
     const uint64_t requestSerial = ++nextConvolutionBloomKernelGenerationSerial;
-    UniquePtr<RenderWork> renderWork = MakeUnique<ConvolutionBloomKernelRenderWork>(requestSerial, apertureTexture, apertureScale, dispersionAmount);
+    UniquePtr<RenderWork> renderWork = MakeUnique<ConvolutionBloomKernelRenderWork>(requestSerial, apertureTexture, apertureScale, diffractionExponent, dispersionAmount, kernelContrast);
     EnqueueRenderWork(std::move(renderWork));
     return requestSerial;
 }

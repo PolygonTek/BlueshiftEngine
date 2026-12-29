@@ -1929,17 +1929,22 @@ void App::BuildImGuiOverlay() {
                             if (convolutionBloomKernelSource == static_cast<int>(App::ConvolutionBloomKernelSource::GenerateFromAperture)) {
                                 bool regenerateConvolutionBloomKernel = false;
 
-                                float convolutionBloomApertureScale = r_convolutionBloomApertureScale.Get();
-                                if (ImGui::SliderFloat("Aperture scale", &convolutionBloomApertureScale, r_convolutionBloomApertureScale.GetMinValue(), r_convolutionBloomApertureScale.GetMaxValue(), "%.3f")) {
-                                    r_convolutionBloomApertureScale.Set(convolutionBloomApertureScale);
-                                }
-                                regenerateConvolutionBloomKernel |= ImGui::IsItemDeactivatedAfterEdit();
+                                // 콘솔에서 변경할 때와 달리 슬라이더는 편집이 끝날 때 한 번만 커널을 재생성한다.
+                                const auto kernelSlider = [&regenerateConvolutionBloomKernel](const char *label, BE1::TRangedCVar<float> &cvar) {
+                                    float value = cvar.Get();
+                                    if (ImGui::SliderFloat(label, &value, cvar.GetMinValue(), cvar.GetMaxValue(), "%.3f", ImGuiSliderFlags_AlwaysClamp)) {
+                                        cvar.Set(value);
+                                        cvar.ClearModified();
+                                    }
+                                    regenerateConvolutionBloomKernel |= ImGui::IsItemDeactivatedAfterEdit();
+                                };
 
-                                float convolutionBloomDispersionAmount = r_convolutionBloomDispersionAmount.Get();
-                                if (ImGui::SliderFloat("Dispersion amount", &convolutionBloomDispersionAmount, r_convolutionBloomDispersionAmount.GetMinValue(), r_convolutionBloomDispersionAmount.GetMaxValue(), "%.3f")) {
-                                    r_convolutionBloomDispersionAmount.Set(convolutionBloomDispersionAmount);
-                                }
-                                regenerateConvolutionBloomKernel |= ImGui::IsItemDeactivatedAfterEdit();
+                                kernelSlider("Aperture scale", r_convolutionBloomApertureScale);
+                                kernelSlider("Diffraction exponent", r_convolutionBloomDiffractionExponent);
+                                ImGui::SetItemTooltip("2.0 uses physical intensity. Lower values strengthen the outer diffraction pattern.");
+                                kernelSlider("Dispersion amount", r_convolutionBloomDispersionAmount);
+                                kernelSlider("Kernel contrast", r_convolutionBloomKernelContrast);
+                                ImGui::SetItemTooltip("Adjusts contrast after dispersion. Positive values emphasize the core. Negative values strengthen faint rays.");
 
                                 if (regenerateConvolutionBloomKernel) {
                                     RegenerateConvolutionBloomKernel();

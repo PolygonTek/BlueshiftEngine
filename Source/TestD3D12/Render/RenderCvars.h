@@ -209,7 +209,9 @@ extern BE1::TRangedCVar<float>      r_convolutionBloomKernelGain;
 extern BE1::TCVar<float>            r_convolutionBloomKernelRotation;
 extern BE1::TRangedCVar<float>      r_convolutionBloomPaddingTrim;
 extern BE1::TRangedCVar<float>      r_convolutionBloomApertureScale;
+extern BE1::TRangedCVar<float>      r_convolutionBloomDiffractionExponent;
 extern BE1::TRangedCVar<float>      r_convolutionBloomDispersionAmount;
+extern BE1::TRangedCVar<float>      r_convolutionBloomKernelContrast;
 extern BE1::TCVar<bool>             r_convolutionBloomDebug;
 
 // 메인 스레드에서 현재 CVar 값을 한 프레임의 immutable 렌더 설정으로 캡처한다.

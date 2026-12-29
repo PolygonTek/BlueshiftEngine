@@ -2,7 +2,7 @@
 
 #define COMMON_ROOT_SIGNATURE "RootFlags(0), " \
     "DescriptorTable(SRV(t0), SRV(t1), UAV(u0)), " \
-    "RootConstants(num32BitConstants=4, b0)"
+    "RootConstants(num32BitConstants=5, b0)"
 
 cbuffer BloomCB : register(b0) {
     ConvolutionBloomResolveDiffractionPSFParams bloomParams;
@@ -12,7 +12,7 @@ cbuffer BloomCB : register(b0) {
 StructuredBuffer<float2> diffractionSpectrumBuffer : register(t0);
 StructuredBuffer<float2> apertureEnergyBuffer : register(t1);
 
-// 입력 FFT 버퍼로 abs(FFT)^2 후에 circular shift 하는 출력 텍스처
+// 입력 FFT 버퍼에 abs(FFT)^p 와 circular shift 를 적용한 회절 패턴
 RWTexture2D<float> outputTexture : register(u0);
 
 static const float DiffractionPSFStoragePeak = 32768.0;
@@ -42,5 +42,12 @@ void CSMain(uint3 dispatchThreadId : SV_DispatchThreadID) {
     float apertureEnergy = max(apertureEnergyBuffer[0].x, 0.000001);
     float pixelCount = float(bloomParams.inputSize.x) * float(bloomParams.inputSize.y);
     float intensity = dot(field, field) / apertureEnergy * (DiffractionPSFStoragePeak / pixelCount);
+
+    // abs(FFT)^2 에 p/2 를 적용하면 abs(FFT)^p 가 된다. 저장 스케일은 거듭제곱에서 제외한다.
+    [branch]
+    if (bloomParams.diffractionExponent < 2.0) {
+        float normalizedIntensity = saturate(intensity / DiffractionPSFStoragePeak);
+        intensity = pow(normalizedIntensity, 0.5 * bloomParams.diffractionExponent) * DiffractionPSFStoragePeak;
+    }
     outputTexture[pixelCoord] = max(intensity, 0.0);
 }
