@@ -41,8 +41,8 @@ private:
     bool                            DispatchConvolutionBloom(RenderBackend &backend) const;
     bool                            DispatchConvolutionBloomKernelPrepare(RenderBackend &backend) const;
     void                            DispatchConvolutionBloomNormalizeKernelSpectrum(RenderBackend &backend) const;
-    bool                            DispatchConvolutionBloomScreenPrefilter(RenderBackend &backend) const;
-    bool                            DispatchConvolutionBloomScreenPrepare(RenderBackend &backend) const;
+    bool                            DispatchConvolutionBloomScreenPrefilter(RenderBackend &backend, uint32_t screenMipLevel) const;
+    void                            DispatchConvolutionBloomScreenPrepare(RenderBackend &backend, uint32_t screenMipLevel) const;
     bool                            DispatchConvolutionBloomMultiplySpectrum(RenderBackend &backend) const;
     bool                            DispatchConvolutionBloomResolve(RenderBackend &backend) const;
     bool                            DispatchConvolutionBloomFFT(RenderBackend &backend) const;
@@ -52,6 +52,7 @@ private:
     SharedPtr<ShaderTemplate>       bloomDownsampleHorizontalShaderTemplate;
     SharedPtr<ShaderTemplate>       bloomDownsampleVerticalShaderTemplate;
     SharedPtr<ShaderTemplate>       bloomUpsampleShaderTemplate;
+    SharedPtr<ShaderTemplate>       convolutionBloomPrefilterShaderTemplate;
     SharedPtr<ShaderTemplate>       convolutionBloomScreenPrepareShaderTemplate;
     SharedPtr<ShaderTemplate>       convolutionBloomKernelPrepareShaderTemplate;
     SharedPtr<ShaderTemplate>       convolutionBloomNormalizeKernelSpectrumShaderTemplate;
@@ -61,6 +62,7 @@ private:
     SharedPtr<ShaderPipeline>       bloomDownsampleHorizontalPipeline;
     SharedPtr<ShaderPipeline>       bloomDownsampleVerticalPipeline;
     SharedPtr<ShaderPipeline>       bloomUpsamplePipeline;
+    SharedPtr<ShaderPipeline>       convolutionBloomPrefilterPipeline;
     SharedPtr<ShaderPipeline>       convolutionBloomScreenPreparePipeline;
     SharedPtr<ShaderPipeline>       convolutionBloomKernelPreparePipeline;
     SharedPtr<ShaderPipeline>       convolutionBloomNormalizeKernelSpectrumPipeline;
@@ -70,6 +72,7 @@ private:
     RHI::PipelineState *            frameBloomDownsampleHorizontalPSO = nullptr;
     RHI::PipelineState *            frameBloomDownsampleVerticalPSO = nullptr;
     RHI::PipelineState *            frameBloomUpsamplePSO = nullptr;
+    RHI::PipelineState *            frameConvolutionBloomPrefilterPSO = nullptr;
     RHI::PipelineState *            frameConvolutionBloomScreenPreparePSO = nullptr;
     RHI::PipelineState *            frameConvolutionBloomKernelPreparePSO = nullptr;
     RHI::PipelineState *            frameConvolutionBloomNormalizeKernelSpectrumPSO = nullptr;

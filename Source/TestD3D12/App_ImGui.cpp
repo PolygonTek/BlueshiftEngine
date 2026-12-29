@@ -1832,11 +1832,6 @@ void App::BuildImGuiOverlay() {
                                 r_convolutionBloomFFTMaxSize.Set(minFFTSize << fftMaxSizeIndex);
                             }
 
-                            float convolutionBloomPrefilterRadius = r_convolutionBloomPrefilterRadius.Get();
-                            if (ImGui::SliderFloat("Prefilter radius##Convolution", &convolutionBloomPrefilterRadius, r_convolutionBloomPrefilterRadius.GetMinValue(), r_convolutionBloomPrefilterRadius.GetMaxValue(), "%.2f")) {
-                                r_convolutionBloomPrefilterRadius.Set(convolutionBloomPrefilterRadius);
-                            }
-
                             int convolutionBloomKernelSource = app_convolutionBloomKernelSource.Get();
                             const char *currentKernelSourceName = convolutionBloomKernelSource == static_cast<int>(App::ConvolutionBloomKernelSource::GenerateFromAperture) ? "From Aperture" : "Preset";
                             if (ImGui::BeginCombo("Kernel source", currentKernelSourceName)) {

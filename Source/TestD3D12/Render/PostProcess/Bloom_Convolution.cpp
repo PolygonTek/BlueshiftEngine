@@ -22,12 +22,24 @@
 #include "Render/GpuFFT.h"
 #include "Shaders/Bloom/BloomInterop.h"
 
+static uint32_t SelectConvolutionBloomScreenMip(const FrameBloom &data) {
+    // 축별로 폭이 3 texel 이하면 위치에 관계없이 최대 4 texel 을 두 번의 선형 샘플링으로 처리할 수 있다.
+    const float maxInputW = 3.0f * data.fftBloomMappedContentRect.w;
+    const float maxInputH = 3.0f * data.fftBloomMappedContentRect.h;
+    uint32_t mipLevel = 0;
+    while (mipLevel + 1 < data.fftBloomConvolutionOutputMipCount && ((data.fftBloomConvolutionOutputWidth >> mipLevel) > maxInputW || (data.fftBloomConvolutionOutputHeight >> mipLevel) > maxInputH)) {
+        ++mipLevel;
+    }
+    return mipLevel;
+}
+
 bool Bloom::DispatchConvolutionBloom(RenderBackend &backend) const {
     PROFILER_CPU_SCOPED_EVENT("Bloom::DispatchConvolutionBloom");
 
     const FrameBloom &data = backend.GetFrameCamera()->bloom;
 
-    if (data.renderWidth == 0 || data.renderHeight == 0 || data.fftBloomWidth == 0 || data.fftBloomHeight == 0) {
+    if (data.renderWidth == 0 || data.renderHeight == 0 || data.fftBloomWidth == 0 || data.fftBloomHeight == 0 ||
+        data.fftBloomMappedContentRect.w <= 0.0f || data.fftBloomMappedContentRect.h <= 0.0f) {
         return false;
     }
 
@@ -51,15 +63,14 @@ bool Bloom::DispatchConvolutionBloom(RenderBackend &backend) const {
         DispatchConvolutionBloomNormalizeKernelSpectrum(backend);
     }
 
-    // 화면 이미지에 bloom prefilter 를 적용하고, 축소 샘플링에 사용할 밉체인을 만든다.
-    if (!DispatchConvolutionBloomScreenPrefilter(backend)) {
+    // 화면 이미지에 bloom prefilter 를 적용하고, 면적 필터에 필요한 mip 까지만 생성한다.
+    const uint32_t screenMipLevel = SelectConvolutionBloomScreenMip(data);
+    if (!DispatchConvolutionBloomScreenPrefilter(backend, screenMipLevel)) {
         return false;
     }
 
-    // 화면 이미지로 버퍼 준비 (축소 스케일)
-    if (!DispatchConvolutionBloomScreenPrepare(backend)) {
-        return false;
-    }
+    // 선택한 화면 mip 을 FFT 의 content 영역으로 리샘플링한다.
+    DispatchConvolutionBloomScreenPrepare(backend, screenMipLevel);
 
     // 화면 버퍼 FFT (A -> B)
     if (!DispatchConvolutionBloomFFT(backend)) {
@@ -180,40 +191,25 @@ void Bloom::DispatchConvolutionBloomNormalizeKernelSpectrum(RenderBackend &backe
     RHI::renderer->Barrier(commandList, endBarriers, COUNT_OF(endBarriers));
 }
 
-bool Bloom::DispatchConvolutionBloomScreenPrefilter(RenderBackend &backend) const {
+bool Bloom::DispatchConvolutionBloomScreenPrefilter(RenderBackend &backend, uint32_t screenMipLevel) const {
     PROFILER_CPU_SCOPED_EVENT("Bloom::DispatchConvolutionBloomScreenPrefilter");
 
     RHI::CommandList *commandList = backend.GetCommandList();
     GpuTiming &gpuTiming = backend.GetGpuTiming();
-    RHI::Texture *inputColorTexture = backend.GetPostProcessInputTexture();
     const FrameBloom &data = backend.GetFrameCamera()->bloom;
     const RenderFrameSettings &renderFrameSettings = backend.GetFrameSettings();
 
-    RHI::Texture *inputTexture = inputColorTexture;
+    RHI::Texture *inputTexture = backend.GetPostProcessInputTexture();
     RHI::Texture *outputTexture = data.fftBloomConvolutionOutputTexture;
     const uint32_t inputW = inputTexture ? inputTexture->GetWidth() : 0;
     const uint32_t inputH = inputTexture ? inputTexture->GetHeight() : 0;
     const uint32_t outputW = data.fftBloomConvolutionOutputWidth;
     const uint32_t outputH = data.fftBloomConvolutionOutputHeight;
-    const uint32_t mipLevelCount = data.fftBloomConvolutionOutputMipCount;
-    if (inputW == 0 || inputH == 0 || outputW == 0 || outputH == 0 || mipLevelCount == 0 || !data.fftBloomConvolutionOutputMipUAVs[0].IsValid()) {
+    if (!outputTexture || inputW == 0 || inputH == 0 || outputW == 0 || outputH == 0 ||
+        screenMipLevel >= data.fftBloomConvolutionOutputMipCount ||
+        !data.fftBloomConvolutionOutputMipUAVs[0].IsValid() || !data.fftBloomConvolutionOutputMipSRVs[screenMipLevel].IsValid()) {
         return false;
     }
-
-    const float bloomThreshold = renderFrameSettings.bloomThreshold;
-    const float bloomSoftThreshold = renderFrameSettings.bloomSoftThreshold;
-    const float convolutionBloomPrefilterRadius = renderFrameSettings.convolutionBloomPrefilterRadius;
-
-    BloomPrefilterParams bloomParams = {};
-    bloomParams.outputSize = uint2(outputW, outputH);
-    bloomParams.inputTexelSize = float2(1.0f / inputW, 1.0f / inputH);
-    bloomParams.outputTexelSize = float2(1.0f / outputW, 1.0f / outputH);
-    bloomParams.threshold = bloomThreshold;
-    bloomParams.softThreshold = bloomSoftThreshold;
-
-    // RotatedGrid5Tap 경로를 사용하여 작은 화면 영역의 고립된 고휘도 샘플을 Karis weight 로 억제한다.
-    bloomParams.prefilterQuality = 0.0f;
-    bloomParams.radius = convolutionBloomPrefilterRadius;
 
     GpuTiming::ScopedTimer gpuScope(gpuTiming, commandList, GpuTiming::Tag::ConvolutionBloomScreenPrefilter);
 
@@ -223,7 +219,13 @@ bool Bloom::DispatchConvolutionBloomScreenPrefilter(RenderBackend &backend) cons
     };
     RHI::renderer->Barrier(commandList, startBarriers, COUNT_OF(startBarriers));
 
-    RHI::renderer->SetPSO(commandList, frameBloomPrefilterPSO);
+    ConvolutionBloomPrefilterParams bloomParams = {};
+    bloomParams.inputSize = uint2(inputW, inputH);
+    bloomParams.outputSize = uint2(outputW, outputH);
+    bloomParams.threshold = renderFrameSettings.bloomThreshold;
+    bloomParams.softThreshold = renderFrameSettings.bloomSoftThreshold;
+
+    RHI::renderer->SetPSO(commandList, frameConvolutionBloomPrefilterPSO);
     RHI::renderer->SetTexture(commandList, 0, false, inputTexture);
     RHI::renderer->SetTexture(commandList, 0, true, outputTexture, data.fftBloomConvolutionOutputMipUAVs[0]);
     RHI::renderer->SetConstants(commandList, 0, &bloomParams, sizeof(bloomParams), 0);
@@ -238,57 +240,60 @@ bool Bloom::DispatchConvolutionBloomScreenPrefilter(RenderBackend &backend) cons
     };
     RHI::renderer->Barrier(commandList, endBarriers, COUNT_OF(endBarriers));
 
-    if (mipLevelCount > 1) {
-        RHI::renderer->GenerateMipChain(commandList, outputTexture, data.fftBloomConvolutionOutputMipSRVs, data.fftBloomConvolutionOutputMipUAVs, false);
+    if (screenMipLevel == 0) {
+        return true;
+    }
+
+    // 밝기 추출은 mip 0 에서 끝났다. 이후에는 threshold 를 0 으로 두고 홀수 크기까지 처리하는 Box 필터만 사용한다.
+    ConvolutionBloomPrefilterParams mipParams = {};
+    mipParams.inputSize = uint2(outputW, outputH);
+    for (uint32_t mipLevel = 1; mipLevel <= screenMipLevel; ++mipLevel) {
+        mipParams.outputSize = uint2(BE1::Max(1u, outputW >> mipLevel), BE1::Max(1u, outputH >> mipLevel));
+        RHI::renderer->Barrier(commandList, RHI::Renderer::MakeTextureBarrier(outputTexture, RHI::GPUResourceState::ShaderResource, RHI::GPUResourceState::UnorderedAccess, 0, mipLevel));
+        RHI::renderer->SetTexture(commandList, 0, false, outputTexture, data.fftBloomConvolutionOutputMipSRVs[mipLevel - 1]);
+        RHI::renderer->SetTexture(commandList, 0, true, outputTexture, data.fftBloomConvolutionOutputMipUAVs[mipLevel]);
+        RHI::renderer->SetConstants(commandList, 0, &mipParams, sizeof(mipParams), 0);
+
+        const uint32_t mipGroupCountX = BE1::DivCeil(mipParams.outputSize.x, BloomBlockSizeX);
+        const uint32_t mipGroupCountY = BE1::DivCeil(mipParams.outputSize.y, BloomBlockSizeY);
+        RHI::renderer->Dispatch(commandList, mipGroupCountX, mipGroupCountY, 1);
+        RHI::renderer->Barrier(commandList, RHI::Renderer::MakeTextureBarrier(outputTexture, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::ShaderResource, 0, mipLevel));
+        mipParams.inputSize = mipParams.outputSize;
     }
 
     return true;
 }
 
-bool Bloom::DispatchConvolutionBloomScreenPrepare(RenderBackend &backend) const {
+void Bloom::DispatchConvolutionBloomScreenPrepare(RenderBackend &backend, uint32_t screenMipLevel) const {
     PROFILER_CPU_SCOPED_EVENT("Bloom::DispatchConvolutionBloomScreenPrepare");
 
     RHI::CommandList *commandList = backend.GetCommandList();
     GpuTiming &gpuTiming = backend.GetGpuTiming();
     const FrameBloom &data = backend.GetFrameCamera()->bloom;
 
-    if (data.renderWidth == 0 || data.renderHeight == 0 || data.fftBloomWidth == 0 || data.fftBloomHeight == 0) {
-        return false;
-    }
-
-    const uint32_t inputW = data.fftBloomConvolutionOutputWidth;
-    const uint32_t inputH = data.fftBloomConvolutionOutputHeight;
+    const uint32_t inputW = BE1::Max(1u, data.fftBloomConvolutionOutputWidth >> screenMipLevel);
+    const uint32_t inputH = BE1::Max(1u, data.fftBloomConvolutionOutputHeight >> screenMipLevel);
     const uint32_t outputW = data.fftBloomWidth;
     const uint32_t outputH = data.fftBloomHeight;
-    const uint32_t mipLevelCount = data.fftBloomConvolutionOutputMipCount;
-    const float contentW = BE1::Max(data.fftBloomMappedContentRect.w, 1.0f);
-    const float contentH = BE1::Max(data.fftBloomMappedContentRect.h, 1.0f);
-    if (inputW == 0 || inputH == 0 || outputW == 0 || outputH == 0 || mipLevelCount == 0) {
-        return false;
-    }
-
-    const float sourceTexelsPerOutputTexel = BE1::Max(static_cast<float>(inputW) / contentW, static_cast<float>(inputH) / contentH);
-    const float screenMipLevel = BE1::Min(BE1::Max(BE1::Math::Log2(sourceTexelsPerOutputTexel), 0.0f), static_cast<float>(mipLevelCount - 1));
+    const BE1::RectF &content = data.fftBloomMappedContentRect;
 
     ConvolutionBloomScreenPrepareParams bloomParams = {};
     bloomParams.outputSize = uint2(outputW, outputH);
-    bloomParams.contentOffset = float2(data.fftBloomMappedContentRect.x, data.fftBloomMappedContentRect.y);
-    bloomParams.contentSize = float2(data.fftBloomMappedContentRect.w, data.fftBloomMappedContentRect.h);
-    bloomParams.screenMipLevel = screenMipLevel;
+    bloomParams.contentOffset = float2(content.x, content.y);
+    bloomParams.inputSize = float2(static_cast<float>(inputW), static_cast<float>(inputH));
+    bloomParams.inputTexelSize = float2(1.0f / inputW, 1.0f / inputH);
+    bloomParams.inputTexelsPerOutputTexel = float2(inputW / content.w, inputH / content.h);
+    bloomParams.invSampleArea = 1.0f / (bloomParams.inputTexelsPerOutputTexel.x * bloomParams.inputTexelsPerOutputTexel.y);
 
     RHI::Texture *inputTexture = data.fftBloomConvolutionOutputTexture;
     RHI::Buffer *outputBuffer = data.fftBloomScratchBufferA;
 
     GpuTiming::ScopedTimer gpuScope(gpuTiming, commandList, GpuTiming::Tag::ConvolutionBloomScreenPrepare);
 
-    RHI::GPUBarrier startBarriers[] = {
-        RHI::Renderer::MakeTextureBarrier(inputTexture, RHI::GPUResourceState::ShaderResource, RHI::GPUResourceState::ShaderResourceCompute),
-        RHI::Renderer::MakeBufferBarrier(outputBuffer, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::UnorderedAccess)
-    };
-    RHI::renderer->Barrier(commandList, startBarriers, COUNT_OF(startBarriers));
+    RHI::renderer->Barrier(commandList, RHI::Renderer::MakeBufferBarrier(outputBuffer, RHI::GPUResourceState::Undefined, RHI::GPUResourceState::UnorderedAccess));
 
     RHI::renderer->SetPSO(commandList, frameConvolutionBloomScreenPreparePSO);
-    RHI::renderer->SetTexture(commandList, 0, false, inputTexture);
+    RHI::renderer->SetTexture(commandList, 0, false, inputTexture, data.fftBloomConvolutionOutputMipSRVs[screenMipLevel]);
     RHI::renderer->SetBuffer(commandList, 0, true, outputBuffer);
     RHI::renderer->SetConstants(commandList, 0, &bloomParams, sizeof(bloomParams), 0);
 
@@ -296,13 +301,7 @@ bool Bloom::DispatchConvolutionBloomScreenPrepare(RenderBackend &backend) const 
     const uint32_t threadGroupCountY = BE1::DivCeil(outputH, BloomBlockSizeY);
     RHI::renderer->Dispatch(commandList, threadGroupCountX, threadGroupCountY, 1);
 
-    RHI::GPUBarrier endBarriers[] = {
-        RHI::Renderer::MakeTextureBarrier(inputTexture, RHI::GPUResourceState::ShaderResourceCompute, RHI::GPUResourceState::ShaderResource),
-        RHI::Renderer::MakeBufferBarrier(outputBuffer, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::Undefined)
-    };
-    RHI::renderer->Barrier(commandList, endBarriers, COUNT_OF(endBarriers));
-
-    return true;
+    RHI::renderer->Barrier(commandList, RHI::Renderer::MakeBufferBarrier(outputBuffer, RHI::GPUResourceState::UnorderedAccess, RHI::GPUResourceState::Undefined));
 }
 
 bool Bloom::DispatchConvolutionBloomMultiplySpectrum(RenderBackend &backend) const {

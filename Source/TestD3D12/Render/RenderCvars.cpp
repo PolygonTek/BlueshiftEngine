@@ -227,7 +227,6 @@ CVAR_MINMAX(int, r_pyramidBloomMipCount, 8, 0, "pyramid bloom mip level count", 
 // Convolution Bloom
 CVAR_MINMAX(float, r_convolutionBloomScreenPercentage, 25.0f, BE1::CVar::Flag::Archive, "target convolution bloom resolution as a percentage of the render size", 12.5f, 50.0f);
 CVAR_MINMAX(int, r_convolutionBloomFFTMaxSize, 1024, BE1::CVar::Flag::Archive, "maximum convolution bloom FFT texture axis size", 256, 2048);
-CVAR_MINMAX(float, r_convolutionBloomPrefilterRadius, 5.0f, 0, "convolution bloom prefilter sample radius", 0.0f, 10.0f);
 CVAR_MINMAX(float, r_convolutionBloomKernelScale, 1.0f, 0, "convolution bloom kernel scale", 0.01f, 10.0f);
 CVAR_MINMAX(float, r_convolutionBloomKernelGain, 1.0f, 0, "convolution bloom normalized kernel gain", 0.0f, 10.0f);
 CVAR(float, r_convolutionBloomKernelRotation, 0.0f, 0, "convolution bloom kernel rotation in degrees");
@@ -360,7 +359,6 @@ RenderFrameSettings CaptureRenderFrameSettings() {
     settings.pyramidBloomDownsampleRadius = r_pyramidBloomDownsampleRadius.Get();
     settings.pyramidBloomUpsampleRadius = r_pyramidBloomUpsampleRadius.Get();
 
-    settings.convolutionBloomPrefilterRadius = r_convolutionBloomPrefilterRadius.Get();
     settings.convolutionBloomKernelScale = r_convolutionBloomKernelScale.Get();
     settings.convolutionBloomKernelGain = r_convolutionBloomKernelGain.Get();
     settings.convolutionBloomKernelRotation = r_convolutionBloomKernelRotation.Get();
