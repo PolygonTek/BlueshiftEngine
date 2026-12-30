@@ -170,11 +170,9 @@ private:
 
     SharedPtr<Font>                 mainFont;
     SharedPtr<Texture>              convolutionBloomApertureTexture;
-    SharedPtr<Texture>              convolutionBloomGeneratedKernelTexture;
 
     bool                            convolutionBloomKernelNeedsRegeneration = false;
     uint64_t                        convolutionBloomKernelGenerationRequestSerial = 0;
-    uint32_t                        convolutionBloomGeneratedKernelSerial = 0;
 
     uint64_t                        elapsedUsec = 0;
 

@@ -38,9 +38,8 @@ public:
                                 /// 참조 텍스처의 수명을 유지하고, convolution 커널 준비에 성공한 경우에만 dirty 상태를 해제한다.
     void                        PrepareFrame(RenderFrame &frame, FrameBloom &outBloom);
 
-    bool                        SetConvolutionBloomKernelFromImage(const char *textureName, const BE1::Image &kernelImage, bool fromAperture = false);
+    bool                        SetConvolutionBloomKernelFromImage(BE1::Image &&kernelImage, bool fromAperture);
     bool                        SetConvolutionBloomKernelFromFile(const char *filename);
-    void                        SetConvolutionBloomKernelTexture(SharedPtr<Texture> texture, const BE1::Image &kernelImage, bool fromAperture);
     void                        SetBloomDirtMaskTexture(SharedPtr<Texture> texture) { bloomDirtMaskTexture = std::move(texture); }
     void                        SetConvolutionBloomKernelRotation(float rotation);
     void                        SetConvolutionBloomKernelScale(float scale);
@@ -62,6 +61,7 @@ public:
     RHI::Buffer *               GetFFTBloomScratchBufferA() const { return fftBloomScratchBufferA; }
     RHI::Buffer *               GetFFTBloomScratchBufferB() const { return fftBloomScratchBufferB; }
     const SharedPtr<Texture> &  GetFFTBloomKernelTexture() const { return fftBloomKernelSourceTexture; }
+    float                       GetFFTBloomScatterFraction() const { return fftBloomKernelScatterFraction * (1.0f - fftBloomRadialGlowWeight) + fftBloomRadialGlowWeight; }
     const BE1::Vec2 &           GetFFTBloomKernelNormalizedExtents() const { return fftBloomKernelNormalizedExtents; }
     RHI::Buffer *               GetFFTBloomKernelSpectrumBuffer() const { return fftBloomKernelSpectrumBuffer; }
     RHI::Texture *              GetFFTBloomConvolutionOutputTexture() const { return fftBloomConvolutionOutputTexture; }
@@ -85,7 +85,7 @@ private:
     void                        PrepareConvolutionFrame(RenderFrame &frame, FrameBloom &outBloom);
     void                        EnsurePyramidResources(uint32_t requestedBloomMipMaxLevelCount);
     void                        EnsureConvolutionResources(const RenderFrameSettings &frameSettings);
-    bool                        UpdateConvolutionBloomMapping(float screenScale, uint32_t maxFFTSize);
+    bool                        UpdateConvolutionBloomMapping(float screenScale, uint32_t maxFFTSize, float paddingEnergy);
     bool                        CreatePyramidBloomTextures(uint32_t width, uint32_t height, uint32_t requestedBloomMipMaxLevelCount);
     void                        DestroyPyramidBloomTextures();
     bool                        CreateConvolutionBloomResources(uint32_t width, uint32_t height);
@@ -113,6 +113,13 @@ private:
     uint32_t                    fftBloomHeight = 0;
     float                       fftBloomScreenScale = 0.0f;
     uint32_t                    fftBloomMaxSize = 0;
+    SharedPtr<BE1::Image>       fftBloomKernelImage; // 분리 반경이 바뀌면 원본 mip 0 에서 산란 커널을 다시 만든다.
+    float                       fftBloomKernelEnergy = 0.0f; // 중심광을 포함한 원본 커널의 휘도 합
+    bool                        fftBloomCenterSeparation = false;
+    float                       fftBloomScatterLimit = -1.0f;
+    float                       fftBloomScatterEnergy = 0.0f;
+    float                       fftBloomKernelScatterFraction = 1.0f; // Glow 혼합 전의 산란 비율
+    uint32_t                    fftBloomKernelTextureSerial = 0;
     SharedPtr<Texture>          fftBloomKernelSourceTexture;
     BE1::Vec2                   fftBloomKernelCenterUv = BE1::Vec2(0.5f, 0.5f);
     BE1::Vec2                   fftBloomKernelNormalizedExtents = BE1::Vec2(1.0f, 1.0f);
@@ -123,7 +130,6 @@ private:
     float                       fftBloomKernelScale = 1.0f;
     float                       fftBloomPaddingEnergy = 0.0f;
     float                       fftBloomPaddingTrim = 0.0f;
-    float                       fftBloomApertureKernelMeanLuminance = 0.0f; // 외부 커널은 0 으로 두어 Glow 를 적용하지 않는다.
     float                       fftBloomRadialGlowWeight = 0.0f;
     float                       fftBloomRadialGlowScale = 0.0f;
     float                       fftBloomRadialGlowSigma = 0.0f;

@@ -1842,6 +1842,19 @@ void App::BuildImGuiOverlay() {
                                 ImGui::TextDisabled("FFT size: -- | Image size: --");
                             }
 
+                            bool centerSeparation = r_convolutionBloomCenterSeparation.Get();
+                            if (ImGui::Checkbox("Center separation", &centerSeparation)) {
+                                r_convolutionBloomCenterSeparation.Set(centerSeparation);
+                            }
+                            ImGui::SetItemTooltip("Keeps direct light at scene resolution. Only scattered light goes through the FFT.");
+                            if (bloom && bloom->GetFFTBloomConvolutionOutputTexture()) {
+                                const float scatter = bloom->GetFFTBloomScatterFraction();
+                                ImGui::Text("Center energy: %.2f%% | Scatter energy: %.2f%%", (1.0f - scatter) * 100.0f, scatter * 100.0f);
+                                ImGui::SetItemTooltip("Kernel energy after radial glow mixing, before kernel gain and bloom intensity.");
+                            } else {
+                                ImGui::TextDisabled("Center energy: -- | Scatter energy: --");
+                            }
+
                             int convolutionBloomKernelSource = app_convolutionBloomKernelSource.Get();
                             const char *currentKernelSourceName = convolutionBloomKernelSource == static_cast<int>(App::ConvolutionBloomKernelSource::GenerateFromAperture) ? "From Aperture" : "Preset";
                             if (ImGui::BeginCombo("Kernel source", currentKernelSourceName)) {
@@ -1933,7 +1946,7 @@ void App::BuildImGuiOverlay() {
                                 kernelGainCVar.Set(kernelGain);
                             }
 
-                            // 커널 이미지는 편집을 마칠 때 한 번만 다시 읽는다.
+                            // 편집을 마칠 때 한 번만 원본 커널의 에너지 경계를 다시 계산한다.
                             ImGuiStorage *storage = ImGui::GetStateStorage();
                             const ImGuiID paddingEnergyId = ImGui::GetID("Padding energy");
                             const float pendingEnergy = storage->GetFloat(paddingEnergyId);
@@ -1946,7 +1959,7 @@ void App::BuildImGuiOverlay() {
                             if (nextEnergy != pendingEnergy) {
                                 storage->SetFloat(paddingEnergyId, nextEnergy);
                             }
-                            ImGui::SetItemTooltip("Sets the energy used to size FFT padding for the kernel and radial glow separately. Lower values can cause bloom to wrap across screen edges.");
+                            ImGui::SetItemTooltip("Sizes FFT padding from the full kernel before center separation. Radial glow is measured separately. Lower values can cause bloom to wrap across screen edges.");
 
                             float convolutionBloomPaddingTrim = r_convolutionBloomPaddingTrim.Get();
                             if (ImGui::SliderFloat("Padding trim", &convolutionBloomPaddingTrim, r_convolutionBloomPaddingTrim.GetMinValue(), r_convolutionBloomPaddingTrim.GetMaxValue(), "%.3f")) {

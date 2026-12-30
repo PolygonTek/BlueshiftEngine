@@ -227,12 +227,13 @@ CVAR_MINMAX(int, r_pyramidBloomMipCount, 8, 0, "pyramid bloom mip level count", 
 // Convolution Bloom
 CVAR_MINMAX(float, r_convolutionBloomScreenPercentage, 25.0f, BE1::CVar::Flag::Archive, "target convolution bloom resolution as a percentage of the render size", 12.5f, 50.0f);
 CVAR_MINMAX(int, r_convolutionBloomFFTMaxSize, 1024, BE1::CVar::Flag::Archive, "maximum convolution bloom FFT texture axis size", 256, 2048);
+CVAR(bool, r_convolutionBloomCenterSeparation, true, 0, "keep the kernel's direct light at scene resolution and convolve only scattered light");
 CVAR_MINMAX(float, r_convolutionBloomKernelScale, 1.0f, 0, "convolution bloom kernel scale", 0.01f, 10.0f);
 CVAR_MINMAX(float, r_convolutionBloomPresetGain, 8.0f, 0, "convolution bloom normalized preset kernel gain", 0.0f, 10.0f);
 CVAR_MINMAX(float, r_convolutionBloomApertureGain, 1.0f, 0, "convolution bloom normalized aperture kernel gain including radial glow", 0.0f, 10.0f);
 CVAR(float, r_convolutionBloomKernelRotation, 0.0f, 0, "convolution bloom kernel rotation in degrees");
 CVAR_MINMAX(float, r_convolutionBloomPaddingEnergy, 99.25f, 0, "percentage of energy used to bound each convolution bloom kernel for FFT padding", 90.0f, 100.0f);
-CVAR_MINMAX(float, r_convolutionBloomPaddingTrim, 0.125f, 0, "convolution bloom padding reduction as fraction of FFT size", 0.0f, 0.5f);
+CVAR_MINMAX(float, r_convolutionBloomPaddingTrim, 0.0675f, 0, "convolution bloom padding reduction as fraction of FFT size", 0.0f, 0.5f);
 CVAR_MINMAX(float, r_convolutionBloomApertureScale, 0.35f, 0, "convolution bloom aperture size within the FFT domain", 0.02f, 1.0f);
 CVAR_MINMAX(float, r_convolutionBloomDiffractionExponent, 1.0f, 0, "exponent of the aperture FFT magnitude (1 = amplitude, 2 = intensity)", 1.0f, 2.0f);
 CVAR_MINMAX(float, r_convolutionBloomDispersionAmount, 1.0f, 0, "convolution bloom diffraction dispersion amount", 0.0f, 1.0f);
@@ -326,6 +327,8 @@ RenderFrameSettings CaptureRenderFrameSettings() {
     settings.pyramidBloomMipMaxLevelCount = static_cast<uint32_t>(r_pyramidBloomMipCount.Get());
     settings.convolutionBloomScreenScale = r_convolutionBloomScreenPercentage.Get() * 0.01f;
     settings.convolutionBloomFFTMaxSize = static_cast<uint32_t>(r_convolutionBloomFFTMaxSize.Get());
+    settings.convolutionBloomCenterSeparation = r_convolutionBloomCenterSeparation.Get();
+    settings.convolutionBloomPaddingEnergy = r_convolutionBloomPaddingEnergy.Get() / 100.0f;
 
     settings.bloomMode = static_cast<RenderBloomMode>(r_bloom.Get());
 

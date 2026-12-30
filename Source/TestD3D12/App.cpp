@@ -98,7 +98,6 @@ void App::Shutdown() {
     SAFE_DELETE(renderWorld);
 
     convolutionBloomApertureTexture.reset();
-    convolutionBloomGeneratedKernelTexture.reset();
 
     mainFont.reset();
 
@@ -280,12 +279,7 @@ void App::CheckModifiedCVars() {
         r_convolutionBloomKernelContrast.ClearModified();
     }
 
-    const bool paddingEnergyModified = r_convolutionBloomPaddingEnergy.IsModified();
-    if (paddingEnergyModified) {
-        r_convolutionBloomPaddingEnergy.ClearModified();
-    }
-
-    if (app_convolutionBloomKernelSource.Get() == static_cast<int>(App::ConvolutionBloomKernelSource::Preset) && (kernelSourceModified || kernelPresetModified || paddingEnergyModified)) {
+    if (app_convolutionBloomKernelSource.Get() == static_cast<int>(App::ConvolutionBloomKernelSource::Preset) && (kernelSourceModified || kernelPresetModified)) {
         SetConvolutionBloomKernelPreset(app_convolutionBloomKernelPreset.Get());
     }
 
@@ -296,14 +290,6 @@ void App::CheckModifiedCVars() {
         }
         if (apertureChanged || kernelParamsModified) {
             RegenerateConvolutionBloomKernel();
-        } else if (paddingEnergyModified && convolutionBloomKernelGenerationRequestSerial == 0 && convolutionBloomGeneratedKernelTexture) {
-            // 생성 중이면 결과를 받을 때 최신 보존율이 적용된다. 보존율만 바뀌면 기존 커널의 경계만 갱신한다.
-            BE1::Image kernelImage;
-            if (renderSystem->GetConvolutionBloomKernelGenerator().ReadKernelImage(kernelImage)) {
-                renderCamera->GetBloomResources().SetConvolutionBloomKernelTexture(convolutionBloomGeneratedKernelTexture, kernelImage, true);
-            } else {
-                BE_WARNLOG("App::CheckModifiedCVars: failed to read convolution bloom kernel for padding\n");
-            }
         }
     }
 
@@ -953,12 +939,8 @@ void App::ProcessConvolutionBloomKernelGenerationResult() {
         return;
     }
 
-    char kernelTextureName[128];
-    BE1::Str::snPrintf(kernelTextureName, sizeof(kernelTextureName), "_Generated/ConvolutionBloom/ApertureKernel_%u", ++convolutionBloomGeneratedKernelSerial);
-    if (renderCamera->GetBloomResources().SetConvolutionBloomKernelFromImage(kernelTextureName, kernelImage, true)) {
-        convolutionBloomGeneratedKernelTexture = renderCamera->GetBloomResources().GetFFTBloomKernelTexture();
-    } else {
-        BE_WARNLOG("App::ProcessConvolutionBloomKernelGenerationResult: failed to create generated convolution bloom kernel texture\n");
+    if (!renderCamera->GetBloomResources().SetConvolutionBloomKernelFromImage(std::move(kernelImage), true)) {
+        BE_WARNLOG("App::ProcessConvolutionBloomKernelGenerationResult: invalid aperture kernel image\n");
     }
 }
 
@@ -974,7 +956,7 @@ void App::SetConvolutionBloomKernelPreset(int presetIndex) {
     filePath.AppendPath("BloomKernels");
     filePath.AppendPath(filename);
 
-    if (renderCamera->GetBloomResources().SetConvolutionBloomKernelFromFile(filePath)) {
-        convolutionBloomGeneratedKernelTexture.reset();
+    if (!renderCamera->GetBloomResources().SetConvolutionBloomKernelFromFile(filePath)) {
+        BE_WARNLOG("App::SetConvolutionBloomKernelPreset: failed to load %s\n", filePath.c_str());
     }
 }

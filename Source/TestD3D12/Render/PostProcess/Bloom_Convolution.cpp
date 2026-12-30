@@ -26,6 +26,7 @@ static uint32_t SelectConvolutionBloomScreenMip(const FrameBloom &data) {
     // 축별로 폭이 3 texel 이하면 위치에 관계없이 최대 4 texel 을 두 번의 선형 샘플링으로 처리할 수 있다.
     const float maxInputW = 3.0f * data.fftBloomMappedContentRect.w;
     const float maxInputH = 3.0f * data.fftBloomMappedContentRect.h;
+
     uint32_t mipLevel = 0;
     while (mipLevel + 1 < data.fftBloomConvolutionOutputMipCount && ((data.fftBloomConvolutionOutputWidth >> mipLevel) > maxInputW || (data.fftBloomConvolutionOutputHeight >> mipLevel) > maxInputH)) {
         ++mipLevel;
@@ -346,7 +347,7 @@ bool Bloom::DispatchConvolutionBloomMultiplySpectrum(RenderBackend &backend) con
         data.fftBloomWidth,
         data.fftBloomHeight,
         ColorPairCount,
-        data.fftBloomKernelGain);
+        data.fftBloomScatterGain);
 }
 
 bool Bloom::DispatchConvolutionBloomResolve(RenderBackend &backend) const {

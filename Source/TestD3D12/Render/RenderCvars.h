@@ -204,6 +204,7 @@ extern BE1::TRangedCVar<int>        r_pyramidBloomMipCount;
 
 extern BE1::TRangedCVar<float>      r_convolutionBloomScreenPercentage;
 extern BE1::TRangedCVar<int>        r_convolutionBloomFFTMaxSize;
+extern BE1::TCVar<bool>             r_convolutionBloomCenterSeparation;
 extern BE1::TRangedCVar<float>      r_convolutionBloomKernelScale;
 extern BE1::TRangedCVar<float>      r_convolutionBloomPresetGain;
 extern BE1::TRangedCVar<float>      r_convolutionBloomApertureGain;

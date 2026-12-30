@@ -332,9 +332,9 @@ struct FrameBloom {
     uint32_t                        fftBloomConvolutionOutputMipCount = 0;
     float                           fftBloomKernelRotation = 0.0f;
     float                           fftBloomKernelScale = 1.0f;
-    float                           fftBloomKernelGain = 1.0f;
     float                           fftBloomPaddingTrim = 0.0f;
     float                           fftBloomApertureKernelMeanLuminance = 0.0f;
+    float                           fftBloomScatterGain = 0.0f; // 스펙트럼 곱과 최종 합성에 공통으로 적용할 산란 비율 × Kernel Gain
     float                           fftBloomRadialGlowWeight = 0.0f;
     float                           fftBloomRadialGlowSigma = 0.0f; // Radial Glow Gaussian 의 표준편차 (FFT texel 단위)
     BE1::Vec2                       fftBloomKernelCenterUv = BE1::Vec2(0.5f, 0.5f);
